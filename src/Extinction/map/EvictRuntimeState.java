@@ -1,9 +1,12 @@
 package Extinction.map;
 
+import arc.util.Log;
+
 import java.util.Random;
+import java.util.function.LongConsumer;
 
 /**
- * Small mutable runtime state shared by lifecycle and server-console commands.
+ * The next seed, the last seed and the generation switch, and what console 'oregen' does with them.
  */
 public final class EvictRuntimeState {
 
@@ -36,5 +39,50 @@ public final class EvictRuntimeState {
         } catch (NumberFormatException exception) {
             return null;
         }
+    }
+
+    // Console 'oregen gen [seed]': a new map on the running server, at once.
+    public void generateTerrain(String[] args, LongConsumer generate) {
+        Long seed = parseSeedOrRandom(args);
+
+        if (seed == null) {
+            Log.err("[EvictMapGenerator] Seed must be a whole number or 'random'.");
+            return;
+        }
+
+        if (!mindustry.gen.Groups.player.isEmpty()) {
+            Log.warn("[EvictMapGenerator] Players are connected. Immediate generation is intended for testing. Reconnect clients afterwards if terrain is not refreshed.");
+        }
+
+        try {
+            generate.accept(seed);
+        } catch (Exception exception) {
+            Log.err("[EvictMapGenerator] Generation failed.", exception);
+        }
+    }
+
+    // Console 'oregen seed <n/random>': the seed of the next generated map.
+    public void setSeed(String[] args) {
+        if (args.length == 0 || args[0].equalsIgnoreCase("random")) {
+            nextSeed = randomSeed();
+            Log.info("[EvictMapGenerator] Next seed: @", nextSeed);
+            return;
+        }
+
+        try {
+            nextSeed = Long.parseLong(args[0]);
+            Log.info("[EvictMapGenerator] Next seed: @", nextSeed);
+        } catch (NumberFormatException exception) {
+            Log.err("[EvictMapGenerator] Seed must be a whole number or 'random'.");
+        }
+    }
+
+    // Console 'oregen': the generator's status.
+    public void showStatus(EvictSettings settings, EvictTerrainGenerator terrain) {
+        Log.info("[EvictMapGenerator] autoGenerate: @", autoGenerate);
+        Log.info("[EvictMapGenerator] nextSeed: @", nextSeed == null ? "random" : nextSeed);
+        Log.info("[EvictMapGenerator] lastSeed: @", lastSeed == null ? "none" : lastSeed);
+        Log.info("[EvictMapGenerator] unit build speed: @", settings.compactUnitBuildSpeedSettings());
+        terrain.logStatus();
     }
 }

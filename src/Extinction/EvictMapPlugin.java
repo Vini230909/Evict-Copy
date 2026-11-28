@@ -265,20 +265,6 @@ public class EvictMapPlugin extends Plugin {
     /** Bans anyone using a filtered word in chat or in their name. */
     private final WordFilter wordFilter = new WordFilter(!duelWorker, this::seedBan, banScreen);
 
-    private final ConsoleCommands consoleCommands =
-            new ConsoleCommands(
-                    runtime,
-                    settings,
-                    terrainGenerator,
-                    teamManager,
-                    playerDataManager,
-                    duelWorker ? null : chatLogReporter,
-                    duelWorker ? null : discordModCommands,
-                    // oregen gen regenerates the live map in place with no fresh snapshot,
-                    // so connected clients only see the new terrain via the per-tile sync.
-                    seed -> generate(seed, true)
-            );
-
     private boolean refreshingWorldIndexes = false;
     private long connectedPlayerScanSerial = 0L;
     private int advertisedPlayerCount = -1;
@@ -774,8 +760,17 @@ public class EvictMapPlugin extends Plugin {
 
     @Override
     public void registerServerCommands(CommandHandler handler) {
-        consoleCommands.register(handler);
-        Console.register(handler, matches, roundTime, playerStats, restart, duelWorker ? null : banLog, duelWorker ? null : discordStatus, duelWorker ? null : playerLock, duelWorker ? null : bans, playerDataManager, duelWorker ? null : discordModCommands, duelWorker ? null : vpnScan, mutes, warnings);
+        Console.register(
+                handler,
+                runtime,
+                settings,
+                terrainGenerator,
+                // oregen gen regenerates the live map in place with no fresh snapshot,
+                // so connected clients only see the new terrain via the per-tile sync.
+                seed -> generate(seed, true),
+                duelWorker ? null : chatLogReporter,
+                matches, roundTime, playerStats, restart, duelWorker ? null : banLog, duelWorker ? null : discordStatus, duelWorker ? null : playerLock, duelWorker ? null : bans, playerDataManager, duelWorker ? null : discordModCommands, duelWorker ? null : vpnScan, mutes, warnings
+        );
     }
 
     /**

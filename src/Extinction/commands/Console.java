@@ -20,20 +20,173 @@ import Extinction.commands.Commands;
 import Extinction.shared.Secrets;
 import Extinction.shared.PluginLog;
 import Extinction.players.PlayerDataManager;
+import Extinction.discord.chatlog.ChatLogReporter;
+import Extinction.map.EvictRuntimeState;
+import Extinction.map.EvictSettings;
+import Extinction.map.EvictTerrainGenerator;
+import Extinction.round.Rules;
 
 import arc.util.CommandHandler;
+import arc.util.Log;
 import arc.util.Strings;
 import mindustry.Vars;
 
 import java.util.List;
+import java.util.function.LongConsumer;
 
 public final class Console {
 
     private Console() {
     }
 
-    public static void register(CommandHandler handler, Matches matches, RoundTime roundTime, PlayerStats playerStats, Restart restart, BanLog banLog, DiscordStatus discordStatus, PlayerLock lock, Bans bans, PlayerDataManager playerDataManager, DiscordModeration discord, VpnScan scan, Mutes mutes, Warnings warnings) {
+    public static void register(CommandHandler handler, EvictRuntimeState runtime, EvictSettings settings, EvictTerrainGenerator terrain, LongConsumer generate, ChatLogReporter chatLogReporter, Matches matches, RoundTime roundTime, PlayerStats playerStats, Restart restart, BanLog banLog, DiscordStatus discordStatus, PlayerLock lock, Bans bans, PlayerDataManager playerDataManager, DiscordModeration discord, VpnScan scan, Mutes mutes, Warnings warnings) {
         Commands commands = new Commands();
+
+        // No argument is the status; gen, seed and auto are the old separate commands.
+        commands.command("oregen").console()
+                .args("action:string?", "value:string?")
+                .description("Terrain generator: status, gen [seed], seed <n/random>, auto on/off.")
+                .run(ctx -> {
+                    String action = ctx.str("action", "").trim().toLowerCase();
+                    String value = ctx.str("value", "").trim();
+                    String[] args = value.isEmpty() ? new String[0] : new String[]{value};
+
+                    switch (action) {
+                        case "" -> runtime.showStatus(settings, terrain);
+                        case "gen" -> runtime.generateTerrain(args, generate);
+                        case "seed" -> runtime.setSeed(args);
+                        case "auto" -> {
+                            switch (value.toLowerCase()) {
+                                case "on", "true" -> runtime.autoGenerate = true;
+                                case "off", "false" -> runtime.autoGenerate = false;
+                                default -> {
+                                    Log.err("[EvictMapGenerator] Use: oregen auto on/off");
+                                    return;
+                                }
+                            }
+
+                            Log.info("[EvictMapGenerator] Automatic generation is now @.", runtime.autoGenerate ? "ON" : "OFF");
+                        }
+                        default -> Log.err("[EvictMapGenerator] Use: oregen [gen [seed] | seed <n/random> | auto on/off]");
+                    }
+                });
+
+        commands.command("corecap").console()
+                .args("additional-per-core:int")
+                .description("Add unit-cap capacity to every core.")
+                .run(ctx -> Rules.addCoreCap(ctx.raw()));
+
+        // Never takes the bot token: typed here it would sit in the server log for good. What each word does:
+        // docs/GAMEPLAY.md, "Console commands". chatLogReporter is null on a duel worker.
+        commands.command("chatlog").console()
+                .args("target:string?", "value:string?")
+                .description("Discord chat mirror: status, setup <server-id>, hub/<port> + channel id, reload, off, test.")
+                .run(ctx -> {
+                    String[] args = ctx.raw();
+
+                    if (chatLogReporter == null) {
+                        Log.err("[EvictMapGenerator] The chat mirror only runs on the hub.");
+                        return;
+                    }
+
+                    if (args.length == 0) {
+                        Log.info("[EvictMapGenerator] Discord chat mirror:");
+
+                        for (String line : chatLogReporter.statusLines(
+                                Config.duelServerPort,
+                                Config.duelMaxWorkers
+                        )) {
+                            Log.info("[EvictMapGenerator]   @", line);
+                        }
+
+                        Log.info(
+                                "[EvictMapGenerator] Set @ in @ (never typed into this console - it would end up in the log), run 'chatlog reload', then 'chatlog setup <server-id>' to have the bot create the channels. Staff-only channels - they mirror everything players say.",
+                                chatLogReporter.tokenKey(),
+                                chatLogReporter.tokenPath()
+                        );
+                        return;
+                    }
+
+                    String target = args[0].trim().toLowerCase();
+                    String value = args.length >= 2 ? args[1].trim() : "";
+
+                    switch (target) {
+                        case "off" -> {
+                            chatLogReporter.disableAll();
+                            Log.info(
+                                    "[EvictMapGenerator] Chat mirror off everywhere; all channels dropped. The secrets file (@) is left alone - remove the token yourself if the bot is being retired.",
+                                    chatLogReporter.tokenPath()
+                            );
+                        }
+                        case "setup" -> {
+                            if (value.isEmpty()) {
+                                Log.err("[EvictMapGenerator] Use: chatlog setup <server-id> (Discord Developer Mode > right-click the server > Copy Server ID). The bot needs the Manage Channels permission for this.");
+                                return;
+                            }
+
+                            Log.info("[EvictMapGenerator] Creating the mirror channels in Discord; this takes a few seconds...");
+
+                            chatLogReporter.setupChannels(
+                                    value,
+                                    Config.duelServerPort,
+                                    Config.duelMaxWorkers,
+                                    lines -> {
+                                        for (String line : lines) {
+                                            Log.info("[EvictMapGenerator] @", line);
+                                        }
+                                    }
+                            );
+
+                            // Same bot, same Discord server: there is no reason to make an
+                            // admin find the id a second time for the slash commands.
+                            if (discord != null
+                                    && !discord.isConfigured()) {
+                                discord.configure(value, "");
+                                Log.info("[EvictMapGenerator] Discord /ban and /unban wired to the same server. 'discordcommands role <name>' picks who may use them; until then it is Discord's Administrator permission.");
+                            }
+                        }
+                        case "reload" -> {
+                            if (chatLogReporter.reloadToken()) {
+                                Log.info("[EvictMapGenerator] Bot token loaded from @. Invite the bot to the server with View Channel + Send Messages on the mirror channels.", chatLogReporter.tokenPath());
+                            } else {
+                                Log.err("[EvictMapGenerator] @ is not set in @. Add it there, then run this again.", chatLogReporter.tokenKey(), chatLogReporter.tokenPath());
+                            }
+                        }
+                        case "test" -> {
+                            if (!chatLogReporter.hasToken()) {
+                                Log.err("[EvictMapGenerator] No bot token is loaded. Set @ in @ and run 'chatlog reload'.", chatLogReporter.tokenKey(), chatLogReporter.tokenPath());
+                                return;
+                            }
+
+                            int tested = chatLogReporter.publishTest();
+
+                            if (tested == 0) {
+                                Log.err("[EvictMapGenerator] No chat-mirror channel is set.");
+                            } else {
+                                Log.info("[EvictMapGenerator] Test line queued into @ channel(s). One that stays quiet is wired to the wrong channel id.", tested);
+                            }
+                        }
+                        case "token" -> Log.err(
+                                "[EvictMapGenerator] The token is never typed here - it would be written to the server log. Set @ in @ and run 'chatlog reload'.",
+                                chatLogReporter.tokenKey(),
+                                chatLogReporter.tokenPath()
+                        );
+                        case "hub" -> {
+                            if (value.isEmpty()) {
+                                Log.err("[EvictMapGenerator] Use: chatlog hub <channel-id/off>");
+                            } else if (value.equalsIgnoreCase("off")) {
+                                chatLogReporter.disableHub();
+                                Log.info("[EvictMapGenerator] The hub's chat is no longer mirrored.");
+                            } else if (chatLogReporter.configureHub(value)) {
+                                warnIfTokenMissing(chatLogReporter);
+                                Log.info("[EvictMapGenerator] Hub chat mirror wired up. 'chatlog test' verifies every channel.");
+                            } else {
+                                Log.err("[EvictMapGenerator] That is not a channel id. Enable Developer Mode in Discord, right-click the channel, Copy Channel ID.");
+                            }
+                        }
+                        default -> handleChatLogPort(chatLogReporter, target, value);
+                    }
+                });
 
         commands.command("matchstatus").console()
                 .description("The worker pool: its settings, the active match servers and who is in them.")
@@ -453,6 +606,61 @@ public final class Console {
                 });
 
         commands.installConsole(handler);
+    }
+
+    // chatlog <port> <channel-id/off>: the channel of one match server.
+    private static void handleChatLogPort(ChatLogReporter chatLogReporter, String target, String value) {
+        int port;
+
+        try {
+            port = Integer.parseInt(target);
+        } catch (NumberFormatException exception) {
+            Log.err("[EvictMapGenerator] Use: chatlog [setup <server-id> | hub/<port> <channel-id/off> | reload | off | test]");
+            return;
+        }
+
+        int basePort = Config.duelServerPort;
+        int lastPort = basePort + Config.duelMaxWorkers - 1;
+
+        if (value.isEmpty()) {
+            Log.err("[EvictMapGenerator] Use: chatlog @ <channel-id/off>", port);
+            return;
+        }
+
+        if (value.equalsIgnoreCase("off")) {
+            chatLogReporter.disablePort(port);
+            Log.info("[EvictMapGenerator] Port @ is no longer mirrored.", port);
+            return;
+        }
+
+        if (!chatLogReporter.configurePort(port, value)) {
+            Log.err("[EvictMapGenerator] That is not a channel id. Enable Developer Mode in Discord, right-click the channel, Copy Channel ID.");
+            return;
+        }
+
+        warnIfTokenMissing(chatLogReporter);
+
+        if (port < basePort || port > lastPort) {
+            Log.warn(
+                    "[EvictMapGenerator] Port @ mirror wired up - but the pool currently uses ports @-@, so it will not see a match until that changes.",
+                    port,
+                    basePort,
+                    lastPort
+            );
+        } else {
+            Log.info("[EvictMapGenerator] Port @ chat mirror wired up. 'chatlog test' verifies every channel.", port);
+        }
+    }
+
+    // A channel wired up without a token posts nothing; say so.
+    private static void warnIfTokenMissing(ChatLogReporter chatLogReporter) {
+        if (!chatLogReporter.hasToken()) {
+            Log.warn(
+                    "[EvictMapGenerator] No bot token is loaded yet - nothing will be posted until @ is set in @ and 'chatlog reload' has run.",
+                    chatLogReporter.tokenKey(),
+                    chatLogReporter.tokenPath()
+            );
+        }
     }
 
     // The lock's line under the VPN checklist: on or off, and how many accounts are locked and verified.

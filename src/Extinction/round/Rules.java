@@ -1,4 +1,4 @@
-// Game rules: the state rules and banned blocks set at every PlayEvent, plus the one-time turret and core-unit damage tweaks.
+// Game rules: the state rules and banned blocks set at every PlayEvent, the one-time turret and core-unit damage tweaks, and console 'corecap'.
 package Extinction.round;
 
 import Extinction.matches.MatchMode;
@@ -30,6 +30,10 @@ public final class Rules {
 
     // Bullet damage is content, shared by every map: scaled once per process.
     private static boolean damageApplied = false;
+
+    // Console 'corecap': the most one call may add, and what all calls have added in this process.
+    private static final int MAX_CORECAP_INCREMENT = 10000;
+    private static int extraCoreCapPerCore = 0;
 
     private Rules() {
     }
@@ -108,6 +112,44 @@ public final class Rules {
         if (mode.noBlockBans()) {
             Vars.state.rules.bannedBlocks.clear();
         }
+    }
+
+    // Console 'corecap <n>': n more unit cap per core, for the cores standing now and every core still to come.
+    public static void addCoreCap(String[] args) {
+        final int additional;
+
+        try {
+            additional = Integer.parseInt(args[0]);
+        } catch (NumberFormatException exception) {
+            Log.err("Core-cap increment must be a whole number.");
+            return;
+        }
+
+        if (additional <= 0 || additional > MAX_CORECAP_INCREMENT) {
+            Log.info("Core-cap increment must be between 1 and " + MAX_CORECAP_INCREMENT + ".");
+            return;
+        }
+
+        /*
+         * Vanilla calculates the final cap from the base rule plus the team's
+         * accumulated per-building modifiers. Increase all three vanilla core
+         * blocks for future captures and adjust already existing cores once.
+         */
+        Blocks.coreShard.unitCapModifier += additional;
+        Blocks.coreFoundation.unitCapModifier += additional;
+        Blocks.coreNucleus.unitCapModifier += additional;
+
+        for (Team team : Team.all) {
+            int existingCoreCount = team.data().cores.size;
+            if (existingCoreCount > 0) {
+                team.data().unitCap += existingCoreCount * additional;
+            }
+        }
+
+        Vars.state.rules.unitCapVariable = true;
+        extraCoreCapPerCore += additional;
+
+        Log.info("Added " + additional + " unit cap per core. Total added bonus per core: " + extraCoreCapPerCore + ".");
     }
 
     // Every turret's bullets do BVB_DAMAGE_MULTIPLIER of their damage to buildings.

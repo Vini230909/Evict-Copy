@@ -63,11 +63,19 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 1 | Target tree: where each file goes, how the big files are cut | done |
 | 1b | Remove Pure matches and Nerf completely - the one step that changes behaviour | done |
 | 2 | Move every file into its folder — nothing but package, imports, access | done |
-| 3 | Join small files that belong together, folder by folder | open |
-| 4 | Cut the big old files: `ConsoleCommands`, `EvictSettings`, `PlayerDataManager`, the two generators, `TeamManager` with capture and invites, `EvictMapPlugin` last | open |
+| 3 | Join small files that belong together, folder by folder | done |
+| 4a | `commands/ConsoleCommands` dissolved: its three entries to `commands/Console`, the work to `map/EvictRuntimeState` and `round/Rules` | planned, see "Step 4a" |
+| 4b | `map/EvictSettings` dissolved into `Config` | open |
+| 4c | `players/PlayerDataManager` cut: database, playtime, match history, stored players, ladder | open |
+| 4d | The two generators cut: layout, walls, liquids, ores | open |
+| 4e | `round/TeamManager` cut, with `CoreCapture` and `InviteManager` | open |
+| 4f | `EvictMapPlugin`, last | open |
 | 5 | Names and comments | open |
 | 6 | Docs: `GAMEPLAY.md` readable, `CLAUDE.md`, a short `README.md` | open |
 | 7 | Version, clean build, all checks, push | open |
+
+One commit per row: each of 4a to 4f is planned, built, reviewed and
+committed on its own.
 
 ## Step 1b - remove Pure and Nerf
 
@@ -827,6 +835,328 @@ name and its two folders in `WorkerFolder`; the space and the underscore of
    `-before` lists are written anew from the accepted tree and committed with
    the step. From then on a difference is a finding again.
 
+## Step 4a - ConsoleCommands
+
+`commands/ConsoleCommands.java` (367 lines) is deleted. Its three commands
+become the first three entries of `commands/Console`. What `oregen` does goes
+to `map/EvictRuntimeState`, what `corecap` does to `round/Rules`; the console
+texts of `chatlog` stay with its entry, as in the fifteen entries already
+there. One commit. Nothing an admin can see changes, and both `-before` lists
+stay as they are. 97 files become 96.
+
+Line numbers are the old file's (`git show
+HEAD:src/Extinction/commands/ConsoleCommands.java`). "Unchanged" means the
+text moves character for character; only its indentation follows the new
+place. No `Log.` call becomes a `PluginLog.` call, and no text is reworded.
+In the code blocks below, a comment that starts with `// lines` stands for
+those lines of the old file and is not typed; every other comment is typed
+as it stands. Order of work: `Rules`, `EvictRuntimeState`, `Console`, the
+plugin, then `git rm` the old file. Nothing under `restructure/`, `tests/`
+or `docs/` is touched.
+
+### Every piece of the old file
+
+| Lines | Piece | Goes to |
+|---|---|---|
+| 1-31 | `package`, imports, class comment, class line | deleted |
+| 33-35 | fields `runtime`, `settings`, `terrain` | parameters of `Console.register` |
+| 36-37 | fields `teamManager`, `playerDataManager` | deleted: nothing in the file reads them |
+| 39-40 | field `chatLogReporter`, its comment | parameter of `Console.register`; what the comment says goes above the entry |
+| 42-43 | field `discordModCommands`, its comment | deleted: `Console.register` already receives the same value as its parameter `discord` |
+| 45 | field `generate` | parameter of `Console.register` |
+| 47 | constant `MAX_CORECAP_INCREMENT` | `Rules`, after the field `damageApplied` |
+| 49 | field `extraCoreCapPerCore` | `Rules`, after that constant; becomes `static` |
+| 51-69 | constructor | deleted |
+| 71-72, 92-93 | `register`: its frame, its `new Commands()`, its `installConsole` | deleted: the entries use the ones `Console.register` has |
+| 74-80 | entry `oregen` | `Console.register`, first entry |
+| 82-85 | entry `corecap` | second entry |
+| 87-90 | entry `chatlog` | third entry, directly before `matchstatus` |
+| 95-117 | `handleOreGenCommand`, its comment | its body becomes the handler of the `oregen` entry |
+| 119-130 | comment above `handleChatLogCommand` | deleted; two lines above the entry replace it (`docs/GAMEPLAY.md`, "Console commands", says the rest already) |
+| 131-234 | `handleChatLogCommand` | its body becomes the handler of the `chatlog` entry |
+| 236-277 | `handleChatLogPort` | `Console`, after `register`, before `lockStatusLine` |
+| 279-287 | `warnIfTokenMissing` | `Console`, after `handleChatLogPort` |
+| 289-306 | `generateTerrain` | `EvictRuntimeState`, after `parseSeedOrRandom` |
+| 308-321 | `setSeed` | `EvictRuntimeState`, after `generateTerrain` |
+| 323-329 | `showStatus` | `EvictRuntimeState`, after `setSeed` |
+| 331-366 | `addCoreCap` | `Rules`, after `applyMatchMode` |
+
+### `commands/Console`
+
+- New imports: `Extinction.discord.chatlog.ChatLogReporter`,
+  `Extinction.map.EvictRuntimeState`, `Extinction.map.EvictSettings`,
+  `Extinction.map.EvictTerrainGenerator`, `Extinction.round.Rules` at the end
+  of the `Extinction` block; `arc.util.Log` after `arc.util.CommandHandler`;
+  `java.util.function.LongConsumer` after `java.util.List`.
+- `register` gets five parameters directly after `handler`, in this order:
+  `EvictRuntimeState runtime, EvictSettings settings, EvictTerrainGenerator
+  terrain, LongConsumer generate, ChatLogReporter chatLogReporter`. The other
+  thirteen keep their names and their order.
+- The three entries stand directly after `Commands commands = new
+  Commands();`, in this order, an empty line between them. `args` and
+  `description` are lines 75-76, 83-84 and 88-89, unchanged.
+
+`oregen` - the shape of the `round` entry. The handler is lines 97-116
+unchanged, except: the two parameters become the two locals, and the three
+calls go to `runtime`.
+
+```java
+        // No argument is the status; gen, seed and auto are the old separate commands.
+        commands.command("oregen").console()
+                .args("action:string?", "value:string?")
+                .description("Terrain generator: status, gen [seed], seed <n/random>, auto on/off.")
+                .run(ctx -> {
+                    String action = ctx.str("action", "").trim().toLowerCase();
+                    String value = ctx.str("value", "").trim();
+                    String[] args = value.isEmpty() ? new String[0] : new String[]{value};
+
+                    switch (action) {
+                        case "" -> runtime.showStatus(settings, terrain);
+                        case "gen" -> runtime.generateTerrain(args, generate);
+                        case "seed" -> runtime.setSeed(args);
+                        case "auto" -> {
+                            // lines 104-113, unchanged
+                        }
+                        default -> Log.err("[EvictMapGenerator] Use: oregen [gen [seed] | seed <n/random> | auto on/off]");
+                    }
+                });
+```
+
+`corecap`:
+
+```java
+        commands.command("corecap").console()
+                .args("additional-per-core:int")
+                .description("Add unit-cap capacity to every core.")
+                .run(ctx -> Rules.addCoreCap(ctx.raw()));
+```
+
+`chatlog` - the handler is lines 132-233 unchanged, behind one new first
+line, except in three places: `discordModCommands` becomes `discord` (three
+times, lines 187-189); `warnIfTokenMissing()` becomes
+`warnIfTokenMissing(chatLogReporter)` (line 226); `handleChatLogPort(target,
+value)` becomes `handleChatLogPort(chatLogReporter, target, value)` (line
+232). The test `chatLogReporter == null` stays the first thing it does.
+
+```java
+        // Never takes the bot token: typed here it would sit in the server log for good. What each word does:
+        // docs/GAMEPLAY.md, "Console commands". chatLogReporter is null on a duel worker.
+        commands.command("chatlog").console()
+                .args("target:string?", "value:string?")
+                .description("Discord chat mirror: status, setup <server-id>, hub/<port> + channel id, reload, off, test.")
+                .run(ctx -> {
+                    String[] args = ctx.raw();
+
+                    // lines 132-233
+                });
+```
+
+The two helpers, after `register`:
+
+```java
+    // chatlog <port> <channel-id/off>: the channel of one match server.
+    private static void handleChatLogPort(ChatLogReporter chatLogReporter, String target, String value) {
+        // lines 237-276, unchanged except line 265: warnIfTokenMissing(chatLogReporter);
+    }
+
+    // A channel wired up without a token posts nothing; say so.
+    private static void warnIfTokenMissing(ChatLogReporter chatLogReporter) {
+        // lines 280-286, unchanged
+    }
+```
+
+### `map/EvictRuntimeState`
+
+- New imports: `arc.util.Log` before `java.util.Random`, with an empty line
+  between; `java.util.function.LongConsumer` after `java.util.Random`.
+- The class comment becomes: "The next seed, the last seed and the
+  generation switch, and what console 'oregen' does with them."
+- The three methods stand at the end, in the old order. Each becomes
+  `public` and loses the prefix `runtime.`, because the object is now
+  `this`; nothing else changes.
+
+```java
+    // Console 'oregen gen [seed]': a new map on the running server, at once.
+    public void generateTerrain(String[] args, LongConsumer generate) {
+        // lines 290-305; line 290 reads: Long seed = parseSeedOrRandom(args);
+    }
+
+    // Console 'oregen seed <n/random>': the seed of the next generated map.
+    public void setSeed(String[] args) {
+        // lines 309-320; "runtime." goes five times (lines 310 twice, 311, 316, 317)
+    }
+
+    // Console 'oregen': the generator's status.
+    public void showStatus(EvictSettings settings, EvictTerrainGenerator terrain) {
+        // lines 324-328; "runtime." goes five times (lines 324, 325 twice, 326 twice)
+    }
+```
+
+`generateTerrain` keeps its `try`/`catch` around `generate.accept(seed)` and
+keeps `mindustry.gen.Groups` written in full. The three fields, the three
+methods already there and the constructor are not touched, and neither is
+`TrainingRestart`, the other user of this object.
+
+### `round/Rules`
+
+- No new import: `Log`, `Vars`, `Blocks` and `Team` are there.
+- First line of the file: `// Game rules: the state rules and banned blocks
+  set at every PlayEvent, the one-time turret and core-unit damage tweaks,
+  and console 'corecap'.`
+- After the field `damageApplied`, an empty line between:
+
+```java
+    // Console 'corecap': the most one call may add, and what all calls have added in this process.
+    private static final int MAX_CORECAP_INCREMENT = 10000;
+    private static int extraCoreCapPerCore = 0;
+```
+
+- After `applyMatchMode`:
+
+```java
+    // Console 'corecap <n>': n more unit cap per core, for the cores standing now and every core still to come.
+    public static void addCoreCap(String[] args) {
+        // lines 332-365, unchanged, the block comment included
+    }
+```
+
+### `EvictMapPlugin`
+
+- **Loses** the field `consoleCommands` with its initialiser (lines 268-280
+  of the plugin file); one empty line stays between `wordFilter` and
+  `refreshingWorldIndexes`. Nothing takes its place: the constructor only
+  stored its eight arguments - no menu, no event, no filter - so no other
+  field moves and no menu number shifts.
+- **Loses** the line `consoleCommands.register(handler);` in
+  `registerServerCommands`.
+- **Gains**, in the same place, five arguments in the call that was the
+  second line and is now the only one. The last line is today's argument
+  list from `matches` on, unchanged.
+
+```java
+    @Override
+    public void registerServerCommands(CommandHandler handler) {
+        Console.register(
+                handler,
+                runtime,
+                settings,
+                terrainGenerator,
+                // oregen gen regenerates the live map in place with no fresh snapshot,
+                // so connected clients only see the new terrain via the per-tile sync.
+                seed -> generate(seed, true),
+                duelWorker ? null : chatLogReporter,
+                matches, roundTime, playerStats, restart, duelWorker ? null : banLog, duelWorker ? null : discordStatus, duelWorker ? null : playerLock, duelWorker ? null : bans, playerDataManager, duelWorker ? null : discordModCommands, duelWorker ? null : vpnScan, mutes, warnings
+        );
+    }
+```
+
+- No import changes: `Extinction.commands.*` still serves `Console`; the
+  three `map` classes are still fields.
+
+### The order of registration
+
+The plugin's eighteen console commands, after the game's own (`help` ...
+`dos-ban`). Before: two lists, registered one after the other.
+
+```text
+ConsoleCommands.register   oregen corecap chatlog
+Console.register           matchstatus playerinfo elo round wordfilter discordstatus banlog discordcommands banplayer vpn free mute unmute warn restart
+```
+
+After: one list.
+
+```text
+Console.register           oregen corecap chatlog matchstatus playerinfo elo round wordfilter discordstatus banlog discordcommands banplayer vpn free mute unmute warn restart
+```
+
+The same eighteen names in the same order as line 6 of `smoke-before.txt`.
+Player commands are not touched (line 7).
+
+### Callers, tests, docs
+
+- Callers: only the plugin - the two places above.
+- Tests: none changes. No test names `ConsoleCommands`, `Console`,
+  `EvictRuntimeState` or `Rules`.
+- Docs: none changes. `docs/GAMEPLAY.md` and `CLAUDE.md` name the commands,
+  not the class.
+
+### Expected differences
+
+None, in both lists. `restructure/verify.sh` ends with VERIFIED and
+`./check.sh` with GREEN.
+
+- `inventory-before.txt`: every text and number of the old file arrives
+  once in its new file, the `= 0` of the counter and the `10000` included.
+  The new lines hold no text and no number of their own.
+- `smoke-before.txt`: the same 88 commands, the same two order lines, the
+  same five map lines. The hub's map line runs through the moved `oregen
+  gen`, the match server's through the moved `oregen seed`.
+
+### Where it could go wrong without anyone noticing
+
+1. **`Log` or `PluginLog`.** The text comparison sees the texts, not who
+   prints them. A moved `Log.info("[EvictMapGenerator] ...")` typed as
+   `PluginLog.info` would print the prefix twice, and the three `corecap`
+   lines (no prefix today) would gain one. All 42 calls of the old file
+   stay `Log.`: 29 land in `Console` (it has none today), 10 in
+   `EvictRuntimeState` (none today), 3 in `Rules` (2 today, 5 afterwards).
+2. **A match server.** The plugin hands over `duelWorker ? null :
+   chatLogReporter`. The plain field is not null on a match server (the
+   reporter is built there and never started), so without the `null`
+   `chatlog` would work on a dead reporter instead of answering "The chat
+   mirror only runs on the hub." The server check never types `chatlog`.
+3. **`oregen gen`.** The callback is `generate(seed, true)`. With `false`
+   the map on the server is the same - the fingerprint would not notice -
+   but connected players would not see it. The `try`/`catch` stays in
+   `generateTerrain`; without it a failed generation would be answered by
+   the command framework with another log line.
+4. **`oregen auto` and `oregen seed`** write into the object the plugin's
+   world-load and play handlers read. The plugin hands over its field
+   `runtime`, never a new object.
+5. **The counter.** One `ConsoleCommands` object lived as long as the
+   server process; the static field in `Rules` does the same. `Rules.apply`
+   does not touch it, at round start or anywhere else.
+6. **Order.** The server check records it now (line 6 of
+   `smoke-before.txt`); the three entries stand above `matchstatus`.
+7. **`return`** inside the two moved bodies now ends a handler instead of a
+   method. The effect is the same as long as nothing is added behind the
+   `switch`.
+
+### What the Reviewer compares
+
+The lines of the old file that did not arrive unchanged:
+
+```bash
+mkdir -p build/verify
+flat() { tr -d '\r' | sed 's/^[ \t]*//' | grep -v '^$' | LC_ALL=C sort; }
+git show HEAD:src/Extinction/commands/ConsoleCommands.java | flat > build/verify/4a-old.txt
+cat src/Extinction/commands/Console.java src/Extinction/map/EvictRuntimeState.java \
+    src/Extinction/round/Rules.java src/Extinction/EvictMapPlugin.java | flat > build/verify/4a-new.txt
+LC_ALL=C comm -23 build/verify/4a-old.txt build/verify/4a-new.txt
+```
+
+Every line it prints must be one this plan names as deleted or changed:
+what is left of lines 1-72 (the frame of the class, its fields, its
+constructor), the three `.run(` lines with their arguments, eight method
+heads, the two comments (95 and 119-130), the three calls in
+`handleOreGenCommand`, the three `discordModCommands` lines, the two
+`warnIfTokenMissing();`, the `handleChatLogPort(target, value)` line, and
+the eight lines of `generateTerrain`, `setSeed` and `showStatus` that held
+`runtime.`. Then by eye: the risks above, and the new
+`registerServerCommands` against the block in this plan.
+
+### Left as it is, on purpose
+
+- `Console` now prints through `Log` in three entries and through
+  `PluginLog` in fifteen. Making them one changes the text list; not here.
+- `corecap` checks its number twice: the entry's `int` argument refuses a
+  word before `addCoreCap` runs, so its own "must be a whole number" line
+  cannot be reached. It moves as it is.
+- `register` has nineteen parameters on one line. Step 4b takes `settings`
+  out again.
+- The comment in `Commands` that names `ConsoleCommands.register()` waits
+  for step 5.
+
 ## Target tree
 
 Written by the Chef in step 1, brought up to date for step 1b. After step 1b:
@@ -880,8 +1210,8 @@ src/Extinction/
   matches/              /play: a match on a server of its own
     Matches             the hub's pool of match servers
     MatchSlot           one server of the pool: port, process, mode, roster
-    WorkerFolder        a match server's folder: files copied in, admins, launch
-    WorkerReports       what a match server reports back: status, chat, result
+    MatchFolder         a match server's folder: files copied in, admins, launch (today WorkerFolder)
+    MatchReports        what a match server reports back: status, chat, result (today WorkerReports)
     MatchMode           the game modes and what differs between them
     MatchHandshake      the file the hub hands a match server (duel.properties)
     MatchResult         the file a match server hands back (result.properties)
@@ -930,7 +1260,7 @@ src/Extinction/
     Attrition           units die far from an owned core and on a capture
     ExtinctionWave      the late-game wave that eats the map
     FullAssault         /fullassault
-    Rules               the game rules set every round
+    Rules               the game rules set every round, and console corecap
 
   map/                  generating the hex map
     MapGenerator        one generation, pass by pass, and the sync to clients
@@ -1173,8 +1503,8 @@ into another class, so every type keeps its own static initialiser.
 | `shared` | `Colors`, `Msg` | `Text` | nested | the colour tags and stock messages are what `Text` is built from | `commands/Commands` |
 | `shared` | `EnvFile` | `Secrets` | second type | only `Secrets` reads it: together they are the secrets file | - |
 | `server` | `Ticks` | `Restart` | second type | only `Restart` uses it | - |
-| `players` | `Elo` | `Leaderboard` | nested | the ranked ladder: how a rating moves, who is on top | `PlayerDataManager`, `MatchHistory`; `matches/WorkerReports` reads `Elo.Result`; **`MatchHistoryTest`** |
-| `players` | `PlayerNames` | `Players` | nested | an online player: found, and how the name is shown | 17 files; **`BanFreezeTest`, `WarningsTest`, `PlayerModerationInfoTest`** |
+| `players` | `Elo` | `Leaderboard` | nested | the ranked ladder: how a rating moves, who is on top | `PlayerDataManager` (written out in full), `MatchHistory` (once by its short name through an import, twice in full); **`MatchHistoryTest`**. Corrected after step 3: `matches/WorkerReports` never names `Elo` |
+| `players` | `PlayerNames` | `Players` | nested | an online player: found, and how the name is shown | 15 source files (corrected after step 3); **`BanFreezeTest`, `WarningsTest`, `PlayerModerationInfoTest`** |
 | `discord/chatlog` | `ChatLogTail` | `ChatLogFile` | nested | one file on disk (`chat.log`): the match server writes it, the hub reads it | `matches/WorkerReports` |
 | `matches` | `AdminSync` | `WorkerFolder` | nested | one file (`evict-admins.properties`): `WorkerFolder` writes it, `AdminSync` reads it back | `EvictMapPlugin` |
 | `matches/worker` | `MatchBans` | `Referee` | nested | the referee's ruling on a banned participant; it is the Referee's field `bans` | nobody by name; `bans/WorkerBans` and **`NoContestTest`** call it through `referee.bans` |
@@ -1195,21 +1525,24 @@ grow in step 4; `TeamColors` (96) - folded in 4e into what is left of
 Topics and target files. The piece-by-piece plan is written at the start of
 each sub-step.
 
-**4a `commands/ConsoleCommands` (364 lines, deleted).** Three commands.
+**4a `commands/ConsoleCommands` (367 lines, deleted).** Three commands.
+Planned piece by piece in "Step 4a - ConsoleCommands"; that section wins
+where the outline below is shorter.
 
 - Its three entries go to the top of `commands/Console`, in today's order
   `oregen`, `corecap`, `chatlog`, ahead of every other entry.
-- `oregen`'s work (status, gen, seed, auto) goes to `map/EvictRuntimeState`,
-  which already holds the seed and the switch.
+- `oregen`'s work (status, gen, seed) goes to `map/EvictRuntimeState`,
+  which already holds the seed and the switch; `auto` only flips that
+  switch and stays in the entry.
 - `corecap`'s arithmetic and its counter go to `round/Rules`.
 - `chatlog`: the reporter already does the work; its console texts stay with
   the entry, like the fifteen entries already there.
-- Risky: the order of registration is the order console `help` prints, and
-  the server check sorts the list, so it will not notice. Texts move
-  untouched: raw `Log.info("[EvictMapGenerator] ...")`, two `corecap` lines
-  without the prefix, no switch to `PluginLog`. The counter turns from a
-  field of one object into static state. On a match server the reporter and
-  the Discord commands are null. `oregen gen` calls back into the plugin's
+- Risky: the order of registration is the order console `help` prints (the
+  server check records it now). Texts move untouched: raw
+  `Log.info("[EvictMapGenerator] ...")`, three `corecap` lines without the
+  prefix, no switch to `PluginLog`. The counter turns from a field of one
+  object into static state. On a match server the reporter and the Discord
+  commands are null. `oregen gen` calls back into the plugin's
   `generate(seed, true)`.
 
 **4b `map/EvictSettings` (889 lines, deleted).** Topics: wall percentages;
@@ -1222,7 +1555,10 @@ summary line.
   value types (`OreKind`, `OreSettings`, `WaterSettings`) and the status
   texts (`compact...`) move with their fields.
 - `ChatLogReporter` reads and writes the channel fields itself; its
-  constructor loses the parameter (`PlayMenuTest` follows).
+  constructor loses the parameter (`PlayMenuTest` and `MatchHistoryTest`
+  follow: both build one with `null`).
+- `Console.register` and `EvictRuntimeState.showStatus` lose the `settings`
+  parameter step 4a gave them.
 - Risky: **the properties file** - every key and default; the old keys still
   read as a fallback (`water.patchAttemptsPercentPerHex`,
   `water.patchAttemptsPercent`, `water.largePatchWeight` with
@@ -1333,6 +1669,7 @@ summary line.
 | `players/History` | `HistoryMenu` | it is the /history menu; `MatchHistory` is the stored matches |
 | `discord/DiscordModeration` | `DiscordCommands` | console, config and GAMEPLAY.md call it "Discord commands"; the ban log is moderation in Discord too |
 | `discord/chatlog/DiscordGuildSetup` | `ChatLogSetup` | "guild" is Discord's internal word; it creates the chat mirror's channels |
+| `matches/WorkerFolder`, `matches/WorkerReports` | `MatchFolder`, `MatchReports` | both run on the hub, next to a folder `worker/` that holds what runs on the match server. Afterwards one rule holds: "Worker" in a name means the code runs on the match server (`worker/`, `WorkerStatus`, `WorkerExit`, `bans/WorkerBans`); the hub's side of a match is named "Match", like `MatchSlot` beside them |
 | `MatchHistory.DuelMatch`, `findDuelHistory` | `PlayedMatch`, `findHistory` | it holds Ranked, 1v1, Teams and FFA rows |
 | fields and methods saying `duel` where any /play match or the match-server role is meant | `match...`, `worker...` | plugin: `duelWorker`, `duelWorkerReferee`, `duelChat`; teams: `setDuelMode` and its four siblings; pool: `activeDuels`, `connectedDuelPlayers`, `tryReturnToActiveDuel` |
 | folders `gen`, `data`, `core` | `map`, `players`, `shared` | done by step 2. "core" is the building in this game |
@@ -1348,6 +1685,60 @@ Comments: one sentence at the top of each file; a "why" longer than two
 lines moves to `docs/GAMEPLAY.md` with a pointer. `Restart` points at
 `docs/RESTART_LOOP.md`, which does not exist: the pointer goes to
 GAMEPLAY.md, "Console commands".
+
+**Collected for step 5.** Noted by the Coder and the Reviewers on the way.
+None of it changes what the plugin does; none of it is touched before
+step 5.
+
+- **Comments that name what is gone or has moved:**
+  `discord/DiscordFormat.java:18` (`{@code Extinction.DiscordStatus}`);
+  `players/PlayerDataManager.java` near lines 144 and 689 (`{@link
+  Extinction.Elo...}` - 4c moves that code, the comment is put right where
+  it lands); `map/EvictSettings.java:101` (`{@code core.io.Secrets}` - the
+  same in 4b); the `HexSlot` comment in `round/HexGrid` ("lives as its own
+  top-level type instead of nested in TeamManager"); the class comment of
+  `commands/Commands` (the "~319-line hand-rolled
+  `ConsoleCommands.register()`", a class step 4a deletes); the first line
+  of `server/Restart` (`docs/RESTART_LOOP.md`, see above); the first line
+  of `commands/Console` ("Registered by EvictMapPlugin") once the plugin is
+  renamed.
+- **Imports and written-out names:** about 40 imports that name a class of
+  the file's own folder; a file importing its own nested type (`CoreCapture`,
+  `HexGrid`); `Restart` importing `Ticks`, which now stands in the same
+  file; names written out in full that no longer need to be
+  (`Extinction.players.Leaderboard.Elo` inside `players/`,
+  `mindustry.gen.Groups` in `EvictRuntimeState.generateTerrain` after 4a);
+  import blocks that are no longer in order.
+- **The rename of `WorkerFolder` and `WorkerReports`** (table above) drags
+  three things outside `src/`: `restructure/smoke.ps1` calls
+  `Extinction.matches.WorkerFolder` by name; `CLAUDE.md` names
+  `WorkerFolder.refreshJars()`; `docs/GAMEPLAY.md` names both. The first
+  two are not the Coder's files: the session the owner talks to changes
+  them in the same commit, or the server check fails.
+- **Odd shapes step 1b left:** `tests/PlayMenuTest.java` creates two
+  players nobody clicks (Carol, Dave) and fills a list nothing reads;
+  `SpectateMenu.matchLabel` calls its local `oldSuffix`; a stray empty line
+  in `WorkerFolder.launch` and one after `if (duelWorker) {` in the
+  plugin's `PlayEvent` handler.
+- **Sizes:** `players/Leaderboard.java` is 98 lines after the join; 4c
+  gives it the top list, so it is looked at again after 4c, not before.
+- **`Log` and `PluginLog` side by side in `commands/Console`** after 4a
+  (three entries print through `Log` with the prefix typed out, fifteen
+  through `PluginLog`). Making them one changes no output but many lines of
+  `inventory-before.txt`; if it is done, it is a step of its own with the
+  lines named, not part of "names and comments".
+
+**Collected for step 6 (docs).**
+
+- `docs/GAMEPLAY.md` still names paths from before step 2:
+  `src/Extinction/BannedWords.java` (line 143), `core/util/MessageIdFilter`
+  (173 and 197), `core/io/EnvFile` and `core/io/Secrets` (180). It also
+  names classes step 5 renames (`WorkerFolder`, `WorkerReports`,
+  `DiscordGuildSetup`, ...): step 6 follows the names step 5 ends with.
+- `CLAUDE.md`, the owner's session, not the Coder: it says there is no
+  system Java and names a bundled JDK 21; in fact a system JDK 17 is
+  installed and the bundled one is 25. It names `WorkerFolder.refreshJars()`
+  and `EvictMapPlugin`. The Pure sentence is open point 6.
 
 ### 6. Open points
 
