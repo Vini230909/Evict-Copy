@@ -17,23 +17,39 @@ One jar, two roles:
 
 ## Read first, every session
 
-1. `docs/CODE_RULES.md` — how the code must be shaped. `./check.sh` enforces it;
-   RED means the change is not finished. The rules, the script and its baseline
-   are edited only when the owner asks.
+1. `docs/CODE_RULES.md` — how the code is shaped and who does what. They are
+   recommendations a reviewer judges; the build is the one hard gate. The rules
+   and `./check.sh` are edited only when the owner asks.
 2. The section of `docs/GAMEPLAY.md` that the task touches — the canonical spec
    of how the game behaves. Keep it in sync when behaviour changes.
 3. Only then the code files the task touches. There is no code map: the file
    tree under `src/Extinction/` is the map.
 
+## How work runs
+
+The owner talks to one session. That session hands each step to the roles in
+`.claude/agents/`, one after another, and tells the owner in plain words what
+happened:
+
+- **Chef** plans the step and signs it off. Writes no code.
+- **Coder** builds exactly one step.
+- **Reviewer** judges the result: behaviour unchanged, nothing lost, readable.
+
+Review is internal, not on GitHub. GitHub builds the jar on every push
+(`.github/workflows/build.yml`); the owner copies it to the server and tests.
+
+**A restructure is in progress on branch `restructure`.** Its plan, its state and its
+checks are in `restructure/PLAN.md`.
+
 ## Build & deploy
 
 ```bash
 ./gradlew jar   # → build/libs/EvictMapGenerator.jar
-./check.sh      # GREEN or RED
+./check.sh      # GREEN, or RED when plugin.json and the startup line disagree; sizes are hints
 ```
 
 No system `java`/`gradle` on this machine — point `JAVA_HOME` at the VSCode Java
-extension's bundled JDK 21 first (glob `~/.vscode/extensions/redhat.java-*/jre/*`).
+extension's bundled JDK first (glob `~/.vscode/extensions/redhat.java-*/jre/*`).
 Build after every code change; fix compile errors immediately.
 
 Deploy is done by the owner: copy the jar into the server's `config/mods/` and

@@ -1,0 +1,116 @@
+# Boots real dedicated servers with the built plugin and writes down what a restructure must not change:
+#   - the hub starts, lists every console and player command, and builds the map from a fixed seed;
+#   - a match server starts from a handshake file and builds the same map on world load;
+#   - that world, sent the way a joining player gets it, arrives intact on a server without the plugin.
+# Compare the file it writes before a step and after it.
+#
+#   pwsh restructure/smoke.ps1 -Out restructure/smoke-now.txt
+param([string]$Out = '', [string]$Version = 'v157.4', [long]$Seed = 20261128)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path $PSScriptRoot -Parent
+$jdk = $env:JAVA_HOME
+if (-not $jdk) {
+    $jdk = (Get-ChildItem "$env:USERPROFILE/.vscode/extensions/redhat.java-*/jre/*" | Select-Object -First 1).FullName
+}
+$cache = Join-Path $repo '.gradle/nerf-server-cache'
+$testRoot = Join-Path $repo "build/smoke/$([guid]::NewGuid())"
+New-Item -ItemType Directory -Force $cache, $testRoot | Out-Null
+$plugin = Join-Path $repo 'build/libs/EvictMapGenerator.jar'
+if (-not (Test-Path $plugin)) { throw 'Build the plugin jar first.' }
+$server = Join-Path $cache "server-$Version.jar"
+if (-not (Test-Path $server)) {
+    Invoke-WebRequest -Uri "https://github.com/Anuken/Mindustry/releases/download/$Version/server-release.jar" -OutFile $server
+}
+
+function Invoke-Server([string]$folder, [string[]]$commands, [bool]$matchServer = $false) {
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = "$jdk/bin/java.exe"
+    $start.ArgumentList.Add('--enable-native-access=ALL-UNNAMED')
+    if ($matchServer) { $start.ArgumentList.Add('-Devict.duelWorker=true') }
+    $start.ArgumentList.Add('-jar')
+    $start.ArgumentList.Add($server)
+    $start.WorkingDirectory = $folder
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $process = [System.Diagnostics.Process]::Start($start)
+    $stdout = $process.StandardOutput.ReadToEndAsync()
+    $stderr = $process.StandardError.ReadToEndAsync()
+    try {
+        foreach ($command in $commands) { $process.StandardInput.WriteLine($command) }
+        $process.StandardInput.WriteLine('exit')
+        if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'Dedicated server timed out.' }
+        $log = $stdout.Result + $stderr.Result
+        $log | Set-Content -LiteralPath (Join-Path $folder 'smoke.log')
+        if ($process.ExitCode -ne 0 -or $log -match '\[E\]|NoClassDefFoundError|Exception') {
+            throw "Dedicated server failed in $folder`n$log"
+        }
+        return $log
+    } finally {
+        if (-not $process.HasExited) { $process.Kill() }
+        $process.Dispose()
+    }
+}
+
+function Install-Plugin([string]$folder) {
+    New-Item -ItemType Directory -Force "$folder/config/mods", "$folder/config/maps" | Out-Null
+    Copy-Item -LiteralPath $plugin -Destination "$folder/config/mods/EvictMapGenerator.jar"
+    Copy-Item -LiteralPath "$fixture/config/maps/integration.msav" -Destination "$folder/config/maps/integration.msav"
+}
+
+# One line for the whole world: its size, its cores, and a checksum over every tile's floor, ore, block and team.
+$fingerprint = 'js (function(){var h=new java.util.zip.CRC32();var w=Vars.world.width(),hh=Vars.world.height();var cores=0;for(var i=0;i<w*hh;i++){var t=Vars.world.tiles.geti(i);var s=t.floorID()+","+t.overlayID()+","+t.blockID()+","+t.getTeamID()+";";h.update(new java.lang.String(s).getBytes());if(t.block() instanceof Packages.mindustry.world.blocks.storage.CoreBlock&&t.isCenter())cores++;}new Fi("world.txt").writeString("size "+w+"x"+hh+", cores "+cores+", tiles "+h.getValue());Log.info("__WORLD__ "+h.getValue());})()'
+
+function Read-World([string]$folder, [string]$log) {
+    if ($log -notmatch '__WORLD__ \d+') { throw "No map fingerprint in $folder.`n$log" }
+    return (Get-Content "$folder/world.txt" -Raw).Trim()
+}
+
+# A plain 1024x1024 map with two cores, made without the plugin: something to host.
+$fixture = Join-Path $testRoot 'fixture'
+$makeMap = 'js (function(){Vars.world.loadGenerator(1024,1024,cons(function(t){t.fill();for(var i=0;i<1024*1024;i++){t.geti(i).setFloor(Blocks.stone);}t.get(400,400).setBlock(Blocks.coreShard,Team.sharded,0);t.get(600,600).setBlock(Blocks.coreShard,Team.crux,0);}));var tags=new StringMap();tags.put("name","integration");SaveIO.write(new Fi("config/maps/integration.msav"),tags);Log.info("__MAP_WRITTEN__");})()'
+$fixtureLog = Invoke-Server $fixture @('config port 16581', 'host Fork pvp', $makeMap)
+if ($fixtureLog -notmatch '__MAP_WRITTEN__') { throw 'Could not make the fixture map.' }
+
+# --- The hub: every command, and the map built by the console's "oregen gen <seed>". ---
+$hub = Join-Path $testRoot 'hub'
+Install-Plugin $hub
+$listCommands = 'js (function(){var out=[];Packages.mindustry.server.ServerControl.instance.handler.getCommandList().each(function(c){out.push("console "+c.text+" "+c.paramText+" | "+c.description);});Vars.netServer.clientCommands.getCommandList().each(function(c){out.push("player "+c.text+" "+c.paramText+" | "+c.description);});new Fi("commands.txt").writeString(out.join("\n"));Log.info("__COMMANDS__ "+out.length);})()'
+$hubLog = Invoke-Server $hub @('config port 16582', 'host integration pvp', "oregen gen $Seed", $listCommands, $fingerprint)
+if ($hubLog -notmatch 'Loaded\. Code revision') { throw "The plugin did not load on the hub.`n$hubLog" }
+if ($hubLog -notmatch '__COMMANDS__ \d+') { throw "No command list.`n$hubLog" }
+$hubWorld = Read-World $hub $hubLog
+
+# --- A match server: started from a handshake, the map built on world load, the world written for a client. ---
+$match = Join-Path $testRoot 'match-server'
+Install-Plugin $match
+@('mode=training', 'label=Smoke test', 'team.count=1', 'team.1=smoke-test-player',
+    'name.smoke-test-player=Tester', 'hub.ip=127.0.0.1', 'hub.port=6567') |
+    Set-Content -LiteralPath "$match/duel.properties"
+$transfer = 'js (function(){var p=Player.create();p.team(Team.sharded);Packages.mindustry.net.NetworkIO.writeWorld(p,new java.io.FileOutputStream("world.bin"));Log.info("__WORLD_WRITTEN__");})()'
+$matchLog = Invoke-Server $match @('config port 16583', "oregen seed $Seed", 'host integration pvp', $fingerprint, $transfer) $true
+if ($matchLog -notmatch 'Loaded\. Code revision') { throw "The plugin did not load on the match server.`n$matchLog" }
+if ($matchLog -notmatch '__WORLD_WRITTEN__') { throw "The match server did not write its world.`n$matchLog" }
+$matchWorld = Read-World $match $matchLog
+
+# --- A server without the plugin loads that world the way a joining player would. ---
+$client = Join-Path $testRoot 'client'
+New-Item -ItemType Directory -Force $client | Out-Null
+Copy-Item -LiteralPath "$match/world.bin" -Destination "$client/world.bin"
+$receive = 'js (function(){Vars.player=Player.create();Packages.mindustry.net.NetworkIO.loadWorld(new java.io.FileInputStream("world.bin"));Log.info("__WORLD_LOADED__");})()'
+$clientLog = Invoke-Server $client @($receive, $fingerprint)
+if ($clientLog -notmatch '__WORLD_LOADED__') { throw "The plain server did not load the transferred world.`n$clientLog" }
+$clientWorld = Read-World $client $clientLog
+
+$report = @(
+    "seed $Seed",
+    "hub, console generation:        $hubWorld",
+    "match server, world-load path:  $matchWorld",
+    "client after world transfer:    $clientWorld"
+) + ((Get-Content "$hub/commands.txt") | Sort-Object)
+if ($Out) { $report | Set-Content -LiteralPath $Out -Encoding utf8 }
+Write-Output ($report | Select-Object -First 4)
+Write-Output "PASS: hub and match server booted, world transferred, $(($report | Measure-Object).Count - 4) commands listed. Logs: $testRoot"

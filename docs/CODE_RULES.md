@@ -1,94 +1,79 @@
 # Code rules
 
-The one file about *how the code is shaped*. Short on purpose: read it whole,
-every session, before touching any code. Gameplay lives in `CLAUDE.md`; the
-reasons behind decisions live in `docs/`. Neither belongs here.
+How the code is shaped. Read it whole before touching code.
 
-**Reference:** [fish-commands](https://github.com/Fish-Community/fish-commands)
-(TypeScript, ~14k lines, 146 commands). That is what this plugin should look
-like, in Java: flat, named after things, commands as data, one config, events
-wired directly, one-line comments. When in doubt, open fish-commands and do
-what it does.
+These are recommendations, judged by a reviewer — not limits enforced by a
+script. One thing is hard: the plugin must build. Everything else is a
+judgement about one question: *can a person who opens this folder for the
+first time find where something happens, and read it?*
 
-## The rules
+## The shape
 
-1. **Flat.** `src/Extinction/` holds files named after *things*
-   (`Players`, `Teams`, `Bans`, `Extinction`, `Discord`), at most one level of
-   subfolders. Target: about 30 files. A file is at most 600 lines.
+1. **A folder is a feature.** `src/Extinction/` itself holds only the plugin
+   file and `Config`. Everything else lives in a folder named after something
+   a player or an admin would recognise — `bans`, `matches`, `round`,
+   `discord`. A feature with parts of its own may have folders inside it.
 
-2. **Commands are data, in one place.** Every command is one entry in
-   `commands/Player`, `commands/Admin` or `commands/Console` — args,
-   description, permission, handler. A command is never its own class. A
-   command file contains commands and nothing else. A console command exists
+2. **A file is a topic.** It is named after the thing it contains (`Bans`,
+   `Teams`, `Leaderboard`), never after a role (`*Manager`, `*Helper`,
+   `*Util`). Split a file when it holds two topics, not because it is long.
+   Small helper types live in the file that uses them, not in a file of
+   their own.
+
+3. **Commands are data, in one place.** Every command is one entry in
+   `commands/Player`, `commands/Admin` or `commands/Console` — arguments,
+   description, permission, handler. A command is never its own class; what
+   the command does lives in its feature's folder. A console command exists
    only for something an admin changes while the server runs; a value set
    once lives in the properties file, without a command.
 
-3. **One config, no getters.** All settings are fields of one config object
-   that reads and writes the properties file. Adding a setting adds one field.
-   It never adds a getter, a setter or a command.
+4. **One config.** Every setting is a field of `Config`, which reads and
+   writes the properties file. A new setting is one new field — no getter,
+   no setter, no command.
 
-4. **Events are wired in the plugin, directly.** The plugin file is a list of
-   `Events.on(...)` and the code they call. No class whose job is to hold other
-   classes; no `*Manager` that only forwards. Reading one event handler shows
-   what happens, without following it three files away.
+5. **Start-up is one readable list.** The plugin file builds the features and
+   switches them on, in order. A feature registers its own events, chat
+   filters and packet handlers in its `install()`; an event that belongs to
+   no single feature is wired in the plugin file, with the call it makes. No
+   class whose job is to hold other classes, none that only forwards.
 
-5. **Comments are one line.** A file starts with one sentence saying what it
-   contains. No comment inside code is longer than two lines. A *why* that
-   needs a paragraph goes into `docs/` and the comment links it.
+6. **Comments are short.** A file starts with one sentence saying what it
+   contains. A comment inside code says *why*, in a line or two. A *why* that
+   needs a paragraph goes into `docs/GAMEPLAY.md`, and the comment points
+   there.
 
-6. **Nothing new goes into the old shape.** No new field in `EvictSettings`,
-   no new command in `ConsoleCommands`, no new `*Manager`. New code is written
-   in the new shape, next to the old, and the old is moved over piece by piece.
+## Sizes worth a second look
 
-## How a session works
+Not limits. `./check.sh` prints them as hints and never fails for them.
 
-- Read this file. Then read only the files the task touches.
-- A change that adds a feature also does not add a file to the old shape (rule 6).
-- A change that moves code changes no behaviour: same commands answer, same
-  properties file, same output. Move-only changes are the only kind of
-  restructuring allowed; "improve while moving" is two changes.
-- A big feature is fine; it is still written in the new shape and may take
-  several sessions. If it needs to *change* old code, that piece is moved into
-  the new shape first (move-only, its own deploy), then changed.
-- Build. Run the check script. Red means the change is not finished.
-- **This file and the check script are never edited by a session.** They change
-  only when the owner asks, in a commit that changes nothing else. A diff that
-  touches them unasked is a mistake, not a fix.
+- A file over about 1000 lines probably holds two topics.
+- A file under about 100 lines is probably part of its neighbour.
+- A folder with more than about 12 files is probably two features, or has
+  files that belong together.
 
-## Moving a feature into the new shape
+## Changing code
 
-The owner says "Move <feature> into the new shape." and nothing more. The
-session works out the rest from this recipe:
+- Behaviour stays unless a behaviour change was asked for: same commands and
+  answers, same properties keys, same files on disk, same log lines, same
+  order of chat filters and event handlers.
+- Moving code is move-only. Moving and improving are two changes.
+- New code goes where a reader would look for it first. If no folder fits,
+  that is a question for the Chef, not a reason for a new file at the top.
+- Build after every change: `./gradlew jar`. Then `./check.sh`.
 
-1. Find every piece of it: its files (usually one old package), its keys in
-   `EvictSettings`, its commands in `ConsoleCommands`/`*Commands`, its wiring in
-   `EvictMapPlugin`, its `docs/GAMEPLAY.md` section.
-2. Write it in the new shape: a file per thing at `src/Extinction/`, its settings
-   as fields in `Config`, its commands as entries in `commands/Console` (or
-   `Player`/`Admin`), its events wired in `EvictMapPlugin`.
-3. Delete the old pieces. Old files shrink or vanish, never grow — the check
-   counts each file on its own. If a move truly needs an old file to grow, stop
-   and tell the owner instead of working around the check.
-4. Same behaviour: same log lines, same command output, same properties keys,
-   same order of chat filters and event handlers.
-5. `./gradlew jar` green, `./check.sh` green, `./check.sh --update`.
-6. Tell the owner in one line what to try on the server to see it still works.
+## Who does what
 
-`Config` and the old `EvictSettings` share one properties file. `Config` reads the
-file, sets its own keys and writes it back, so it never drops a key it does not
-know — and `EvictSettings.save()` must do the same. The first move fixes that.
+Work runs through three roles (`.claude/agents/`), started one after another
+by the session the owner talks to:
 
-## What the owner types
+- **Chef** plans a step, decides where code lives, and signs the step off.
+  Writes no code.
+- **Coder** builds exactly one step and builds the jar.
+- **Reviewer** sees only the result: behaviour unchanged, nothing lost, code
+  readable. One pass per step.
 
-- `Move <feature> into the new shape.` — this recipe.
-- `Add <feature>: <what it should do>.` — new code, new shape, rule 6.
-- `Garden.` — no feature: pick the oldest file, move or shrink one piece of it.
+Review happens here, not on GitHub. GitHub builds the jar on every push; the
+owner copies it to the server and plays a round. Only then is a change really
+done — no session can verify that part.
 
-## What "done" means
-
-For a session: build green, check green, and the owner can open the file tree
-and see that the change made the tree *more* like fish-commands, not less. If
-the tree is not judgeable, the change is not done.
-
-For the owner, after uploading the jar and restarting: server boots, one round
-runs. Only then is the change really done — a session can't verify this part.
+This file and `check.sh` change only when the owner asks.

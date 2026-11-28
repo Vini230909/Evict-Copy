@@ -1,0 +1,1388 @@
+# The restructure
+
+Working notes for the one-time restructure on branch `restructure`. This folder is
+deleted before the branch is merged into `main`.
+
+## What it is
+
+The plugin as it is today, built cleanly: every file in a folder named after its
+feature, small files joined, the big old files cut along their topics, names and
+comments a person can read. No new features, no new ideas.
+
+One go on this branch, one commit per step. At the end one push, one GitHub
+build, one test on the server by the owner.
+
+## What never changes
+
+- Commands (player, admin, console): names, arguments, descriptions, answers.
+- `config/evict-map-generator.properties`: every key and its default.
+- The player database `config/evict-players.db`: tables and columns.
+- `config/evict.env`, the ban, lock, mute and warning files, and every file
+  that travels between the hub and a match server.
+- The launch switch `-Devict.duelWorker=true`, the jar name
+  `EvictMapGenerator.jar`, the plugin name in `plugin.json`.
+- Log lines.
+- Gameplay: `docs/GAMEPLAY.md` is the spec.
+- The order of event handlers, chat filters and static initialisers, and the
+  sequence of random-number calls in map generation.
+
+**One exception: step 1b.** The owner ordered Pure matches and Nerf removed
+before any file is moved. That step changes commands, texts and two keys of
+the handshake file, and nothing else in this list. From step 2 on the list
+holds again, measured against the state after step 1b.
+
+## How a step is checked
+
+`restructure/verify.sh` — build, then four comparisons against the frozen
+`-before` lists (written when the restructure began, written anew once after
+step 1b):
+
+| Check | What it shows |
+|---|---|
+| Texts and numbers | Every string and number in the code is still there, exactly as often (`inventory-before.txt`). Moved code passes; lost or doubled code does not. |
+| Tests | The scripts in `tests/`: eleven before step 1b, nine after it. |
+| Real servers | A real dedicated server boots with the plugin as the hub, and a second one as a match server from a handshake file. |
+| Commands and map | The hub lists the same commands (89 before step 1b, 88 after it) and builds the same map from a fixed seed; the match server builds that map on world load; a server without the plugin receives it intact (`smoke-before.txt`: four lines for the maps, then the commands). Game version v157.4 only. |
+
+A step that is meant to change one of these lists says so in its plan, names
+the lines, and the `-before` file is written anew when the Chef signs off.
+
+## How a step runs
+
+1. **Chef** writes the step below: what moves where, what must not change, what
+   is risky.
+2. **Coder** does it, runs `restructure/verify.sh`, stages everything, commits nothing.
+3. **Reviewer** judges the staged result and runs `restructure/verify.sh` again.
+4. **Chef** signs off. The session the owner talks to commits.
+
+## Steps
+
+| # | Step | State |
+|---|---|---|
+| 0 | Branch, rules, roles, the checks above | done |
+| 1 | Target tree: where each file goes, how the big files are cut | done |
+| 1b | Remove Pure matches and Nerf completely - the one step that changes behaviour | open |
+| 2 | Move every file into its folder — nothing but package, imports, access | open |
+| 3 | Join small files that belong together, folder by folder | open |
+| 4 | Cut the big old files: `ConsoleCommands`, `EvictSettings`, `PlayerDataManager`, the two generators, `TeamManager` with capture and invites, `EvictMapPlugin` last | open |
+| 5 | Names and comments | open |
+| 6 | Docs: `GAMEPLAY.md` readable, `CLAUDE.md`, a short `README.md` | open |
+| 7 | Version, clean build, all checks, push | open |
+
+## Step 1b - remove Pure and Nerf
+
+The owner: "It was a stop-gap until someone else reopened a real server. Remove
+all remains, adapt the UIs." One commit, before step 2. It is the only step on
+this branch that changes what a player sees.
+
+- **Pure goes:** the four `PURE_*` modes, the `Extinction | Pure` question at
+  the start of `/play`, the map picker, the roster grid, `/maps` and the map
+  vetoes, everything a match server does only for a Pure match, and the word
+  "Pure" in `/spectate`, announcements and Discord.
+- **Nerf goes:** `/play nerf` (`/p nerf`, `/play none`), its option words, its
+  marks in menus, invitations, announcements and Discord, the `patch` key of
+  the handshake, the patch file a match server is given.
+- **Stays, and does what it does today:** Unranked, 1v1 (ranked, with its ELO),
+  Teams, Random Teams, FFA, Training, Sandbox; `/play`, `/spectate`, `/restart`
+  in Training; map generation; everything outside matches.
+- **Not in this step:** no other cleanup, no rename of code, no moved file, no
+  new version (`plugin.json` and the revision line stay 1.15.32; step 7 sets
+  the version). Delete rather than rewrite: text that stays is not reworded,
+  even where it could be shorter now. The Coder changes nothing under
+  `restructure/` and nothing in `CLAUDE.md`.
+
+### Two pieces stay, on purpose
+
+Both came with Pure or Nerf. Both protect the live server from files the
+update leaves behind, so they move into a file that stays instead of going.
+
+**1. The Nerf patch clean-up.** The game's own loader applies every file in a
+server's `config/patches` (newer servers: `config/assets/patches`) to every
+map that server hosts; no plugin code is involved. A match-server folder whose
+last match was a Nerf match still holds `extinction-nerf.hjson` there. Today
+`Nerf.provision` deletes it at that folder's next spawn. Without that, the
+next match in the folder - a ranked one included - would be nerfed and nobody
+would be told. So the deleting half of `Nerf.provision` stays, in
+`WorkerFolder`, run at every spawn before the server is launched. `provision`
+is the only way to `launch`, so no match server can start with the file. The
+owner has nothing to do. Open point 5 says when it may go.
+
+**2. The hub's map pin.** `PureMaps.load()` tells the server that the hub's
+next round is always hosted on the Extinction map
+(`Vars.maps.setMapProvider`). Before Pure the hub followed the server's own
+shuffle (default mode `custom`): it picks among the maps in `config/maps` and
+never repeats the map just played unless it is the only one. With one map in
+the folder that was always the Extinction map. With a second map in the folder
+the next round is certain to land on it, and the hex map is generated at that
+map's size. The PvP maps are still in the live server's `config/maps`. So the
+pin stays, in `RoundEnd`, called from the same line of `init()`. With it, maps
+left behind do no harm; the owner is asked to delete them only to keep the
+folder tidy.
+
+### Files that go whole
+
+| File | Lines | Leaves it first |
+|---|---|---|
+| `src/Extinction/Nerf.java` | 166 | the clean-up, to `WorkerFolder` |
+| `src/Extinction/PureMaps.java` | 118 | the pin, to `RoundEnd` |
+| `src/Extinction/PureMatch.java` | 190 | nothing |
+| `src/Extinction/PureMenus.java` | 174 | nothing |
+| `src/Extinction/PureRoster.java` | 240 | nothing |
+| `src/Extinction/MapVetoes.java` | 113 | nothing |
+| `tests/PureMapsTest.java` | 230 | nothing |
+| `tests/test-nerf.ps1` | 30 | nothing |
+| `tests/test-nerf-worker.ps1` | 122 | nothing (what it covered: see "The match-server test") |
+
+Every field, method and nested type of the six source files is deleted,
+except the pieces named in the next section.
+
+### The two moves
+
+These are the only lines of code that move. Text unchanged except where said.
+
+**From `Nerf` to `WorkerFolder`.**
+
+- The constant `FILE_NAME = "extinction-nerf.hjson"` moves and is called
+  `LEFTOVER_NERF_PATCH`. It stands after `WORKER_LOG_FILE`.
+- New `public static void removeLeftoverNerfPatch(File workerConfig) throws
+  IOException`, placed right after `provision`. Its body is the first four
+  statements of `Nerf.provision`: the two `Path` lines (`legacy`, `current`)
+  and the two `Files.deleteIfExists` lines. The `if (nerf) { ... }` that
+  writes the file and the text block `PATCH` are deleted.
+- Comment above it, two lines: the removed Nerf rebalance left this file in
+  folders whose last match was a Nerf match; the server applies whatever lies
+  in these two folders, so it is deleted before every launch.
+- `public`, as `Nerf.provision` is today, so the real-server check can call it
+  on a prepared folder.
+
+**From `PureMaps` to `RoundEnd`.**
+
+- `isExtinctionMap(Map)` moves whole. Its comment becomes "The map the hub
+  plays and every match server hosts."
+- New `public static void pinNextMap()`, built from `load()`: the local
+  `Map extinction = null;`; the `for` over `Vars.maps.customMaps()` with only
+  its first `if`, which assigns `extinction` (the `continue`, `countCoreTeams`
+  and `MAPS.add` are deleted); then the `if (extinction != null) { ... } else
+  { ... }` block as it stands. `MAPS.clear()` and the final
+  `PluginLog.info("Pure maps: @ playable (@).", ...)` are deleted.
+- The warning in the `else` loses its first two words. It reads `The
+  Extinction map '@' is not in config/maps; the next round follows the
+  server's map shuffle.`
+- Comment above it, two lines: hub start-up pins the next round to the
+  Extinction map; with another map in `config/maps` the server's shuffle would
+  rotate onto it and the round would be generated at that map's size.
+- Both stand at the end of `RoundEnd`, `pinNextMap` first. `RoundEnd` gets
+  the imports `mindustry.Vars`, `mindustry.maps.Map` and
+  `Extinction.core.util.PluginLog`.
+
+Deleted from `PureMaps` with the rest: the record `PureMap`, the list `MAPS`,
+`countCoreTeams`, `summary`, `forMode`, `exists`.
+
+### Edits, file by file
+
+Order of work: the two moves; delete the six source files; then the files
+below from top to bottom. After the deletions the compiler points at every
+remaining use; what it cannot see (comments, texts, docs, tests) is in the
+lists below. "Goes" means deleted.
+
+**`MatchMode`**
+
+- The constants `PURE_TRAINING`, `PURE_1V1`, `PURE_2TEAM`, `PURE_4TEAM` and the
+  comment line above them go. `SANDBOX(...)` is the last constant again and
+  ends with `;`.
+- `PURE` goes from the `Rule` list.
+- The methods `pure()` and `mapTeams()` go, each with its comment.
+- `fromId` stays as it is: an unknown id still reads as `ONE_VS_ONE`.
+
+**`MatchSlot`**
+
+- The fields `nerf` and `map` (with its comment line) go.
+- `modeLabel()` and its comment go. Its eight callers ask `mode.label()`
+  instead, as before Pure.
+
+**`MatchHandshake`**
+
+- The fields `nerf` and `map` (with its comment) go, with their constructor
+  parameters and assignments.
+- `write`: the two lines that set `"patch"` and `"map"` go.
+- `read`: the two lines that read them go; `return new MatchHandshake(...)`
+  loses the two arguments.
+- The file is then written and read as before Pure: `mode`, `label`,
+  `team.count`, `team.N`, `name.<uuid>`, `hub.ip`, `hub.port`. The fallback for
+  an older hub's file (`player1.uuid`, `player2.uuid`) stays.
+
+**`Matches`**
+
+- `requestMatch`: three methods become one, `requestMatch(MatchMode mode,
+  List<List<Player>> rosterTeams)`, with the body of today's four-argument
+  method without the lines `slot.map = map;` and `slot.nerf = nerf;`. Its
+  comment keeps the first two sentences; "A Pure match names its map; null =
+  Extinction." goes.
+- `matchLabel`: `slot.modeLabel()` becomes `mode.label()` (the local `mode`).
+  The signature stays.
+- `announceMatchStart`, `redirectPlayers`, `matchStatuses`, `viewDuel`:
+  `slot.modeLabel()` becomes `slot.mode.label()`.
+- `spawnAndRedirect`: `WorkerFolder.launch(workerDir, slot.port, slot.map)`
+  loses its third argument.
+- `activeDuels`: `SpectateMenu.matchLabel(slot.label, slot.mode, slot.map,
+  slot.nerf)` becomes `slot.label`.
+- The record `MatchStatus` keeps its component name `modeLabel`; `DiscordStatus`
+  reads it and is not touched.
+
+**`WorkerReports`**
+
+- `matchStarted`, `reportMatchEnd`, `reportAbandoned`: `slot.modeLabel()`
+  becomes `slot.mode.label()`.
+- `reportMatchEnd`: the line `case "gameover" -> "Game over.";` goes. Only a
+  Pure Training wrote that reason.
+
+**`WorkerFolder`**
+
+- Gets the clean-up (see "The two moves").
+- `provision`: the comment over the maps copy becomes `// Maps are refreshed
+  every spawn.`; the copy line stays. The line `Nerf.provision(workerConfig,
+  slot.nerf);` becomes `removeLeftoverNerfPatch(workerConfig);`, same place.
+- `launch`: the parameter `String pureMap` and the comment line "A Pure worker
+  hosts ..." go. The `if (pureMap == null) ... else ...` becomes the one line
+  it held before Pure: `writeCommand(stdin, "host " + Config.duelWorkerMap +
+  " pvp");`.
+
+**`WorkerStatus`**
+
+- `siblingLabel`: the body becomes the two lines from before `37db10f` (`git
+  show 37db10f^:src/Extinction/WorkerStatus.java`): read the sibling
+  handshake's `label`; answer `"Match on port " + port` when it is empty, else
+  the label.
+
+**`SpectateMenu`**
+
+- Both `matchLabel` methods and the comment above them go. Nothing else.
+
+**`Referee`**
+
+- The fields `pure` and `nerf` go.
+- `begin()`: the block `if (mode.pure()) { pure.begin(); }` goes. The `begun`
+  guard stays: `/restart` fires a second `PlayEvent`.
+- `handlePlayerJoin`: the line that sends the Nerf warning goes; the comment
+  and block that call `pure.place(player)` go.
+- `handleVictory`: the comment line "Pure core counts ..." goes. The block `if
+  (mode.pure() && mode.solo()) { endSoloSession("gameover"); return; }` and its
+  comment go. `winnerUuids` loses its first arm and reads `winnerPlayer != null
+  ? rosterOf(winnerPlayer.uuid()) : new ArrayList<>()`. `outcome` loses its
+  first arm and reads `winnerName + "[accent] won the " + mode.label() + "."`.
+  The `winnerName` line and the `Call.sendMessage` line stay as they are.
+- `winningRosterNames`: `if (member == null && !mode.pure())` becomes `if
+  (member == null)`; the append below it becomes
+  `names.append(PlayerNames.displayName(member));` - its other arm could only
+  be reached in a Pure match.
+- `update()`: the block `if (mode.pure()) { pure.update(); }` goes.
+- `loadHandshake`: the line `nerf = handshake.nerf;` goes. The log line loses
+  ` patch=@` and its argument `nerf ? "nerf" : "none"`; it reads `Duel worker
+  loaded handshake: hub=@:@ mode=@ teams=@ players=@.` as before `ca657f1`.
+- Stay, they have other users: `setStillCompeting`, `demoteToSpectator`,
+  `rosterTeams()`, `outUuids()`, `endSoloSession`, `SiblingMatch`.
+
+**`MatchHistory`**
+
+- `recordNoContest`: `|| mode.pure()` goes from its first line.
+
+**`MatchDraft`**
+
+- The fields `nerf` and `map` (with its comment) go.
+- Three constructors become one, `MatchDraft(MatchMode mode, String
+  challengerUuid, int teamCount)`, with the body of today's five-argument one
+  without `this.map = map;`, `this.nerf = nerf;` and the `for` loop over
+  `mode.mapTeams()`. The comment "A Pure team draft starts ..." goes.
+- `summary()`: `|| mode.pure()` goes; its comment says `(Teams)` instead of
+  `(Teams and Pure)`.
+- `namesOf` stays `static`.
+
+**`MatchDrafts`**
+
+- `begin`: two methods become one, `begin(Player challenger, MatchMode mode,
+  int teamCount)`; it builds `new MatchDraft(mode, challenger.uuid(),
+  teamCount)`.
+- Go, each with its comment: both `beginPure`, `draftOf`, `cancel`, `done`.
+- `register` stays a private method; `begin` is its only caller now.
+- `openPickMenu`: the menu title is `title` (without `+
+  Matchmaking.nerfTitle(draft.nerf)`).
+- `sendDraftInvites`: its first four lines (the `draft.mode.pure() &&
+  matchmaking.isBusy(...)` check) go. Invite title: `"[accent]" +
+  draft.mode.label() + " invite"`. Invite text: `... + "[white] invited you to
+  a " + draft.mode.label() + " match.\n\n" + summary`; `Matchmaking.describe`
+  and `Matchmaking.nerfWarning` go from it.
+- `launchDraft`: its first four lines (the veto check) go. `||
+  draft.mode.pure()` goes from the `TEAMS` test.
+  `matches.requestMatch(wireMode, rosters, draft.map, draft.nerf)` loses its
+  last two arguments.
+
+**`Challenges`**
+
+- `openSelectionMenu`: two methods become one, `openSelectionMenu(Player
+  player, MatchMode mode)`. It stores `new Selection(mode, targetUuids)`. Menu
+  title: `"[accent]" + mode.label()`.
+- `handleSelection`: the `if (mode.pure()) ... else ...` at its end becomes the
+  one call `sendChallenge(player, opponent, mode);`.
+- `sendChallenge(Player player, Player opponent, MatchMode mode)` stays a
+  method of its own. Its first two checks go (`opponent == null`, and
+  `mode.pure() && matchmaking.isBusy(player.uuid())`): the first could only
+  fail after the map picker, and `handleSelection` has checked the opponent
+  already. It then starts with the comment "Refuse instead of overwriting
+  their pending entry." It stores `new PendingChallenge(player.uuid(), mode,
+  serial)`. Menu title: `"[accent]" + mode.label() + " Challenge"`. The menu
+  text ends `+ mode.label() + "."`.
+- `handleChallengeResponse`: the veto block (`mode.pure() &&
+  matchmaking.mapVetoes.blocks(...)`, five lines) goes.
+  `matches.requestMatch(mode, rosters, pending.map(), pending.nerf())` loses
+  its last two arguments.
+- Records: `Selection(MatchMode mode, List<String> targetUuids)` and
+  `PendingChallenge(String challengerUuid, MatchMode mode, int serial)`.
+
+**`Matchmaking`**
+
+- The imports `java.util.HashMap` and `java.util.Map` go.
+- The fields `pure`, `mapVetoes`, `gameMenuId`, `nerfByUuid` go. `challenges`
+  and `drafts` keep today's access.
+- Constructor: the two lines that create `PureMenus` and register
+  `handleGameSelection` go.
+- `handlePlayerLeave`: the three lines for `nerfByUuid`, `pure` and
+  `mapVetoes` go; `challenges`, then `drafts`, stay in that order.
+- Go, each with its comment: both `describe`, `nerfTitle`, `nerfWarning`, all
+  three `openGameMenu`, `handleGameSelection`, `currentNerf`.
+- `openModeMenu(Player player)` becomes `public` and starts with the two
+  checks that open `openGameMenu(Player, boolean)` today, text unchanged: the
+  `player == null` return, and the `!matches.isConfigured()` message with its
+  return. Its menu title is `"[accent]Play"`. Text and buttons stay.
+- `handleModeSelection`: the line `boolean nerf = currentNerf(player);` goes.
+  The four arms read `challenges.openSelectionMenu(player, mode)`,
+  `drafts.begin(player, mode, 0)`, `openTeamCountMenu(player)`,
+  `startSoloMatch(player, mode)`.
+- `openTeamCountMenu`: menu title `"[accent]Random Teams"`.
+- `handleTeamCountSelection`: `drafts.begin(player, MatchMode.RANDOM_TEAMS,
+  teamCount)`.
+- `startSoloMatch`: three methods become one, `private void
+  startSoloMatch(Player player, MatchMode mode)`, with the body of today's
+  four-argument one and `matches.requestMatch(mode, rosters)`.
+- Not touched: `MODE_MENU_OPTIONS`, the constants, `excludeFromPickers`,
+  `isBusy`, `otherOnlinePlayers`, `onlinePlayerByUuid`.
+
+**`commands/Player`**
+
+- The imports `Extinction.PureMatch` and `Extinction.Referee` go. The
+  parameter `Referee referee` of `register` goes: only the Pure `/die` used
+  it.
+- `die`: the comment line above it goes; its handler is `ctx ->
+  roundEnd.surrender(ctx.sender())`.
+- `play`: no `.args(...)`; description `Start a match: Unranked, 1v1, Teams,
+  Random Teams, FFA, Training or Sandbox.`; handler `ctx ->
+  matchmaking.openModeMenu(ctx.sender())`. All three as in `5fc8af6`.
+- `p`: no `.args(...)`; handler as `play`. Its description stays.
+- The `maps` entry goes. Every other entry keeps its place in the order.
+
+**`RoundEnd`**
+
+- Gets the pin (see "The two moves").
+- First line of the file: `// Ending an Extinction round from chat: /die
+  surrenders a team, /over calls a decided round early; and the map the next
+  round is hosted on.`
+- The comment over `surrender` becomes `// /die on the hub or a match
+  server.`
+
+**`EvictMapPlugin`**
+
+- `init()`, hub branch: the comment and the call `PureMaps.load();` become
+  `// Hub only: the next round stays on the Extinction map.` and
+  `RoundEnd.pinNextMap();`, same place (after `WorkerFolder.refreshJars()`,
+  before `discordStatus.start()`).
+- `PlayEvent` handler: the two comment lines above
+  `duelWorkerReferee.begin();` go. The call stays the first line of the
+  handler. Do not move it back inside `if (duelWorker)`: that would change its
+  order against the join scan for every match.
+- `bootstrap()`: the comment line goes; `if (!PureMatch.pureWorker())
+  Rules.apply();` becomes `Rules.apply();`.
+- `registerClientCommands`: the call to `Extinction.commands.Player.register`
+  loses the argument `duelWorkerReferee`.
+- The revision line is not touched.
+
+**Shaped by Pure, but not Pure - left as it is today.** Undoing these would
+be a second change: `Matches.matchLabel` and `announceMatchStart` take the
+slot instead of the mode; `Challenges.sendChallenge` and
+`MatchDrafts.register` are methods of their own; `MatchDraft.namesOf` is
+static; `Matchmaking.challenges` and `.drafts` are not private;
+`Referee.begin()` is called first in `PlayEvent` and guarded by `begun`;
+`WorkerFolder.provision` copies `config/maps` at every spawn (before Pure:
+once, when the folder was new).
+
+**Not touched, although a search for "pure" finds them** (the word in its
+ordinary meaning, one comment line each): `BanCascade`, `Elo`, `Help`, `IpApi`,
+`VpnApi`, `round/HexGeometry`, `round/TeamManager`, `discord/ChatLogMessage`,
+`discord/DiscordBotChannel`. Also not touched: `DiscordStatus`,
+`ChatLogReporter` and `ChatLogMessage` take the mode's name as a text and never
+knew about Pure or Nerf; `Config` has no Pure or Nerf key; `Help` lists what
+is registered.
+
+### The UI afterwards
+
+| Where | After this step | Taken from |
+|---|---|---|
+| `/play`, `/p` | opens the mode menu at once: title `Play`, text `Select a game mode.`, buttons `Unranked`, `1v1` / `Teams`, `Random Teams` / `FFA`, `Training` / `Sandbox` / `Cancel` | `5fc8af6` |
+| `/play` with no match server set up | `The match server is not set up yet. Ask an admin.` | unchanged text |
+| `/play nerf`, `/p none`, any word after `/play` | the game's own `Too many arguments. Usage: /play` | `5fc8af6`: no arguments |
+| `/maps` | the game's own "Unknown command" answer | - |
+| `/help` | row `/play (/p) - Start a match: Unranked, 1v1, Teams, Random Teams, FFA, Training or Sandbox.` without `[option]`; no `/maps` row (20 rows instead of 21, still 4 pages) | `5fc8af6` |
+| opponent picker (Unranked, 1v1) | title is the mode's name; text `Select a player to challenge to a <mode>.` | `5fc8af6` |
+| challenge | title `<mode> Challenge`; text `<name> has challenged you to a <mode>.` | `5fc8af6` |
+| pick menu (Teams, Random Teams, FFA), team-count menu | titles without ` (Nerf)` | `5fc8af6` |
+| invite | title `<mode> invite`; text `<name> invited you to a <mode> match.`, an empty line, the rosters | `5fc8af6` |
+| hub announcement | `Match starting: <names> (<mode>)` - never ` on <map>`, never `(Nerf)` | unchanged for these modes |
+| `Connecting you to your <mode>...`, `Connecting you to the <mode> as a spectator...` | the mode's name only | `dc885e8^` |
+| `/spectate` list, on the hub and on a match server | one line per match again: `A vs B` (Unranked), `A vs B (1v1)`, `A, B vs C (Teams)`, `A vs B vs C (FFA)`, `A (Training)`, `A (Sandbox)`. Today it has a second line, `Extinction • <mode>`. | `37db10f^` |
+| Discord chat mirror, start and end embed | the title ends with the mode's name only; "Game over." as the way a match ended is gone | `dc885e8^` |
+| Discord status | each match is named by its mode alone, never ` on <map>`, never `(Nerf)` | `dc885e8^` |
+| joining a match server | no Nerf warning line | `ca657f1^` |
+| end of a match | `<names> won the <mode>. Returning to the lobby in 5 seconds...` | unchanged |
+| `/die` on a match server | always the Extinction surrender | `dc885e8^` |
+| console, hub start | the line `Pure maps: N playable (...)` is gone | - |
+| console, hub start, Extinction map missing | `The Extinction map '<name>' is not in config/maps; the next round follows the server's map shuffle.` | **new wording** |
+| console, match server start | `Duel worker loaded handshake: hub=@:@ mode=@ teams=@ players=@.` | `ca657f1^` |
+
+Texts history could not decide - the simplest that fits, for the owner to
+see: the warning line above (it starts with "Pure maps: " today); the
+replacement sentences in `docs/GAMEPLAY.md` below; the name and the PASS line
+of the test that stays (`PlayMenuTest`, "/play checks").
+
+### `docs/GAMEPLAY.md`
+
+Line numbers are today's.
+
+| Line | Today | Afterwards |
+|---|---|---|
+| 49, `/restart` | "(an Extinction Training match server; the hub, every other mode and Pure Training answer ...)" | "(a Training match server; the hub and every other mode answer ...)" |
+| 60 | the paragraph "`/play` first asks **Extinction** \| **Pure** ..." | goes; the section starts with "Game-mode menu: ..." as before Pure |
+| 62 | the paragraph "`/play nerf` (`/p nerf`, 1.15.28) ..." | goes |
+| 64-76 | "The supplied patch uses ..." and the table of Nerf values | go |
+| 89, No contest | "Training, Sandbox and Pure Training are unaffected; Pure competitive modes end the same way and still record nothing." | "Training and Sandbox are unaffected." |
+| 91 | "non-Pure competitive rosters get history only" | "competitive rosters get history only" |
+| 95, `/spectate` | "... one button with two lines: the player names above, then `Extinction • <game mode>` or `Pure • <game mode> on <map>` below." | "`/spectate` (`/s`) lists each match as one button: the player names, and behind them the mode in brackets for every mode but the casual 1v1 (`A vs B`, `A vs B (1v1)`, `A, B vs C (Teams)`, `A (Training)`)." The rest of the paragraph stays. |
+| 97-110 | the whole section "### Pure matches" | goes |
+| 116, handshake | "`mode`, `patch` (`none` / `nerf`, missing means `none`), `label`, ..." | "`mode`, `label`, ..." |
+| 117, spawn | "... from the hub's jar + `config/mods` + `config/maps` if missing, writes the handshake ..." | "... from the hub's jar (copied if missing) + `config/mods` and `config/maps` (copied at every spawn), deletes a leftover `extinction-nerf.hjson` from the folder's `config/patches` and `config/assets/patches` (the removed Nerf rebalance left it wherever the last match was a Nerf match, and the server applies whatever lies there), writes the handshake ..." |
+| 136, mutes | "... on the hub and every match server, including Pure." | "... on the hub and every match server." |
+| 256, duel pool | "`duel.worker.map` is the Extinction map: the hub's every round and every Extinction worker host it; every other map in `config/maps` is a Pure map (see Pure matches)." | "`duel.worker.map` is the Extinction map: the hub's every round and every match server host it. The hub pins its next round to it at start-up (`RoundEnd.pinNextMap`): the server's own map shuffle never repeats a map while another one lies in `config/maps`, and the round would be generated at that map's size. The console `nextmap` override still wins." |
+
+Line 172 ("pure friction") is the ordinary word and stays.
+
+`CLAUDE.md` has one sentence about a Pure worker (lines 15-16). It is the
+project's instruction file; the Coder does not touch it. See open point 6.
+
+### Tests
+
+| File | What happens |
+|---|---|
+| `tests/PureMapsTest.java`, `tests/test-nerf.ps1`, `tests/test-nerf-worker.ps1` | deleted |
+| `tests/NerfTest.java` | becomes `tests/PlayMenuTest.java` (`git mv`): it loses everything about Nerf and Pure and keeps its walk through `/play` for the seven modes that stay |
+| `tests/test-pure-maps.ps1` | becomes `tests/test-play-menu.ps1` (`git mv`): four names change |
+| `tests/NoContestTest.java` | one case changes its mode |
+| `tests/MatchHistoryTest.java` | one message text |
+
+Why `NerfTest` is not deleted whole: it is the only test that clicks through
+`/play`, and this step rewrites `/play` by hand. Its walk is what shows that
+every mode that stays still reserves a match server in the right mode.
+
+**`tests/PlayMenuTest.java`** (class `PlayMenuTest`, first line "Standalone
+regression checks for the /play menus: every mode reserves a match server in
+its mode.")
+
+- `main` keeps: the fresh-folder check, the mock set-up (`Core.app` to
+  `Groups.init()`), `Config.duelServerIp`, the `Matches` with the
+  `DeferredExecutor`, `workers`, `testMenus(new Matchmaking(matches))`. Its
+  last line prints `"PASS: " + checks + " /play checks"`.
+- `main` loses: the `client` branch, the `ContentPatchLoadEvent` listener,
+  `testProvision()`, the `args.length > 0` branch, the `mapCatalog()` line,
+  `testHandshake()`, `testPatch(...)`.
+- `testMenus` keeps the four players, the `CommandHandler` and the call to
+  `Extinction.commands.Player.register` (one `null` fewer: nine). Then seven
+  walks, in today's order, each started by the chat command and ended by
+  `launched(...)`:
+
+  | Start | Clicks | Ends with |
+  |---|---|---|
+  | `/p` | `Training` | `launched(MatchMode.TRAINING)` |
+  | `/play` | `Sandbox` | `launched(MatchMode.SANDBOX)` |
+  | `/p` | `Unranked`, `Bob`; Bob: `Accept` | `launched(MatchMode.ONE_VS_ONE)` |
+  | `/p` | `1v1`, `Bob`; Bob: `Accept` | `launched(MatchMode.RANKED)` |
+  | `/p` | `Teams`, `Next team`, `Bob`, `Done`; Bob: `Accept` | `launched(MatchMode.TEAMS)` |
+  | `/p` | `Random Teams`, `2`, `Bob`, `Done`; Bob: `Accept` | `launched(MatchMode.TEAMS)` |
+  | `/p` | `FFA`, `Bob`, `Done`; Bob: `Accept` | `launched(MatchMode.FFA)` |
+
+  "Start" is `commands.handleMessage("<command>", a)`. Gone from it: every
+  `nerf`/`none` word, the `Extinction` click, the kept-menu juggling
+  (`selection`, `draft`, `maps` with `mm.openGameMenu(a, "none")` in between),
+  every `require` about a Nerf title or warning, and the five Pure walks.
+- `launched(MatchMode mode)` keeps three of its five checks: one slot
+  reserved; `slot.mode == mode` (the map half of that check goes, message
+  "correct game reserved"); `slot.process == null`. The two checks about
+  `slot.nerf` and `modeLabel()` go.
+- Helpers that stay: both `click`, `field`, `workerSlots`, `require`,
+  `DeferredExecutor`, `TestPlayer`. Everything else goes: `testHandshake`,
+  `testProvision`, `testPatch`, `testMapPatch`, `testClient`,
+  `initializeContent`, `readPatches`, `writePatches`, `resetContent`,
+  `assertPatchHealthy`, `fingerprint`, `assertNerfValues`, `requirements`,
+  `number`, `begin`, `pickSlot`, `mapCatalog`, and the imports only they used.
+- No new check is added.
+
+**`tests/test-play-menu.ps1`**: the text of `test-pure-maps.ps1` with
+`build/pure-map-tests` -> `build/play-menu-tests`, `PureMapsTest.java` ->
+`PlayMenuTest.java`, `Extinction.PureMapsTest` -> `Extinction.PlayMenuTest`,
+`'Pure map checks failed.'` -> `'Play menu checks failed.'`; first line "Run
+/play menu regression checks ...".
+
+**`tests/NoContestTest.java`**: the case that starts `setup(MatchMode.PURE_2TEAM,
+"paused")` uses `MatchMode.TEAMS` in both places (`setup` and `verify`).
+It is not deleted, because it is the only case where an address ban covers a
+roster member who is offline (their last address, match paused); that has
+nothing to do with Pure. The loop over `MatchMode.values()` shrinks by itself.
+
+**`tests/MatchHistoryTest.java`**: the message of the `withNoContest.size() ==
+8` check says "four recorded no contests, solo has no rows". The number stays
+8: four modes that record, twice.
+
+No other assertion changes.
+
+### The match-server test
+
+`tests/test-nerf-worker.ps1` was the only test that boots a real match server.
+It goes with Nerf. What it covered that is not about Nerf, to be taken over
+by `restructure/smoke.ps1` (not the Coder's work) before the lists are frozen
+again:
+
+1. **Start-up as a match server.** A real dedicated server started the way
+   the hub starts one: `-Devict.duelWorker=true`, the plugin in `config/mods`,
+   a `duel.properties` in the working folder (`mode=training`, `label`,
+   `team.count=1`, `team.1=<uuid>`, `name.<uuid>`, `hub.ip`, `hub.port`), then
+   `config port` and `host <map> pvp` typed in. The plugin loads in the
+   match-server role, with no `[E]` line and no exception in the log, and
+   the process ends with exit code 0 on `exit` within 50 seconds.
+2. **Generation on a match server.** `host` runs the hex generator through
+   the world-load path on a 1024x1024 map, then the referee reads the
+   handshake and the mode's rules are applied. The hub check only covers the
+   hub.
+3. **A folder used again.** The same folder is started three times in a row;
+   what the run before left behind does not disturb the next start.
+4. **The world reaches a client.** The generated world is written as a
+   joining player receives it (`NetworkIO.writeWorld`), and a second, plain
+   server process without the plugin loads it (`NetworkIO.loadWorld`). On
+   build 159 and later also the assets (`writeAssets`, `loadAssets`).
+5. **A second game version.** All of the above on `v157.4` and on `v160.7`.
+   The hub check runs `v157.4` only.
+6. **No patch on a plain match.** After a Nerf match in the folder, the next
+   plain start has no content patch (`patches` is 0) and no patch file in
+   either folder. This is the guarantee of "Two pieces stay", point 1. The
+   new form of the check: put `extinction-nerf.hjson` into `config/patches`
+   and `config/assets/patches` of the folder, call
+   `Extinction.WorkerFolder.removeLeftoverNerfPatch` on it the way the old
+   script called `Extinction.Nerf.provision`, start the server, read
+   `patches`.
+
+Gone without replacement: the same run with generation off on a real map
+(Pure), and the Nerf values.
+
+`restructure/smoke.ps1` keeps its server jars in `.gradle/nerf-server-cache`,
+the folder the deleted script shared with it. The name is the last "nerf"
+outside the clean-up; renaming the folder with it avoids a new download.
+
+### What is left on the live server
+
+| On the server | After the update | The owner |
+|---|---|---|
+| `duel-workers/duel-<port>/config/patches/extinction-nerf.hjson` and `.../config/assets/patches/extinction-nerf.hjson` | deleted by the plugin before that folder's next match | nothing |
+| PvP maps in the hub's `config/maps` | never played: `/play` cannot pick them and the pin keeps the hub's rounds off them. They are still copied into a match-server folder at every spawn, as today. | delete everything but the Extinction map (tidy, not needed) |
+| PvP maps in `duel-workers/duel-<port>/config/maps` | never hosted: a match server hosts the Extinction map by name and never changes map | may delete |
+| `config/evict-map-vetoes.properties` | read by nothing | may delete |
+| `config/evict-map-generator.properties` | no key belongs to Pure or Nerf, in this version or any earlier one (checked through history). `duel.worker.map` stays and means what it meant. | nothing |
+| `duel.properties` in a folder whose last match was Pure or Nerf (`mode=pure-...`, `patch=...`, `map=...`) | written anew, whole, at that folder's next spawn; read by nothing before | nothing |
+
+**Ids and keys the new code no longer knows.** `MatchMode.fromId` reads an
+unknown id as the casual 1v1, as it always did; the keys `patch` and `map` are
+simply not read. `status.properties` never carried a mode or a patch. The new
+hub cannot meet such a file: it reads status and result files only of match
+servers it started itself in this run, deletes a folder's old status, result
+and chat files when it reserves the port, and every spawn copies the hub's
+plugin jar into the folder, so a hub and its match servers always run the
+same version. An old match server can still be running when the new hub
+starts only if the old hub was killed instead of stopped (a normal `exit` or
+restart closes its match servers). The new hub does not know such a server
+and reads nothing of it. The one bad pair is an old hub that is still running
+after the new jar was copied in: every spawn takes the jar from `config/mods`,
+so the old hub would start new-version match servers with old instructions.
+The other modes run fine that way; a Pure match started in that time would
+land on its map with nothing left that runs it. The deploy is "copy the jar,
+restart"; for this update the restart follows at once (not a queued restart
+that waits for the round to end), or the hub is stopped first and the jar
+copied then.
+
+### Expected differences
+
+`restructure/verify.sh` cannot end with VERIFIED in this step. Expected: the
+build passes, the nine tests pass, the server boots, and exactly two
+comparisons fail - with exactly the lines below. Anything else is a finding.
+
+**Commands and map (`smoke-before.txt`).** The four map lines (`seed`, `size`,
+`cores`, `tiles`) are identical: generation is not touched. 89 commands become
+88. Three lines differ:
+
+```text
+gone      player maps  | Choose your Pure maps; deselected maps are vetoed in your matches (hub only).
+before    player p [option] | Alias for /play.
+after     player p  | Alias for /play.
+before    player play [option] | Start an Extinction or Pure match. Add 'nerf' for the Nerf rebalance.
+after     player play  | Start a match: Unranked, 1v1, Teams, Random Teams, FFA, Training or Sandbox.
+```
+
+`console maps`, `console nextmap`, `console shuffle` and `console
+reloadpatches` are the game's own commands and stay.
+
+**Texts and numbers (`inventory-before.txt`).** 2319 lines become 2251. The
+difference has two parts.
+
+Part one: every text and number of the six deleted source files. Make that
+list from the commit before the step (`HEAD` while the step is only staged),
+then let it and the plan's list explain the whole difference. Run it after
+`restructure/verify.sh`, which writes `inventory-now.txt`:
+
+```bash
+mkdir -p build/verify/gone
+for f in Nerf PureMaps PureMatch PureMenus PureRoster MapVetoes; do
+  git show HEAD:src/Extinction/$f.java > build/verify/gone/$f.java
+done
+"$JAVA_HOME/bin/java" restructure/Inventory.java build/verify/gone > build/verify/inventory-gone.txt
+awk -F'\t' 'FNR==1{f++} {sub(/\r$/,""); k=$0; sub(/^[0-9]+\t/,"",k); if(f==1)b[k]=$1; else if(f==2)g[k]=$1; else n[k]=$1; all[k]=1}
+  END{for(k in all){d=(n[k]+0)-((b[k]+0)-(g[k]+0)); if(d!=0) printf "%+d\t%s\n", d, k}}' \
+  restructure/inventory-before.txt build/verify/inventory-gone.txt build/verify/inventory-now.txt | LC_ALL=C sort -t$'\t' -k2
+```
+
+The list of the six files has 70 lines; among them are the patch text, the
+Pure menus' texts, `"config/evict-map-vetoes.properties"` and the two "Pure
+match:" log lines.
+
+Part two: what that command prints - the changes made inside files that
+stay. It must print these 65 lines and no other (count change, then the
+text). A line that is missing, extra or has another number needs a reason.
+
+```text
+-3   " (Nerf)"
+-1   " T5 reconstructors, phase weavers, surge smelters, navanax, quasar and vela are changed."
+-1   " [lightgray]("
+-1   " [scarlet](Nerf)[]"
+-1   " match ended without a surviving roster."
+-2   " on "
+-1   " pvp"
+-1   " • "
+-11  ""
+-1   "' is not a /play option. Available: []none, nerf"
+-1   ")[]"
+-1   ".[]"
+-1   "Choose your Pure maps; deselected maps are vetoed in your matches (hub only)."
+-2   "Extinction"
+-1   "Extinction: the generated hex map.\nPure: plain Mindustry PvP on a real map."
+-1   "Game over."
+-1   "Pure "
+-1   "Pure 1v1 PvP"
+-1   "Pure 2 Team PvP"
+-1   "Pure 4 Team PvP"
+-1   "Pure Training"
+-2   "Pure"
++1   "Start a match: Unranked, 1v1, Teams, Random Teams, FFA, Training or Sandbox."
+-1   "Start an Extinction or Pure match. Add 'nerf' for the Nerf rebalance."
+-1   "The "
++1   "The Extinction map '@' is not in config/maps; the next round follows the server's map shuffle."
+-1   "["
+-1   "[EvictMapGenerator] Duel worker loaded handshake: hub=@:@ mode=@ patch=@ teams=@ players=@."
++1   "[EvictMapGenerator] Duel worker loaded handshake: hub=@:@ mode=@ teams=@ players=@."
+-1   "[["
+-1   "[]"
+-1   "[accent]Play"
+-1   "[lightgray]Match setup cancelled.[]"
+-1   "[scarlet]'"
+-1   "[scarlet]Pick at least one player for Team "
+-1   "[scarlet]That player is no longer online.[]"
+-2   "[scarlet]The chosen map was vetoed. Match cancelled.[]"
+-1   "[scarlet]You are already in another match setup.[]"
+-1   "\n[lightgray]"
+-1   "\n\n[scarlet]This match runs the Nerf rebalance:[] overdrive projectors and domes,"
++1   "assets/patches"
++1   "extinction-nerf.hjson"
+-2   "gameover"
+-1   "host "
+-2   "map"
+-1   "maps"
+-5   "nerf"
+-4   "none"
+-2   "option"
+-2   "option:string?"
+-1   "oregen auto off"
+-2   "patch"
++1   "patches"
+-1   "pure-1v1"
+-1   "pure-2team"
+-1   "pure-4team"
+-1   "pure-training"
+-1   "the challenger is already in another match setup"
+-1   "the chosen map was vetoed"
++1   ' '
++1   '_'
+-4   0
+-3   1
+-1   2
+-1   4
+```
+
+Where the smaller numbers come from: the eleven `""` are the empty-text
+fallbacks of the Nerf marks, the option word and the map name (`Matchmaking`
+4, `SpectateMenu` 3, `MatchHandshake` 2, `commands/Player` 2); `0`, `1`, `2`,
+`4` are the two option numbers of the game menu, the loop and team numbers of
+the Pure draft, and the team counts in `MatchMode.mapTeams`.
+
+The eight lines with a plus: three new texts (the `/play` description from
+`5fc8af6`, the handshake log line from before `ca657f1`, the reworded map
+warning) and the five kept pieces that only changed file (the patch file's
+name and its two folders in `WorkerFolder`; the space and the underscore of
+`isExtinctionMap` in `RoundEnd`, each +2 for the move and -1 for the Pure
+`host` line).
+
+**Searches afterwards.**
+
+- `grep -rniE "pure|nerf" src` finds only: the nine ordinary-word comment
+  lines named above, and the clean-up in `WorkerFolder` (constant, method, its
+  call, its comment).
+- `grep -rniE "pure|nerf|veto" tests` finds nothing.
+- `grep -rnE "mapTeams|slot\.modeLabel\(\)|nerfTitle|nerfWarning|openGameMenu|gameMenuId|mapVetoes|pureWorker|SpectateMenu\.matchLabel|Matchmaking\.describe" src tests`
+  finds nothing. (`status.modeLabel()` and `match.modeLabel()` in
+  `DiscordStatus` are record fields and stay.)
+- `grep -niE "pure|nerf|veto" docs/GAMEPLAY.md` finds two lines: "pure
+  friction", and the sentence about the leftover patch file. The command
+  `/maps` is named nowhere in it.
+
+### Where an order could change without anyone noticing
+
+- **Menu numbers.** Six menus are no longer registered: one in `MapVetoes`
+  (the first of all in `Matchmaking`), two each in `PureRoster` and
+  `PureMenus`, and `gameMenuId`. Every menu registered after them gets a
+  lower number. The numbers are never stored, shown or written in code; the
+  Reviewer checks that no number is.
+- **`PlayEvent`.** `duelWorkerReferee.begin()` stays the first line. Before
+  Pure it stood inside `if (duelWorker)`, after the join scan was scheduled;
+  it is left where it is today.
+- **Hub start-up.** `RoundEnd.pinNextMap()` stands exactly where
+  `PureMaps.load()` stood. One log line less; the order of the others is the
+  same.
+- **Player commands.** Only the `maps` entry leaves the list; the order of
+  the others is the order `/help` shows after its fixed rows.
+- **`Matchmaking.handlePlayerLeave`.** `challenges`, then `drafts`.
+- **`Referee.handleVictory`.** `bans.checkHub()` stays the first test; the
+  order result file, chat message, return to the hub, log line stays.
+- **`MatchMode`.** The four constants leave the end of the list, so no other
+  mode changes its position. `Rule.PURE` leaves the middle of a private list
+  that is never stored.
+- **Rules.** `Rules.apply()` in `bootstrap()` now runs on every process, as it
+  already did on every process that was not a Pure match server.
+- **Map generation** is not touched: no file of `gen/`, no random call. The
+  map fingerprint proves it.
+
+### Sign-off
+
+1. Coder: builds, runs `restructure/verify.sh`, compares its two failures
+   with "Expected differences", stages everything, commits nothing.
+2. Reviewer: the same comparison from the staged tree, the four searches,
+   and a read of `Matchmaking`, `Challenges`, `MatchDrafts`, `Referee`,
+   `WorkerFolder` and `RoundEnd` against this plan.
+3. Chef: `ACCEPTED`, or the list of what is wrong.
+4. `restructure/smoke.ps1` takes over the match-server cover. Then both
+   `-before` lists are written anew from the accepted tree and committed with
+   the step. From then on a difference is a finding again.
+
+## Target tree
+
+Written by the Chef in step 1, brought up to date for step 1b. After step 1b:
+115 files, 70 of them loose at the top. At the end: 100 files in 14 folders,
+two files at the top.
+
+### 1. The tree at the end
+
+```text
+src/Extinction/
+  ExtinctionPlugin      start-up order and the list of events, each with the call it makes (today EvictMapPlugin, open point 1)
+  Config                every setting; reads and writes the properties file
+
+  commands/             every command, one entry each
+    Player              player commands
+    Admin               admin commands
+    Console             console commands
+    Help                the /help menu
+    Commands            how a command is declared, checked and run
+
+  bans/                 bans, from the admin's click to the banned player's screen
+    Bans                the hub's ban system: widen, kick, announce, share with the match servers
+    BanCascade          what one ban covers: the account and its own addresses
+    BanList             the ban list file the match servers read
+    BanMenu             /ban and the ban button: picker and reason prompt
+    BanFreeze           holds the target still and silent while the reason is typed
+    BanScreen           what a banned player reads, with the appeal link
+    Evasion             a banned account or address that tries to join again
+    RemoteBan           bans and unbans asked for from Discord
+    WorkerBans          bans on a match server: follows the hub's list, forwards its own
+
+  moderation/           mutes, warnings and the word filter
+    Mutes               muting an account: command, picker, chat gate, name mark
+    MuteFiles           the mute files hub and match servers share
+    Warnings            warnings a player must read and acknowledge
+    WarningList         the warning files hub and match servers share
+    WordFilter          bans for a banned word in chat or in a name
+    BannedWords         the word list, edited by hand
+
+  vpn/                  the VPN scan, and the lock on accounts that first join through a VPN
+    VpnScan             looks an address up and remembers the verdict for a day
+    VpnVerdict          what the sources said about one address
+    VpnSources          what the two lookup sources share
+    VpnApi              the source vpnapi.io
+    IpApi               the source ip-api.com
+    LockGate            the decision at the door: onboard, hold or lock
+    PlayerLock          who is locked, and what a locked account can do
+    LockList            the lock list file the match servers read
+    FreeMenu            /free: picker and confirmation
+
+  matches/              /play: a match on a server of its own
+    Matches             the hub's pool of match servers
+    MatchSlot           one server of the pool: port, process, mode, roster
+    WorkerFolder        a match server's folder: files copied in, admins, launch
+    WorkerReports       what a match server reports back: status, chat, result
+    MatchMode           the game modes and what differs between them
+    MatchHandshake      the file the hub hands a match server (duel.properties)
+    MatchResult         the file a match server hands back (result.properties)
+    menus/              the /play and /spectate menus
+      PlayMenu          /play: the mode menu
+      Challenges        1v1 and Ranked: challenge one opponent
+      MatchDrafts       Teams, Random Teams and FFA: build rosters, invite everyone
+      MatchDraft        one draft being built
+      SpectateMenu      /spectate: pick a match to watch
+    worker/             what runs on the match server
+      Referee           roster, joins and leaves, victory, surrender, no contest, result
+      StartGate         freeze, countdown, GO
+      DisconnectPause   the pause when a player drops, and their time to rejoin
+      Sandbox           the Sandbox room and its guests
+      TrainingRestart   /restart in Training
+      MatchChat         chat in a match: Ranked routing and /t
+      WorkerStatus      the status file a match server publishes
+      WorkerExit        back to the hub; the server closes when empty
+
+  discord/              everything that goes to or comes from Discord
+    DiscordStatus       the live status message
+    BanLog              the staff ban log
+    DiscordCommands     /ban, /unban, /free, /mute and /unmute typed in Discord
+    DiscordGateway      the bot's connection, so commands can arrive
+    DiscordApi          registering and answering the commands
+    DiscordWebhook      sending and editing a webhook message
+    DiscordFormat       player names and text made safe for Discord
+    DiscordJson         the JSON writer for Discord payloads
+    chatlog/            the chat mirror
+      ChatLogCapture    picks up chat, commands, joins and leaves
+      ChatLogReporter   queues the lines and posts them, one channel per server
+      ChatLogFile       a match server's chat.log: written there, read on the hub
+      ChatLogMessage    how a line and a match start or end look in Discord
+      ChatLogSetup      has the bot create the channels
+      DiscordBotChannel posts into one channel as the bot
+
+  round/                a round on the hex map
+    Teams               who is on which team: join, start hex, reconnect, leader
+    Hexes               the hexes and who owns them
+    StartLoadout        the start package a new team gets
+    CoreCapture         taking a core: the 5 seconds, the wipe, the new core
+    Elimination         a team is out: lost its last core, surrendered, or Extinction took it
+    Invites             /invite: Fallen players join a team
+    RoundEnd            how a round ends: last team standing, /die, /over; the map the next one is hosted on
+    RoundTime           the round clock and /time
+    Attrition           units die far from an owned core and on a capture
+    ExtinctionWave      the late-game wave that eats the map
+    FullAssault         /fullassault
+    Rules               the game rules set every round
+
+  map/                  generating the hex map
+    MapGenerator        one generation, pass by pass, and the sync to clients
+    Layout              which hexes are filled, and wall, passage or open between neighbours
+    Walls               the layout turned into wall tiles
+    Resources           the order of the resource passes, the noise they share, the count
+    Ores                ores, and the few tiles every hex is guaranteed
+    Liquids             water and tar patches
+    Seeds               next seed, last seed, generation on/off (console oregen)
+
+  players/              what the server remembers about players, and the commands that show it
+    PlayerDb            the database file, its one writer, its tables
+    Playtime            sessions and playtime
+    PlayerStats         a stored player: lookup, /info, console playerinfo and elo
+    Leaderboard         ranked ELO: the rating math, the stored ratings, /top
+    MatchHistory        every finished match: written, read, recounted
+    HistoryMenu         /history
+    Players             an online player: found by name or UUID, how the name is shown
+
+  server/               the server process itself
+    Restart             the graceful restart for updates
+    Metrics             player counts: the log line, and the count the server list shows
+    Js                  /js
+
+  shared/               tools every feature uses
+    Text                coloured chat text and the standard messages
+    Dialogs             menus and text inputs, queued so nothing overlaps a warning
+    PluginLog           log lines with the plugin's prefix
+    MessageIdFilter     cuts client message ids out of the console log
+    PropertiesFile      reading and writing .properties files
+    Secrets             the secrets file config/evict.env
+```
+
+File count: 121 before step 1b, 115 after it, 115 after step 2, 97 after
+step 3, 100 after step 4.
+
+### 2. Step 2 - the move
+
+Each file gets a new `package` line; every file that names it gets a new
+import. Moved with `git mv`. Nothing else changes, except:
+
+- **Access.** A member becomes `public` when its caller lands in another
+  folder, and nothing is moved or rewritten to avoid that. A text scan found:
+  `Dialogs.warnings`, `menuResult`, `textResult`, `canWarn`, `showWarning`,
+  `finishWarning`, `flush` (used by `Warnings`). Step 1b removed the three
+  others the scan had found (`Matchmaking.describe`, `Matchmaking.nerfWarning`,
+  `SpectateMenu.matchLabel`), and what it adds is public from the start
+  (`RoundEnd.pinNextMap`, `WorkerFolder.removeLeftoverNerfPatch`,
+  `Matchmaking.openModeMenu`). The compiler has the last word.
+- **Wildcard imports** of `Extinction`, `Extinction.gen`, `.data` and
+  `.round` (in `ConsoleCommands` and `EvictMapPlugin`) become the single
+  imports now needed.
+- **Names written out in full inside code** (`Extinction.core.util.Players.byUuid`,
+  `Extinction.Elo.STARTING_ELO`, `Extinction.Attrition.coreSummary()`,
+  `Extinction.discord.DiscordFormat.playerName`, ...) are updated in place.
+- **`commands/` then holds our `Player` and `Command`** next to files that mean
+  Mindustry's `Player` and Arc's `Command`. Their explicit imports
+  (`mindustry.gen.Player`, `arc.util.CommandHandler.Command`) must stay.
+- The folders `core/`, `data/` and `gen/` are gone. `plugin.json` is untouched.
+
+Why three files are not where their name suggests: `EvictSettings` goes to
+`map/` (the two generators read its non-public members; it is dissolved in
+4b). `AdminSync`, `MatchBans`, `Ticks` go straight into the folder of the file
+they are folded into in step 3. `HexGrid`, `CoreMarkerFloor`, `StartLoadout`
+go to `round/`: every user but the generator is there.
+
+Sorted by target folder. Left: today. Right: after step 2.
+
+`src/Extinction/Config.java` -> `src/Extinction/Config.java`
+`src/Extinction/EvictMapPlugin.java` -> `src/Extinction/EvictMapPlugin.java`
+
+`src/Extinction/commands/Admin.java` -> `src/Extinction/commands/Admin.java`
+`src/Extinction/core/cmd/Arg.java` -> `src/Extinction/commands/Arg.java`
+`src/Extinction/core/cmd/ArgType.java` -> `src/Extinction/commands/ArgType.java`
+`src/Extinction/core/cmd/Command.java` -> `src/Extinction/commands/Command.java`
+`src/Extinction/core/cmd/CommandContext.java` -> `src/Extinction/commands/CommandContext.java`
+`src/Extinction/core/cmd/CommandError.java` -> `src/Extinction/commands/CommandError.java`
+`src/Extinction/core/cmd/Commands.java` -> `src/Extinction/commands/Commands.java`
+`src/Extinction/commands/Console.java` -> `src/Extinction/commands/Console.java`
+`src/Extinction/commands/ConsoleCommands.java` -> `src/Extinction/commands/ConsoleCommands.java`
+`src/Extinction/Help.java` -> `src/Extinction/commands/Help.java`
+`src/Extinction/core/cmd/Perm.java` -> `src/Extinction/commands/Perm.java`
+`src/Extinction/commands/Player.java` -> `src/Extinction/commands/Player.java`
+
+`src/Extinction/BanCascade.java` -> `src/Extinction/bans/BanCascade.java`
+`src/Extinction/BanFreeze.java` -> `src/Extinction/bans/BanFreeze.java`
+`src/Extinction/BanList.java` -> `src/Extinction/bans/BanList.java`
+`src/Extinction/BanMenu.java` -> `src/Extinction/bans/BanMenu.java`
+`src/Extinction/BanScreen.java` -> `src/Extinction/bans/BanScreen.java`
+`src/Extinction/Bans.java` -> `src/Extinction/bans/Bans.java`
+`src/Extinction/Evasion.java` -> `src/Extinction/bans/Evasion.java`
+`src/Extinction/RemoteBan.java` -> `src/Extinction/bans/RemoteBan.java`
+`src/Extinction/WorkerBans.java` -> `src/Extinction/bans/WorkerBans.java`
+
+`src/Extinction/BannedWords.java` -> `src/Extinction/moderation/BannedWords.java`
+`src/Extinction/MuteFiles.java` -> `src/Extinction/moderation/MuteFiles.java`
+`src/Extinction/Mutes.java` -> `src/Extinction/moderation/Mutes.java`
+`src/Extinction/WarningList.java` -> `src/Extinction/moderation/WarningList.java`
+`src/Extinction/Warnings.java` -> `src/Extinction/moderation/Warnings.java`
+`src/Extinction/WordFilter.java` -> `src/Extinction/moderation/WordFilter.java`
+
+`src/Extinction/FreeMenu.java` -> `src/Extinction/vpn/FreeMenu.java`
+`src/Extinction/IpApi.java` -> `src/Extinction/vpn/IpApi.java`
+`src/Extinction/LockGate.java` -> `src/Extinction/vpn/LockGate.java`
+`src/Extinction/LockList.java` -> `src/Extinction/vpn/LockList.java`
+`src/Extinction/PlayerLock.java` -> `src/Extinction/vpn/PlayerLock.java`
+`src/Extinction/VpnApi.java` -> `src/Extinction/vpn/VpnApi.java`
+`src/Extinction/VpnScan.java` -> `src/Extinction/vpn/VpnScan.java`
+`src/Extinction/VpnSources.java` -> `src/Extinction/vpn/VpnSources.java`
+`src/Extinction/VpnVerdict.java` -> `src/Extinction/vpn/VpnVerdict.java`
+
+`src/Extinction/data/AdminSync.java` -> `src/Extinction/matches/AdminSync.java`
+`src/Extinction/MatchHandshake.java` -> `src/Extinction/matches/MatchHandshake.java`
+`src/Extinction/MatchMode.java` -> `src/Extinction/matches/MatchMode.java`
+`src/Extinction/MatchResult.java` -> `src/Extinction/matches/MatchResult.java`
+`src/Extinction/MatchSlot.java` -> `src/Extinction/matches/MatchSlot.java`
+`src/Extinction/Matches.java` -> `src/Extinction/matches/Matches.java`
+`src/Extinction/WorkerFolder.java` -> `src/Extinction/matches/WorkerFolder.java`
+`src/Extinction/WorkerReports.java` -> `src/Extinction/matches/WorkerReports.java`
+
+`src/Extinction/Challenges.java` -> `src/Extinction/matches/menus/Challenges.java`
+`src/Extinction/MatchDraft.java` -> `src/Extinction/matches/menus/MatchDraft.java`
+`src/Extinction/MatchDrafts.java` -> `src/Extinction/matches/menus/MatchDrafts.java`
+`src/Extinction/Matchmaking.java` -> `src/Extinction/matches/menus/Matchmaking.java`
+`src/Extinction/SpectateMenu.java` -> `src/Extinction/matches/menus/SpectateMenu.java`
+
+`src/Extinction/DisconnectPause.java` -> `src/Extinction/matches/worker/DisconnectPause.java`
+`src/Extinction/MatchBans.java` -> `src/Extinction/matches/worker/MatchBans.java`
+`src/Extinction/MatchChat.java` -> `src/Extinction/matches/worker/MatchChat.java`
+`src/Extinction/Referee.java` -> `src/Extinction/matches/worker/Referee.java`
+`src/Extinction/Sandbox.java` -> `src/Extinction/matches/worker/Sandbox.java`
+`src/Extinction/StartGate.java` -> `src/Extinction/matches/worker/StartGate.java`
+`src/Extinction/TrainingRestart.java` -> `src/Extinction/matches/worker/TrainingRestart.java`
+`src/Extinction/WorkerExit.java` -> `src/Extinction/matches/worker/WorkerExit.java`
+`src/Extinction/WorkerStatus.java` -> `src/Extinction/matches/worker/WorkerStatus.java`
+
+`src/Extinction/BanLog.java` -> `src/Extinction/discord/BanLog.java`
+`src/Extinction/DiscordApi.java` -> `src/Extinction/discord/DiscordApi.java`
+`src/Extinction/discord/DiscordFormat.java` -> `src/Extinction/discord/DiscordFormat.java`
+`src/Extinction/DiscordGateway.java` -> `src/Extinction/discord/DiscordGateway.java`
+`src/Extinction/discord/DiscordJson.java` -> `src/Extinction/discord/DiscordJson.java`
+`src/Extinction/DiscordModeration.java` -> `src/Extinction/discord/DiscordModeration.java`
+`src/Extinction/DiscordStatus.java` -> `src/Extinction/discord/DiscordStatus.java`
+`src/Extinction/discord/DiscordWebhook.java` -> `src/Extinction/discord/DiscordWebhook.java`
+
+`src/Extinction/ChatLogCapture.java` -> `src/Extinction/discord/chatlog/ChatLogCapture.java`
+`src/Extinction/discord/ChatLogFile.java` -> `src/Extinction/discord/chatlog/ChatLogFile.java`
+`src/Extinction/discord/ChatLogMessage.java` -> `src/Extinction/discord/chatlog/ChatLogMessage.java`
+`src/Extinction/discord/ChatLogReporter.java` -> `src/Extinction/discord/chatlog/ChatLogReporter.java`
+`src/Extinction/discord/ChatLogTail.java` -> `src/Extinction/discord/chatlog/ChatLogTail.java`
+`src/Extinction/discord/DiscordBotChannel.java` -> `src/Extinction/discord/chatlog/DiscordBotChannel.java`
+`src/Extinction/discord/DiscordGuildSetup.java` -> `src/Extinction/discord/chatlog/DiscordGuildSetup.java`
+
+`src/Extinction/Attrition.java` -> `src/Extinction/round/Attrition.java`
+`src/Extinction/round/CoreCapture.java` -> `src/Extinction/round/CoreCapture.java`
+`src/Extinction/gen/CoreMarkerFloor.java` -> `src/Extinction/round/CoreMarkerFloor.java`
+`src/Extinction/ExtinctionWave.java` -> `src/Extinction/round/ExtinctionWave.java`
+`src/Extinction/FullAssault.java` -> `src/Extinction/round/FullAssault.java`
+`src/Extinction/round/HexGeometry.java` -> `src/Extinction/round/HexGeometry.java`
+`src/Extinction/gen/HexGrid.java` -> `src/Extinction/round/HexGrid.java`
+`src/Extinction/round/HexSlot.java` -> `src/Extinction/round/HexSlot.java`
+`src/Extinction/round/InviteManager.java` -> `src/Extinction/round/InviteManager.java`
+`src/Extinction/RoundEnd.java` -> `src/Extinction/round/RoundEnd.java`
+`src/Extinction/RoundTime.java` -> `src/Extinction/round/RoundTime.java`
+`src/Extinction/Rules.java` -> `src/Extinction/round/Rules.java`
+`src/Extinction/gen/StartLoadout.java` -> `src/Extinction/round/StartLoadout.java`
+`src/Extinction/round/TeamColors.java` -> `src/Extinction/round/TeamColors.java`
+`src/Extinction/round/TeamManager.java` -> `src/Extinction/round/TeamManager.java`
+
+`src/Extinction/gen/EvictRuntimeState.java` -> `src/Extinction/map/EvictRuntimeState.java`
+`src/Extinction/gen/EvictSettings.java` -> `src/Extinction/map/EvictSettings.java`
+`src/Extinction/gen/EvictTerrainGenerator.java` -> `src/Extinction/map/EvictTerrainGenerator.java`
+`src/Extinction/gen/ResourceGenerator.java` -> `src/Extinction/map/ResourceGenerator.java`
+
+`src/Extinction/Elo.java` -> `src/Extinction/players/Elo.java`
+`src/Extinction/History.java` -> `src/Extinction/players/History.java`
+`src/Extinction/Leaderboard.java` -> `src/Extinction/players/Leaderboard.java`
+`src/Extinction/MatchHistory.java` -> `src/Extinction/players/MatchHistory.java`
+`src/Extinction/data/PlayerDataManager.java` -> `src/Extinction/players/PlayerDataManager.java`
+`src/Extinction/PlayerNames.java` -> `src/Extinction/players/PlayerNames.java`
+`src/Extinction/PlayerStats.java` -> `src/Extinction/players/PlayerStats.java`
+`src/Extinction/core/util/Players.java` -> `src/Extinction/players/Players.java`
+
+`src/Extinction/Js.java` -> `src/Extinction/server/Js.java`
+`src/Extinction/Metrics.java` -> `src/Extinction/server/Metrics.java`
+`src/Extinction/Restart.java` -> `src/Extinction/server/Restart.java`
+`src/Extinction/core/util/Ticks.java` -> `src/Extinction/server/Ticks.java`
+
+`src/Extinction/core/text/Colors.java` -> `src/Extinction/shared/Colors.java`
+`src/Extinction/Dialogs.java` -> `src/Extinction/shared/Dialogs.java`
+`src/Extinction/core/io/EnvFile.java` -> `src/Extinction/shared/EnvFile.java`
+`src/Extinction/core/util/MessageIdFilter.java` -> `src/Extinction/shared/MessageIdFilter.java`
+`src/Extinction/core/text/Msg.java` -> `src/Extinction/shared/Msg.java`
+`src/Extinction/core/util/PluginLog.java` -> `src/Extinction/shared/PluginLog.java`
+`src/Extinction/core/io/PropertiesFile.java` -> `src/Extinction/shared/PropertiesFile.java`
+`src/Extinction/core/io/Secrets.java` -> `src/Extinction/shared/Secrets.java`
+`src/Extinction/core/text/Text.java` -> `src/Extinction/shared/Text.java`
+
+**The tests.** Every test reaches into its subject through non-public
+constructors or by reflection, so it must sit in its subject's package. The
+test files stay in `tests/`; a test changes only its `package` line, its
+imports, and the name its `.ps1` runs (`Extinction.<Test>` becomes
+`<package>.<Test>`). No assertion changes, in any step from 2 on.
+
+| Test | `package` after step 2 | Because of | Touched again in |
+|---|---|---|---|
+| `BanFreezeTest` | `Extinction.bans` | `BanFreeze`'s test constructor | 3 (`PlayerNames`) |
+| `MutesTest` | `Extinction.moderation` | `Mutes`' test constructor, `MuteFiles` | - |
+| `WarningsTest` | `Extinction.moderation` | `WarningList`, `Warnings`' test constructor | 3 (`PlayerNames`) |
+| `PlayerModerationInfoTest` | `Extinction.moderation` | the same three | 3 (`PlayerNames`), 4c (set-up) |
+| `MatchHistoryTest` | `Extinction.players` | its subject | 3 (`Elo`), 4c (set-up), 5 (`History`, `DuelMatch`) |
+| `ModerationDiscordTest` | `Extinction.discord` | `DiscordApi` is not public | 5 (`DiscordModeration`) |
+| `NoContestTest` | `Extinction.matches.worker` | `Referee` | - |
+| `WorkerSurrenderTest` | `Extinction.matches.worker` | `Referee`, `StartGate` | - |
+| `PlayMenuTest` | `Extinction.matches.menus` | its subject `Matchmaking`; it reaches into `Matches` by reflection | 4b (`new ChatLogReporter(null)`), 4c (`new Matches(...)`), 5 (`Matchmaking`) |
+
+`PlayMenuTest` is what step 1b left of `NerfTest`; `PureMapsTest` went in
+step 1b.
+
+Class names written as text change in step 2 as well:
+`"Extinction.DiscordModeration$Interaction"` in `ModerationDiscordTest` gets
+`.discord`; `"Extinction.discord.ChatLogReporter$Channel"` in
+`MatchHistoryTest` gets `.chatlog` (the step 1 plan had missed this one; it
+named `Extinction.Nerf.provision` in the deleted `tests/test-nerf-worker.ps1`
+instead). If `restructure/smoke.ps1` calls
+`Extinction.WorkerFolder.removeLeftoverNerfPatch` after step 1b, that text
+gets `.matches`.
+
+### 3. Step 3 - joins
+
+A join moves the small type's text whole into its neighbour's file. It
+becomes a **second type** in that file (top level, without `public`) when
+only its own folder uses it, and a **nested type** (`public static`, callers
+import `Host.Name`) when another folder uses it. Members are never merged
+into another class, so every type keeps its own static initialiser.
+
+| Folder | Folded in | Into (stays the public type) | Form | Why it is one topic | Used by name elsewhere |
+|---|---|---|---|---|---|
+| `commands` | `Arg`, `ArgType`, `Command`, `CommandContext`, `CommandError`, `Perm` | `Commands` | second types | one thing: how a command is declared, checked and run | nobody outside the folder. `Help` means Arc's `Command`; its import stays |
+| `shared` | `Colors`, `Msg` | `Text` | nested | the colour tags and stock messages are what `Text` is built from | `commands/Commands` |
+| `shared` | `EnvFile` | `Secrets` | second type | only `Secrets` reads it: together they are the secrets file | - |
+| `server` | `Ticks` | `Restart` | second type | only `Restart` uses it | - |
+| `players` | `Elo` | `Leaderboard` | nested | the ranked ladder: how a rating moves, who is on top | `PlayerDataManager`, `MatchHistory`; `matches/WorkerReports` reads `Elo.Result`; **`MatchHistoryTest`** |
+| `players` | `PlayerNames` | `Players` | nested | an online player: found, and how the name is shown | 17 files; **`BanFreezeTest`, `WarningsTest`, `PlayerModerationInfoTest`** |
+| `discord/chatlog` | `ChatLogTail` | `ChatLogFile` | nested | one file on disk (`chat.log`): the match server writes it, the hub reads it | `matches/WorkerReports` |
+| `matches` | `AdminSync` | `WorkerFolder` | nested | one file (`evict-admins.properties`): `WorkerFolder` writes it, `AdminSync` reads it back | `EvictMapPlugin` |
+| `matches/worker` | `MatchBans` | `Referee` | nested | the referee's ruling on a banned participant; it is the Referee's field `bans` | nobody by name; `bans/WorkerBans` and **`NoContestTest`** call it through `referee.bans` |
+| `round` | `HexSlot`, `HexGeometry` | `HexGrid` | `HexSlot` nested, `HexGeometry` second type | the hex: its measures, one hex, distances between hexes | `HexSlot`: the map generator, `TrainingRestart`, `ExtinctionWave` |
+| `round` | `CoreMarkerFloor` | `CoreCapture` | nested | the floor under a core belongs to placing a core | the map generator, `StartLoadout` |
+
+Small files that stay, and why: `Admin` (68 lines, rule 3 names the file),
+`BannedWords` (52, the list edited by hand; a console line names the file),
+`FullAssault` (85), `MatchChat` (82), `Js` (56) - each a thing of its own
+with no neighbour on its topic; `MatchSlot` (about 86 after step 1b), `PropertiesFile` (97),
+`DiscordJson` (98) - at the mark and used by many; `PluginLog` (33) - one
+job, called from 39 files; `Metrics` (36), `EvictRuntimeState` (40) - they
+grow in step 4; `TeamColors` (96) - folded in 4e into what is left of
+`TeamManager`, not into the 2071-line file first.
+
+### 4. Step 4 - the big old files
+
+Topics and target files. The piece-by-piece plan is written at the start of
+each sub-step.
+
+**4a `commands/ConsoleCommands` (364 lines, deleted).** Three commands.
+
+- Its three entries go to the top of `commands/Console`, in today's order
+  `oregen`, `corecap`, `chatlog`, ahead of every other entry.
+- `oregen`'s work (status, gen, seed, auto) goes to `map/EvictRuntimeState`,
+  which already holds the seed and the switch.
+- `corecap`'s arithmetic and its counter go to `round/Rules`.
+- `chatlog`: the reporter already does the work; its console texts stay with
+  the entry, like the fifteen entries already there.
+- Risky: the order of registration is the order console `help` prints, and
+  the server check sorts the list, so it will not notice. Texts move
+  untouched: raw `Log.info("[EvictMapGenerator] ...")`, two `corecap` lines
+  without the prefix, no switch to `PluginLog`. The counter turns from a
+  field of one object into static state. On a match server the reporter and
+  the Discord commands are null. `oregen gen` calls back into the plugin's
+  `generate(seed, true)`.
+
+**4b `map/EvictSettings` (889 lines, deleted).** Topics: wall percentages;
+water (with keys from older versions); ores (6 kinds x 4 numbers); the chat
+mirror's channels (hub, plus one key per port); two values nothing reads
+(unit build speed, banned blocks); load, validation, save; the start-up
+summary line.
+
+- Every value becomes a field of `Config`, with one load and one save. The
+  value types (`OreKind`, `OreSettings`, `WaterSettings`) and the status
+  texts (`compact...`) move with their fields.
+- `ChatLogReporter` reads and writes the channel fields itself; its
+  constructor loses the parameter (`PlayMenuTest` follows).
+- Risky: **the properties file** - every key and default; the old keys still
+  read as a fallback (`water.patchAttemptsPercentPerHex`,
+  `water.patchAttemptsPercent`, `water.largePatchWeight` with
+  `smallPatchWeight` and `mediumPatchWeight`); the per-port keys, found by
+  prefix. `EvictSettings.load` is all or nothing: the first bad value logs
+  "Keeping defaults", leaves the rest untouched and writes nothing back;
+  `Config.load` falls back field by field. Both must survive side by side.
+  Today the file is loaded and saved twice in a fixed order, afterwards
+  once: same file, same start-up lines. This is the one step expected to
+  change `inventory-before.txt`: four public setters nobody calls, and the
+  "Created persistent settings file" branch that cannot be reached because
+  `Config` writes the file first. Its plan names the lines.
+
+**4c `players/PlayerDataManager` (1283 lines, deleted).**
+
+| Topic | Goes to |
+|---|---|
+| the database file, the one writer thread, the tables, reading the hub's file on a match server, shutdown | new `players/PlayerDb` |
+| sessions and playtime | new `players/Playtime` |
+| recording a finished match (Ranked with ELO, 1v1, FFA, Teams) and its SQL | `players/MatchHistory` |
+| finding a stored player by name or UUID, the `PlayerInfo` record | `players/PlayerStats` |
+| the top list by ELO, setting an ELO, "a rating changed" | `players/Leaderboard` |
+
+- Risky: **database writes** - one writer thread, jobs in the order they
+  were queued, the tables created by the first job; table and column text
+  moves untouched. A match server never opens the database for writing. The
+  session bookkeeping is guarded by one lock, so it moves as one piece.
+  Shutdown flushes the sessions, then drains the queue. Answers come back
+  on the main thread. Nine classes take `PlayerDataManager` in their
+  constructor and two tests build one: constructors change, test set-up
+  follows, assertions do not.
+
+**4d the two generators.**
+
+| Old file | Topic | Goes to |
+|---|---|---|
+| `map/EvictTerrainGenerator` (1498) | which hexes are filled, what stands between two neighbours, the repair that keeps every hex reachable | new `map/Layout` |
+| | the layout turned into tiles: zones, wall templates, doorways | new `map/Walls` |
+| | the run itself: size check, tiles written, cores placed, sync to clients, the hex list handed to the round | stays (`MapGenerator` in step 5) |
+| `map/ResourceGenerator` (990) | water and tar patches | new `map/Liquids` |
+| | ore fields and the per-hex guarantee | new `map/Ores` |
+| | the order of the passes, the shared noise and patch growth, the count | stays (`Resources` in step 5) |
+
+- Risky: **the random-number sequence.** One generator made from the seed
+  is handed from the filled hexes to the edge types to the repair; the
+  resource passes run water, tar, the six ores in a fixed order, then the
+  guarantee. Edge types are drawn while walking a hash set of `Edge`
+  records, so `Cell` and `Edge` must stay records with the same fields in
+  the same order - their hash decides which wall gets which draw. The
+  server check fingerprints one seed, on the hub, through `oregen gen`; a
+  match server's generation and the tile sync to clients are covered by
+  nothing.
+
+**4e `round/TeamManager` (2071) with `CoreCapture` (530) and `InviteManager` (478).**
+
+| Topic in `TeamManager` | Goes to |
+|---|---|
+| who is on which team: join, reconnect, teammates, spectators and locked accounts, leader, team names, status lines; the start hex and the team number (with `TeamColors`) | stays (`Teams` in step 5) |
+| the hex list, who owns a hex, which hex a core or a unit is in, nearest enemy core | `round/HexGrid` (`Hexes` in step 5) |
+| a team is out: by its last core, by surrender, by Extinction; who claims its players | new `round/Elimination` |
+| victory, the early end, and from the plugin the hub's round-end report | `round/RoundEnd` |
+| the round clock and its pauses | `round/RoundTime` |
+| a Fallen player or a spectator joins a team | `round/InviteManager` (`Invites` in step 5) |
+| the "this core change is ours, not a capture" switch | `round/CoreCapture` |
+
+- Risky: one object's state (about thirty maps, lists and flags) gets
+  several owners that must all look at the same data. The team random
+  generator: start hex first, then team number, from one generator. The
+  order inside `beginRound`. The capture switch around claiming, surrender
+  and Extinction. The order elimination, claimant, invites, chat message.
+  The victory sentence written before the victory handler runs. The six
+  match-server switches the plugin sets, some at start-up and some at
+  `PlayEvent`. `CoreCapture`'s delayed steps, guarded by the round number.
+
+**4f `EvictMapPlugin` (970), last.**
+
+| Leaves the plugin | Goes to |
+|---|---|
+| the match-server rules for teams, freeing a knocked-out team, the spectator's welcome | `matches/worker/Referee` |
+| the scan that gives connected players a team, with its two "leave this one out" tests | `round/TeamManager` (`Teams` in step 5) |
+| round victory on the hub and the round-end report | `round/RoundEnd` |
+| the core-change detector (two tile events and their map) | `round/CoreCapture` |
+| the player count the server list shows | `server/Metrics` |
+| rebuilding the world indexes after generation | `map/EvictTerrainGenerator` (`MapGenerator` in step 5) |
+
+- Stays: the fields, `init` as the start-up order and the list of events,
+  the two command registrations, the new-round list of `beginRound` calls,
+  the hub-or-match-server switch for a ban, `guarded`.
+- Risky: **the order of the fields** is the order the objects are built,
+  and with it the order menus get their numbers. The order of the
+  `install()` calls is the order of chat filters, action filters and packet
+  handlers. The order of the `Events.on` lines, with the six after "After
+  plugin joins" last. The order inside the update trigger. Every
+  hub-or-match-server branch. The stage names in `guarded` are log lines.
+
+### 5. Step 5 - names
+
+| Old | New | Why |
+|---|---|---|
+| `EvictMapPlugin` | `ExtinctionPlugin` | the plugin is Extinction; open point 1 |
+| `round/TeamManager` | `Teams` | named after the thing (rule 2) |
+| `round/InviteManager` | `Invites` | the same |
+| `round/HexGrid` | `Hexes` | after 3 and 4e it holds the round's hexes and their owners, not only the grid's measures |
+| `map/EvictTerrainGenerator` | `MapGenerator` | "Evict"; after 4d it runs the whole generation, not the terrain |
+| `map/ResourceGenerator` | `Resources` | after 4d `Ores` and `Liquids` generate; this is their order and shared noise |
+| `map/EvictRuntimeState` | `Seeds` | "Evict", and "runtime state" says nothing: it is the next seed, the last seed and the generation switch |
+| `matches/menus/Matchmaking` | `PlayMenu` | nothing is matched automatically; it is the /play menu |
+| `players/History` | `HistoryMenu` | it is the /history menu; `MatchHistory` is the stored matches |
+| `discord/DiscordModeration` | `DiscordCommands` | console, config and GAMEPLAY.md call it "Discord commands"; the ban log is moderation in Discord too |
+| `discord/chatlog/DiscordGuildSetup` | `ChatLogSetup` | "guild" is Discord's internal word; it creates the chat mirror's channels |
+| `MatchHistory.DuelMatch`, `findDuelHistory` | `PlayedMatch`, `findHistory` | it holds Ranked, 1v1, Teams and FFA rows |
+| fields and methods saying `duel` where any /play match or the match-server role is meant | `match...`, `worker...` | plugin: `duelWorker`, `duelWorkerReferee`, `duelChat`; teams: `setDuelMode` and its four siblings; pool: `activeDuels`, `connectedDuelPlayers`, `tryReturnToActiveDuel` |
+| folders `gen`, `data`, `core` | `map`, `players`, `shared` | done by step 2. "core" is the building in this game |
+
+Not renamed: `BannedWords` (a console line names the file); `Config`'s
+`duel...` fields (each mirrors its key); `recordCasualDuelResult` and
+`insertDuelMatch` (they are about a 1v1); everything under "What never
+changes" - keys, file names, the launch switch, the HUD id, thread names,
+log lines, tables. Tests follow a rename in the same commit, including
+names they hold as text.
+
+Comments: one sentence at the top of each file; a "why" longer than two
+lines moves to `docs/GAMEPLAY.md` with a pointer. `Restart` points at
+`docs/RESTART_LOOP.md`, which does not exist: the pointer goes to
+GAMEPLAY.md, "Console commands".
+
+### 6. Open points
+
+1. **Renaming `EvictMapPlugin` to `ExtinctionPlugin`** needs the `"main"` line in
+   `plugin.json` changed with it. Only the mod loader reads that line; the
+   plugin's name, the jar and every file on the server stay.
+   **Decided by the owner: yes, rename it.**
+2. **Rule 5 and features that wire themselves.** `Bans`, `BanScreen` and
+   `WorkerBans` register eight events inside their `install()`; eight
+   features add their own chat filters, action filters and packet handlers
+   there. Lifting the events into the plugin is possible line for line, but
+   five tests arm a feature by calling `install()`, and `NoContestTest`
+   relies on the events `WorkerBans.install()` registers. Recommended:
+   leave them, and let the plugin's `init` read as the ordered list of
+   `install()` calls. **Decided by the owner: features keep their
+   `install()`; rule 5 in `docs/CODE_RULES.md` was reworded to say so.**
+3. **Two settings nothing reads.** `rules.unitBuildSpeedMultiplier` is
+   loaded, saved, printed by `oregen` and copied into every match server;
+   `Rules` sets unit build speed to a fixed 1.0 (GAMEPLAY.md says the
+   setting applies). `rules.bannedBlocks` is written into every match
+   server's file and read by nothing. The restructure keeps both keys and
+   changes nothing. Whether they get wired up or dropped is a gameplay
+   decision for afterwards; step 6 writes down what the code does.
+4. **Switching a port's chat mirror off does not survive a restart**
+   (`chatlog <port> off`, and the ports under `chatlog off`; read from the
+   code, not tried on a server): the port's key stays in the properties
+   file and is read back at the next start. The restructure keeps this. A
+   fix is a separate change.
+5. **The Nerf patch clean-up in `WorkerFolder`** (kept by step 1b) is the
+   last code that names Nerf. It is needed as long as one match-server
+   folder on the live server can still hold `extinction-nerf.hjson`. It may
+   go once the owner has looked into `duel-workers/duel-*/config/patches`
+   and `.../config/assets/patches` on the server and found no such file, or
+   deleted them. Until the owner says so, it stays.
+6. **One sentence in `CLAUDE.md`** still describes a Pure worker ("A Pure
+   worker hosts a real map from `config/maps` with generation off instead of
+   the generated hex map."). After step 1b it is wrong. `CLAUDE.md` is the
+   project's instruction file: the Chef plans no change to it and the Coder
+   makes none. The session the owner talks to removes the sentence with the
+   owner's word - in the step 1b commit, or in step 6 with the other docs.
+
+## Cleanup the owner raised
+
+Not part of the steps above. Nothing here starts until the owner says so.
+
+1. **`tests/` in the repo.** The owner asks why the tests are public and would
+   rather keep them out of the repo. Facts: 21 files, 2,373 lines (18 files,
+   about 1,570 lines after step 1b), nothing secret in them, not in the jar; every one reaches into non-public parts of
+   its subject, so each restructure step has to drag them along. They are one
+   of the four checks of this restructure and stay until it is merged.
+   **Decided by the owner: keep them in the repo and thin them out** - keep
+   the tests that check what a player or an admin would notice, drop the ones
+   that only mirror how a class is built.
+2. **GitHub builds with its own Gradle.** `.github/workflows/build.yml`
+   installs Gradle 8.7; the wrapper says 9.4.1. One jar, two tools. Clean: the
+   workflow runs `./gradlew jar`.
+3. **Stale branches.** `ban-reasons` (local and on GitHub) has the same content
+   as its squash commit on `main`. `pr/4` (local only) holds one commit that
+   `main` later solved differently.
+4. **`.claude/settings.json`** allows a command that points at the Gradle in
+   `.tools/`.
+5. **Clutter on the owner's machine, not in the repo:** `bin/` (165 MB, an IDE
+   output folder that copied the project into itself), `.tools/` (145 MB, a
+   second Gradle), `.github/modernize/`.

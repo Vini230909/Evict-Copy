@@ -1,0 +1,93 @@
+seed 20261128
+hub, console generation:        size 1024x1024, cores 61, tiles 94140950
+match server, world-load path:  size 1024x1024, cores 61, tiles 94140950
+client after world transfer:    size 1024x1024, cores 61, tiles 94140950
+console admin <add/remove> <username/ID...> | Make an online user admin
+console admins  | List all admins.
+console ban <type-id/name/ip> <username/IP/ID...> | Ban a person.
+console banlog [action] | Discord ban log: status, <webhook-url>, off, test. Staff-only: it posts IPs.
+console banplayer <name/uuid...> | Ban a stored player by name or UUID, online or not.
+console bans  | List all banned IPs and IDs.
+console chatlog [target] [value] | Discord chat mirror: status, setup <server-id>, hub/<port> + channel id, reload, off, test.
+console config [name] [value...] | Configure server settings.
+console corecap <additional-per-core> | Add unit-cap capacity to every core.
+console discordcommands [action] [value...] | Discord /ban, /unban, /free, /mute and /unmute: setup, role <name>, reload, off.
+console discordstatus [url/off/test] | Discord webhook for the live status message.
+console dos-ban [add/remove] [ip] | Add or remove a DOS ban.
+console elo <name/uuid> <value> | Set a stored player's ranked ELO.
+console exit  | Exit the server application.
+console fillitems [team] | Fill the core with items.
+console free [target...] | Free a locked account by name or UUID; no argument lists the locked ones.
+console gameover  | Force a game over.
+console gc  | Trigger a garbage collection. Testing only.
+console help [command] | Display the command list, or get help for a specific command.
+console host [mapname] [mode] | Open the server. Will default to survival and a random map if not specified.
+console info <IP/UUID/name...> | Find player info(s). Can optionally check for all names or IPs a player has had.
+console js <script...> | Run arbitrary Javascript.
+console kick <username...> | Kick a person by name.
+console load <slot> | Load a save from a slot.
+console loadautosave  | Loads the last auto-save.
+console maps [all/custom/default] | Display available maps. Displays only custom maps by default.
+console matchstatus  | The worker pool: its settings, the active match servers and who is in them.
+console mod <name...> | Display information about a loaded plugin.
+console mods  | Display all loaded mods.
+console mute <target...> | Mute a player by name or UUID.
+console name-ban [add/remove/clear] [regex] | Ban a name by case-insensitive regex.
+console nextmap <mapname...> | Set the next map to be played after a game-over. Overrides shuffling.
+console oregen [action] [value] | Terrain generator: status, gen [seed], seed <n/random>, auto on/off.
+console pardon <ID> | Pardons a votekicked player by ID and allows them to join again.
+console pause <on/off> | Pause or unpause the game.
+console playerinfo [query...] | Look up a stored player by name or UUID; no argument lists all.
+console playerlimit [off/somenumber] | Set the server player limit.
+console players  | List all players currently in game.
+console reloadmaps  | Reload all maps from disk.
+console reloadpatches  | Reload all patch files from disk.
+console restart [action] | Queue a graceful restart; 'cancel' drops it, 'now' exits.
+console round [action] [value] | This round: team assignment and elapsed time; 'time <seconds>' sets the time.
+console rules [remove/add] [name] [value...] | List, remove or add global rules. These will apply regardless of map.
+console runwave  | Trigger the next wave.
+console save <slot> | Save game state to a slot.
+console saves  | List all saves in the save directory.
+console say <message...> | Send a message to all players.
+console search <name...> | Search players who have used part of a name.
+console shuffle [none/all/custom/builtin] | Set map shuffling mode.
+console status  | Display server status.
+console stop  | Stop hosting the server.
+console subnet-ban [add/remove] [address] | Ban a subnet. This simply rejects all connections with IPs starting with some string.
+console unban <ip/ID> | Completely unban a person by IP or ID.
+console unmute <target...> | Unmute a player by name or UUID.
+console version  | Displays server version info.
+console vpn [action] [value] | VPN scan: status, on/off, lock on/off, reload the key, test <ip>.
+console warn <target...> | Warn a player by name or UUID with the console's standard reason.
+console whitelist [add/remove] [ID] | Add/remove players from the whitelist using their ID.
+console wordfilter [action] [text...] | Banned-word filter: status, on/off, or test a line.
+console yes  | Run the last suggested incorrect command.
+player a <message...> | Send a message only to admins.
+player ban [player...] | Admin only: ban a player and their known addresses. No name opens a picker.
+player die  | Leader only: surrender your complete team after 10 minutes.
+player fa  | Alias for /fullassault.
+player free [player...] | Admin only: free a locked account. No name opens a picker of the locked ones.
+player fullassault  | Send your team's idle combat units at the nearest enemy core every 5 seconds.
+player h  | Alias for /history.
+player help [page] | Lists commands.
+player history  | Pick a player and view their Unranked, 1v1, Teams and FFA match history.
+player info [player...] | View a player's stats and playtime. No name opens a picker.
+player invite [number] | List or use team invitations.
+player js <script...> | Admin only: run a Javascript snippet, like the console's js.
+player maps  | Choose your Pure maps; deselected maps are vetoed in your matches (hub only).
+player mute [player...] | Admin only: mute a player. No name opens a picker.
+player over  | End an eligible round immediately.
+player p [option] | Alias for /play.
+player play [option] | Start an Extinction or Pure match. Add 'nerf' for the Nerf rebalance.
+player r [option] | Alias for /restart.
+player restart [option] | Training only: start over on a new world.
+player s  | Alias for /spectate.
+player spectate  | Spectate an ongoing match; while spectating, switch matches or return to the lobby.
+player sync  | Re-synchronize world state.
+player t <message...> | Send a message only to your teammates.
+player time  | Show round time and your time since first joining this round.
+player top [count] | Show the top 1v1 players by ELO.
+player unmute [player...] | Admin only: unmute a player. No name opens a picker.
+player vote <y/n/c> | Vote to kick the current player. Admins can cancel the voting with 'c'.
+player votekick [player] [reason...] | Vote to kick a player with a valid reason.
+player warn [player...] | Admin only: warn a player with a reason they must acknowledge.

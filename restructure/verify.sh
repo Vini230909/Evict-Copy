@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# One command for every role: build, then the checks that show a step changed nothing.
+# Prints one line per check and ends with VERIFIED or NOT VERIFIED.
+#
+#   restructure/verify.sh           everything (about five minutes: it boots real servers)
+#   restructure/verify.sh --quick   build and the text comparison only (for the Coder while working)
+
+set -u
+cd "$(dirname "$0")/.."
+export JAVA_HOME="${JAVA_HOME:-$(ls -d ~/.vscode/extensions/redhat.java-*/jre/* 2>/dev/null | head -1)}"
+OUT=build/verify
+BAD=0
+ok()  { echo "  ok    $1"; }
+bad() { echo "  FAIL  $1"; BAD=$((BAD + 1)); }
+finish() {
+    echo
+    if [ "$BAD" -eq 0 ]; then echo "VERIFIED"; exit 0; else echo "NOT VERIFIED: $BAD check(s) failed"; exit 1; fi
+}
+
+echo "Build:"
+mkdir -p "$OUT"
+if ./gradlew jar --console=plain > "$OUT/build.log" 2>&1; then
+    ok "jar built"
+else
+    bad "the build failed:"
+    grep -E 'error:|warning: \[|FAILED|What went wrong' -A2 "$OUT/build.log" | head -60
+    finish
+fi
+
+echo "Texts and numbers (every string and number in the code, before and now):"
+"$JAVA_HOME/bin/java" restructure/Inventory.java src > "$OUT/inventory-now.txt"
+if diff --strip-trailing-cr restructure/inventory-before.txt "$OUT/inventory-now.txt" > "$OUT/inventory.diff"; then
+    ok "identical"
+else
+    bad "different - '<' was there before, '>' is there now (count, then the text):"
+    head -40 "$OUT/inventory.diff"
+fi
+
+[ "${1:-}" = "--quick" ] && finish
+
+echo "Tests:"
+for script in tests/test-*.ps1; do
+    if pwsh -NoProfile -File "$script" > "$OUT/$(basename "$script").log" 2>&1; then
+        ok "$(basename "$script")"
+    else
+        bad "$(basename "$script") - see $OUT/$(basename "$script").log"
+    fi
+done
+
+echo "Real server (boots the hub, lists every command, generates the map from a fixed seed):"
+if pwsh -NoProfile -File restructure/smoke.ps1 -Out "$OUT/smoke-now.txt" > "$OUT/smoke.log" 2>&1; then
+    if diff --strip-trailing-cr restructure/smoke-before.txt "$OUT/smoke-now.txt" > "$OUT/smoke.diff"; then
+        ok "boots; same commands, same map"
+    else
+        bad "boots, but commands or map differ - '<' before, '>' now:"
+        head -40 "$OUT/smoke.diff"
+    fi
+else
+    bad "the server did not come up cleanly - see $OUT/smoke.log"
+    tail -15 "$OUT/smoke.log"
+fi
+
+finish
