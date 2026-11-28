@@ -3,6 +3,8 @@ hub, console generation:        size 1024x1024, cores 61, tiles 94140950
 match server, world-load path:  size 1024x1024, cores 61, tiles 94140950
 match server, folder reused:    size 1024x1024, cores 61, tiles 94140950
 client after world transfer:    size 1024x1024, cores 61, tiles 94140950
+console commands in the order they are registered: help version exit stop host maps reloadpatches reloadmaps status mods mod js say pause rules fillitems playerlimit config subnet-ban name-ban whitelist shuffle nextmap kick ban bans unban pardon admin admins players runwave loadautosave load save saves gameover info search gc yes dos-ban oregen corecap chatlog matchstatus playerinfo elo round wordfilter discordstatus banlog discordcommands banplayer vpn free mute unmute warn restart
+player commands in the order they are registered: t a votekick vote sync ban js free mute unmute warn fullassault fa invite die over restart r time play p spectate s history h info top help
 console admin <add/remove> <username/ID...> | Make an online user admin
 console admins  | List all admins.
 console ban <type-id/name/ip> <username/IP/ID...> | Ban a person.

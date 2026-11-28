@@ -149,7 +149,14 @@ $report = @(
     "match server, world-load path:  $matchWorld",
     "match server, folder reused:    $againWorld",
     "client after world transfer:    $clientWorld"
-) + ((Get-Content "$hub/commands.txt") | Sort-Object)
+)
+# The commands as registered: that order is the order the console's help prints, so it is kept beside the sorted list.
+$commands = Get-Content "$hub/commands.txt"
+foreach ($kind in @('console', 'player')) {
+    $names = $commands | Where-Object { $_ -like "$kind *" } | ForEach-Object { ($_ -split ' ')[1] }
+    $report += "$kind commands in the order they are registered: $($names -join ' ')"
+}
+$report += $commands | Sort-Object
 if ($Out) { $report | Set-Content -LiteralPath $Out -Encoding utf8 }
 Write-Output ($report | Select-Object -First 5)
-Write-Output "PASS: hub and match server booted, leftover patch removed, world transferred, $(($report | Measure-Object).Count - 5) commands listed. Logs: $testRoot"
+Write-Output "PASS: hub and match server booted, leftover patch removed, world transferred, $($commands.Count) commands listed. Logs: $testRoot"

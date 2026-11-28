@@ -2,7 +2,7 @@
 package Extinction.matches.menus;
 
 import Extinction.matches.MatchMode;
-import Extinction.players.PlayerNames;
+import Extinction.players.Players.PlayerNames;
 
 import java.util.ArrayList;
 import java.util.HashSet;

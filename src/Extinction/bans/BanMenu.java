@@ -2,7 +2,7 @@
 package Extinction.bans;
 
 import Extinction.players.PlayerDataManager;
-import Extinction.players.PlayerNames;
+import Extinction.players.Players.PlayerNames;
 import Extinction.shared.Dialogs;
 
 import mindustry.Vars;

@@ -42,7 +42,7 @@ step 1b):
 | Texts and numbers | Every string and number in the code is still there, exactly as often (`inventory-before.txt`). Moved code passes; lost or doubled code does not. |
 | Tests | The scripts in `tests/`: eleven before step 1b, nine after it. |
 | Real servers | A real dedicated server boots with the plugin as the hub, and a second one as a match server from a handshake file. |
-| Commands and map | The hub lists the same commands (89 before step 1b, 88 after it) and builds the same map from a fixed seed; the match server builds that map on world load; a server without the plugin receives it intact (`smoke-before.txt`: five lines for the maps, then the commands). It also puts a leftover Nerf patch file into the match-server folder and checks that the clean-up deletes it and no patch is loaded. Game version v157.4 only. |
+| Commands and map | The hub lists the same commands (89 before step 1b, 88 after it) and builds the same map from a fixed seed; the match server builds that map on world load; a server without the plugin receives it intact (`smoke-before.txt`: five lines for the maps, two for the order in which the commands are registered - the order `help` prints - then the commands sorted). It also puts a leftover Nerf patch file into the match-server folder and checks that the clean-up deletes it and no patch is loaded. Game version v157.4 only. |
 
 A step that is meant to change one of these lists says so in its plan, names
 the lines, and the `-before` file is written anew when the Chef signs off.

@@ -1,9 +1,9 @@
 package Extinction.map;
 
-import Extinction.round.CoreMarkerFloor;
+import Extinction.round.CoreCapture.CoreMarkerFloor;
 import Extinction.round.HexGrid;
 import Extinction.round.TeamManager;
-import Extinction.round.HexSlot;
+import Extinction.round.HexGrid.HexSlot;
 
 import Extinction.map.EvictSettings;
 

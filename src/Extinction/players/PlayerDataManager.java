@@ -29,7 +29,7 @@ public final class PlayerDataManager {
 
     private static final File DATABASE_FILE =
             new File("config/evict-players.db");
-    private static final int DEFAULT_ELO = Extinction.players.Elo.STARTING_ELO;
+    private static final int DEFAULT_ELO = Extinction.players.Leaderboard.Elo.STARTING_ELO;
 
     /**
      * Database every read goes to. Defaults to this server's own DB. A duel
@@ -167,7 +167,7 @@ public final class PlayerDataManager {
             String winnerName,
             String loserUuid,
             String loserName,
-            Consumer<Extinction.players.Elo.Result> outcome
+            Consumer<Extinction.players.Leaderboard.Elo.Result> outcome
     ) {
         if (
                 winnerUuid == null
@@ -181,7 +181,7 @@ public final class PlayerDataManager {
         long playedAtMillis = System.currentTimeMillis();
 
         enqueue(() -> {
-            Extinction.players.Elo.Result elo = applyRankedResult(
+            Extinction.players.Leaderboard.Elo.Result elo = applyRankedResult(
                     winnerUuid,
                     safeName(winnerName),
                     loserUuid,
@@ -617,7 +617,7 @@ public final class PlayerDataManager {
         }
     }
 
-    private Extinction.players.Elo.Result applyRankedResult(
+    private Extinction.players.Leaderboard.Elo.Result applyRankedResult(
             String winnerUuid,
             String winnerName,
             String loserUuid,
@@ -627,7 +627,7 @@ public final class PlayerDataManager {
         try (Connection connection = connect()) {
             // Read both ratings before either is written, so the calculation
             // uses the pre-match ratings for both players.
-            Extinction.players.Elo.Result elo = Extinction.players.Elo.apply(
+            Extinction.players.Leaderboard.Elo.Result elo = Extinction.players.Leaderboard.Elo.apply(
                     currentElo(connection, winnerUuid),
                     currentElo(connection, loserUuid)
             );
@@ -705,7 +705,7 @@ public final class PlayerDataManager {
             }
         }
 
-        return Extinction.players.Elo.STARTING_ELO;
+        return Extinction.players.Leaderboard.Elo.STARTING_ELO;
     }
 
     /**

@@ -1,7 +1,7 @@
 // The disconnect pause of a match: per-player rejoin budgets, the rejoin HUD, the build-plan guard.
 package Extinction.matches.worker;
 
-import Extinction.players.PlayerNames;
+import Extinction.players.Players.PlayerNames;
 
 import java.util.ArrayList;
 import java.util.HashMap;

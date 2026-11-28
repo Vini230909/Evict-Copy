@@ -5,7 +5,7 @@ import Extinction.shared.Text;
 import Extinction.shared.PluginLog;
 import Extinction.players.Players;
 import Extinction.map.EvictRuntimeState;
-import Extinction.round.HexSlot;
+import Extinction.round.HexGrid.HexSlot;
 import Extinction.round.TeamManager;
 
 import arc.Core;

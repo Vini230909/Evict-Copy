@@ -5,7 +5,8 @@ import Extinction.bans.Bans;
 import Extinction.matches.MatchHandshake;
 import Extinction.matches.MatchMode;
 import Extinction.matches.MatchResult;
-import Extinction.players.PlayerNames;
+import Extinction.players.Players.PlayerNames;
+import Extinction.bans.BanList;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -22,12 +23,14 @@ import java.util.function.Supplier;
 import arc.Core;
 import arc.util.Align;
 import arc.util.Log;
+import arc.util.Strings;
 import mindustry.Vars;
 import mindustry.core.GameState;
 import mindustry.game.Team;
 import mindustry.gen.Call;
 import mindustry.gen.Groups;
 import mindustry.gen.Player;
+import mindustry.net.Administration.PlayerInfo;
 
 public final class Referee {
 
@@ -572,5 +575,49 @@ public final class Referee {
             String reason
     ) {
         new MatchResult(mode.id(), winnerUuids, loserUuids, reason).write(RESULT_FILE);
+    }
+
+    // Compares bans with the whole launch roster, including eliminated and disconnected players.
+    public static final class MatchBans {
+        private final Referee referee;
+
+        public MatchBans(Referee referee) {
+            this.referee = referee;
+        }
+
+        public boolean applies(String uuid) {
+            return referee.isActive() && !referee.resolved() && !referee.matchMode().solo()
+                    && referee.rosterTeams().stream().anyMatch(roster -> roster.contains(uuid));
+        }
+
+        // Called before kicks: resolving first prevents a ban from starting a rejoin pause.
+        public void check(BanList.Snapshot snapshot) {
+            if (!referee.isActive() || referee.resolved() || referee.matchMode().solo()) return;
+            for (var roster : referee.rosterTeams()) {
+                for (String uuid : roster) {
+                    if (snapshot.uuids().contains(uuid) || snapshot.ips().contains(address(uuid))) {
+                        referee.handleBan(uuid);
+                        return;
+                    }
+                }
+            }
+        }
+
+        // Read once more at the decision boundary, so a hub ban between polls cannot award a win.
+        public boolean checkHub() {
+            check(BanList.read(BanList.WORKER_VIEW_FILE));
+            return referee.resolved();
+        }
+
+        private String address(String uuid) {
+            Player player = Groups.player.find(p -> uuid.equals(p.uuid()) && p.con != null && !p.con.kicked);
+            if (player != null) return player.con.address;
+            PlayerInfo info = Vars.netServer == null ? null : Vars.netServer.admins.getInfoOptional(uuid);
+            return info == null || info.lastIP == null ? "" : info.lastIP;
+        }
+
+        public String name(String uuid) {
+            return Strings.stripColors(referee.pause.nameOf(uuid)).replace("[", "[[");
+        }
     }
 }

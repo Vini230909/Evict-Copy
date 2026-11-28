@@ -7,6 +7,7 @@ import Extinction.matches.MatchSlot;
 import Extinction.matches.WorkerFolder;
 import Extinction.matches.WorkerReports;
 import Extinction.players.PlayerDataManager;
+import Extinction.players.Leaderboard.Elo;
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;

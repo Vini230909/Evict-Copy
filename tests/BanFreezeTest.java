@@ -2,7 +2,7 @@
 package Extinction.bans;
 
 import Extinction.discord.chatlog.ChatLogCapture;
-import Extinction.players.PlayerNames;
+import Extinction.players.Players.PlayerNames;
 
 import arc.Core;
 import arc.Settings;

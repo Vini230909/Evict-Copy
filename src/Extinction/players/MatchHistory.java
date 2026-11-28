@@ -2,6 +2,7 @@
 package Extinction.players;
 
 import Extinction.matches.MatchMode;
+import Extinction.players.Leaderboard.Elo;
 
 import arc.Core;
 import arc.util.Log;
@@ -169,8 +170,8 @@ public final class MatchHistory {
                         case "ranked" -> {
                             StatTally winner = tally(tallies, row.winnerUuids());
                             StatTally loser = tally(tallies, row.loserUuids());
-                            Extinction.players.Elo.Result result =
-                                    Extinction.players.Elo.apply(winner.elo, loser.elo);
+                            Extinction.players.Leaderboard.Elo.Result result =
+                                    Extinction.players.Leaderboard.Elo.apply(winner.elo, loser.elo);
 
                             winner.rankedWins++;
                             loser.rankedLosses++;

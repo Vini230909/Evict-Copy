@@ -2,7 +2,7 @@
 package Extinction.moderation;
 
 import Extinction.discord.BanLog;
-import Extinction.players.PlayerNames;
+import Extinction.players.Players.PlayerNames;
 import Extinction.shared.Dialogs;
 import Extinction.shared.PluginLog;
 import Extinction.players.PlayerDataManager;

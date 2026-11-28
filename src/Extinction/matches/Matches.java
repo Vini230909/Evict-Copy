@@ -6,7 +6,7 @@ import Extinction.bans.Bans;
 import Extinction.matches.menus.SpectateMenu;
 import Extinction.players.PlayerDataManager;
 import Extinction.discord.chatlog.ChatLogReporter;
-import Extinction.players.PlayerNames;
+import Extinction.players.Players.PlayerNames;
 
 import java.io.File;
 import java.util.ArrayList;

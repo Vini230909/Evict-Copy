@@ -3,7 +3,7 @@ package Extinction.round;
 
 import Extinction.shared.PluginLog;
 import Extinction.round.HexGrid;
-import Extinction.round.HexSlot;
+import Extinction.round.HexGrid.HexSlot;
 import Extinction.round.TeamManager;
 
 import arc.util.Time;

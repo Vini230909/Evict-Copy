@@ -6,6 +6,7 @@ import Extinction.moderation.Warnings;
 import Extinction.round.RoundTime;
 import Extinction.shared.PluginLog;
 import Extinction.players.PlayerDataManager;
+import Extinction.players.Players.PlayerNames;
 
 import mindustry.Vars;
 import mindustry.gen.Call;

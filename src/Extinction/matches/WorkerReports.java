@@ -5,9 +5,9 @@ import Extinction.bans.Bans;
 import Extinction.moderation.WordFilter;
 import Extinction.players.PlayerDataManager;
 import Extinction.discord.chatlog.ChatLogReporter;
-import Extinction.discord.chatlog.ChatLogTail;
+import Extinction.discord.chatlog.ChatLogFile.ChatLogTail;
 import Extinction.discord.DiscordFormat;
-import Extinction.players.PlayerNames;
+import Extinction.players.Players.PlayerNames;
 
 import java.io.File;
 import java.io.FileInputStream;
