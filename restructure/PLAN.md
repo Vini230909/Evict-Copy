@@ -33,7 +33,7 @@ holds again, measured against the state after step 1b.
 
 ## How a step is checked
 
-`restructure/verify.sh` — build, then four comparisons against the frozen
+`restructure/verify.sh` — build, then these comparisons against the frozen
 `-before` lists (written when the restructure began, written anew once after
 step 1b):
 
@@ -43,6 +43,9 @@ step 1b):
 | Tests | The scripts in `tests/`: eleven before step 1b, nine after it. |
 | Real servers | A real dedicated server boots with the plugin as the hub, and a second one as a match server from a handshake file. |
 | Commands and map | The hub lists the same commands (89 before step 1b, 88 after it) and builds the same map from a fixed seed; the match server builds that map on world load; a server without the plugin receives it intact (`smoke-before.txt`: five lines for the maps, two for the order in which the commands are registered - the order `help` prints - then the commands sorted). It also puts a leftover Nerf patch file into the match-server folder and checks that the clean-up deletes it and no patch is loaded. Game version v157.4 only. |
+| Settings file | From step 4b on: the jar from before step 4b and the jar of now read and write `config/evict-map-generator.properties` alike, eleven cases (`tests/config-file/compare.ps1`). |
+| Maps | From step 4d on: the hub builds the map from many seeds, with default and with changed walls, water and ores, on two world sizes (`restructure/maps.ps1`, frozen in `restructure/maps-before.txt` from the state before step 4d). What it must cover is listed in step 4d, "The map check". |
+| Round | From step 4e on: the jar from before step 4e and the jar of now play the same scripted rounds alike - joins, captures, a team out, surrender, invites, the early end, victory, Extinction, the next round - on the hub and on a match server, six scenes (`tests/round/compare.ps1`). What it covers and what it cannot see is listed in step 4e, "Proving a round". |
 
 A step that is meant to change one of these lists says so in its plan, names
 the lines, and the `-before` file is written anew when the Chef signs off.
@@ -66,16 +69,17 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 3 | Join small files that belong together, folder by folder | done |
 | 4a | `commands/ConsoleCommands` dissolved: its three entries to `commands/Console`, the work to `map/EvictRuntimeState` and `round/Rules` | done |
 | 4b | `map/EvictSettings` dissolved into `Config` | done |
-| 4c | `players/PlayerDataManager` cut: database, playtime, stored players, ladder, match history | planned, see "Step 4c" |
-| 4d | The two generators cut: layout, walls, liquids, ores | open |
-| 4e | `round/TeamManager` cut, with `CoreCapture` and `InviteManager` | open |
+| 4c | `players/PlayerDataManager` cut: database, playtime, stored players, ladder, match history | done |
+| 4d | The two generators cut: layout, walls, liquids, ores | done |
+| 4e-1 | `round/TeamManager` cut, first half: the hexes to `HexGrid`, the round's clock to `RoundTime`; the round proof | planned, see "Step 4e" |
+| 4e-2 | `round/TeamManager` cut, second half: `Elimination`, `RoundEnd`, `InviteManager`, the capture switch to `CoreCapture` | planned, see "Step 4e" |
 | 4f | `EvictMapPlugin`, last | open |
 | 5 | Names and comments | open |
 | 6 | Docs: `GAMEPLAY.md` readable, `CLAUDE.md`, a short `README.md` | open |
 | 7 | Version, clean build, all checks, push | open |
 
 One commit per row: each of 4a to 4f is planned, built, reviewed and
-committed on its own.
+committed on its own; 4e is two rows.
 
 ## Step 1b - remove Pure and Nerf
 
@@ -2526,11 +2530,1668 @@ thirteen source files changed (`MatchHistory`, `Leaderboard`,
 - **`docs/GAMEPLAY.md`** says nothing that becomes wrong; its sentence on
   `MatchHistory` is collected for step 6.
 
+## Step 4d - the generators
+
+`map/EvictTerrainGenerator.java` (1510 lines) and `map/ResourceGenerator.java`
+(990 lines) are cut along their topics: six files, four of them new. One
+commit. The same seed gives the same map, tile for tile, on the hub and on a
+match server: no line that draws a random number, reads the noise or writes
+a tile is rewritten, and none changes its place in the order. No caller
+changes - the plugin, `commands/Console` and `map/EvictRuntimeState` are not
+touched, so nothing of step 4c is. Both `-before` lists and the map list
+stay as they are. 97 files become 101.
+
+| Old file | Topic | Goes to |
+|---|---|---|
+| `EvictTerrainGenerator` | the hex grid; which hexes are filled; wall, thin wall, open or passage between two neighbours; the repair that keeps every hex reachable; where the hexes sit on a world; what the round is told about each hex | new `map/Layout`, about 750 lines |
+| | the layout turned into wall tiles: every tile's zone, one template per pair of neighbours, doorways | new `map/Walls`, about 500 |
+| | the run: size check, tiles written, resources, cores, sync to clients, the result; the status lines of console `oregen` | stays, about 330 |
+| `ResourceGenerator` | water and tar patches | new `map/Liquids`, about 290 |
+| | the six ore fields, and the few tiles every hex is guaranteed | new `map/Ores`, about 370 |
+| | the order of the passes, the noise, what both kinds of patch growth share, the count | stays, about 330 |
+
+Line numbers are `HEAD`'s: the two files are the same in the commit of step
+4b and after step 4c, which touches neither (looked at again with step 4c
+built: `map/` and `tests/config-file/` unchanged, the plugin calls the
+generator as before). "Unchanged" means character for character. A comment block, a banner
+(`// ----`) or an annotation moves with the piece under it. **In every file
+the moved pieces stand in the old file's order** - the Reviewer's second
+comparison depends on it. No method, constant or type is renamed; no `Log.`
+call is touched; no collection changes its kind; nothing is tidied. Order
+of work: `Layout`, `Walls`, the run, build; `Liquids`, `Ores`,
+`ResourceGenerator`, build; `tests/config-file/Probe.java`; then
+`restructure/verify.sh`. Nothing under `restructure/` or `docs/` is touched.
+
+### One correction of the outline
+
+The outline left "the hex list handed to the round" in the run.
+`startHexSlots`, `filledHexSlots` and `protectedStartSides` go to `Layout`:
+they read `Cell` and `Point` component by component and ask the grid for
+neighbours. In `Layout` they move unchanged; in the run every one of their
+lines would be rewritten, and no tile shows a slip in them. The run still
+builds the `GeneratedRound`.
+
+### The only rewrites, and why
+
+Everything else is moved text.
+
+| Rewrite | Why it cannot be avoided | Can it change the map |
+|---|---|---|
+| A record's component read from another file gets brackets: `center.x` becomes `center.x()` | A record's fields are private; only the file the record stands in may read them without the brackets. The records stay records (see "Hash order") | No: the bracket form returns the field. The compiler refuses every place that is missed |
+| A helper or constant of another file is named with its file: `sample(` becomes `ResourceGenerator.sample(` | It stands in another file now | No |
+| `private` goes where another file calls or reads; `static` comes where a method is called without an object | `Walls` has no object. `Layout` is asked for the map size before a layout exists | No: neither class has a field a method could read, but the four of `Layout` that are set once, last, in its constructor |
+
+### Every piece of `EvictTerrainGenerator`
+
+| Lines | Piece | Goes to | Changed |
+|---|---|---|---|
+| 1-31 | `package`, imports | each file gets the imports it needs, listed under "The files afterwards" | - |
+| 32-37, 1510 | class comment, class line, last brace | stays | - |
+| 39-47 | banner "Geometry measured ...", `SHORT_ROW_COLS`, `LONG_ROW_COLS`, `ROWS`, `OUTER_RADIUS` | `Layout`; line 47 a second time in `Walls` | the four lose `private` in `Layout` |
+| 49-57 | `HORIZONTAL_DX`, `DIAGONAL_DX`, `DIAGONAL_DY`, their comments | `Layout` | `HORIZONTAL_DX` loses `private` |
+| 59-62 | `PASSAGE_WIDTH`, its comment | `Walls` | loses `private` |
+| 64 | `OUTER_BUFFER` | `Layout` | - |
+| 66-90 | `INNER_POLYGON`, its comment | `Walls` | - |
+| 92-114 | banner "Adjustable probabilities", `FILLED_HEX_*_CHANCE`, `CENTER_FILLED_HEX_BONUS`, `CENTER_BONUS_RADIUS`, `CENTER_BONUS_RADIUS_SQUARED`, `MIN_FILLED_HEXES`, `MAX_FILLED_HEXES`, `CHAIN_*` | `Layout` | lines 103, 104, 109, 110 lose `private` |
+| 117-160 | `generate`: comment, the two checks, `worldWidth`, `worldHeight` | stays | 145, 146, 150, 152 |
+| 161-182 | `generate`: the generator, `cells`, `filledCells`, `normalCells`, `edgeTypes` with one draw per edge, the repair | `Layout`, the body of its constructor | unchanged |
+| 184-185 | `generate`: `centers` | stays | 185 |
+| 187-193 | `generate`: `zones`, `walls`, `applyConnectionTemplates` | `Walls.build`, its body | unchanged |
+| 194-221 | `generate`: tiles written, resources, cores, darkness, sync, the result | stays | 199, 202, 214-218 |
+| 223-268 | `logStatus` | stays | fifteen lines, see below |
+| 270-278 | record `GeneratedRound` | stays | - |
+| 280-343 | `createZoneMap`, `createWallMap` | `Walls` | `static`; brackets |
+| 345-474 | `applyConnectionTemplates`, `buildOwnedEdgeMasks` | `Walls` | `static`; brackets |
+| 476-628 | `applyOneTileThinWallTemplate`, `applyPassageTemplate`, `rasterizeOneTileLine`, `deterministicRound`, `edgeComparator` | `Walls` | `static`; brackets |
+| 631-724 | `applyTerrainToWorld`, `recomputeStaticDarkness`, `syncGeneratedWorld`, `positions`, `shouldSyncBlockPosition` | stays | unchanged |
+| 726-763 | `resourceCenters`, `placeNucleusCores` | stays | 734, 751, 756, 760 |
+| 765-822 | `startHexSlots`, `filledHexSlots` with its comment, `protectedStartSides` | `Layout` | 765 and 798 lose `private` |
+| 824-852 | `rawGridCenter`, `centreFilledHexBonus` | `Layout` | - |
+| 854-1071 | `chooseFilledCells`, `tryAddFilledCell`, `isExtinctionFinalCell`, `gridDistance`, `graphIsConnected` | `Layout` | - |
+| 1073-1174 | `ensureTraversableConnectivity`, `traversableComponents`, `isTraversable` | `Layout` | - |
+| 1176-1247 | `uniqueEdges`, `chooseTraversableEdgeType`, `chooseEdgeType`, `fullWallChance`, `smallWallChance`, `openChance`, `passageChance` | `Layout` | - |
+| 1249-1303 | `translatedCenters`, `minimumWorldWidth`, `minimumWorldHeight` | `Layout` | 1249 loses `private`; 1279 and 1292 gain `static` |
+| 1305-1384 | `colsForRow`, `allCells`, `neighbourSlots`, `neighbors`, `validCell`, `borderDistance`, `rawCenter` | `Layout` | 1305, 1309, 1379 gain `static` |
+| 1386-1451 | `pointInsideTranslatedInnerPolygon`, `pointOnSegment`, `supportDistance`, `squaredDistance` | `Walls` | `static`; brackets |
+| 1453-1466 | `horizontalGreyBandWidth` | `Walls` | `static`; 1463, 1465 |
+| 1468-1470 | `percent` | stays | - |
+| 1472-1477 | enum `EdgeType` | `Layout` | loses `private` |
+| 1479-1480 | record `BlockSyncKey` | stays | - |
+| 1482-1489 | records `Cell`, `CellStep`, `Point` | `Layout` | `Cell` and `Point` lose `private` |
+| 1491-1495 | records `TilePoint`, `EdgeOwnership` | `Walls` | - |
+| 1497-1508 | record `Edge` with `of` | `Layout` | the record loses `private`; `of` keeps it |
+
+"`static`" in the last column: every method of the row gains the word -
+all fourteen that land in `Walls`. "Brackets": the lines are in the list
+further down. In `Layout` five methods gain `static` and no line gets
+brackets.
+
+### Every piece of `ResourceGenerator`
+
+| Lines | Piece | Goes to | Changed |
+|---|---|---|---|
+| 1-18 | `package`, imports | each file gets the imports it needs | - |
+| 19-31, 990 | class comment, class line, last brace | stays | - |
+| 33-37 | banner "Independent seed stream", `RESOURCE_SEED_XOR` | stays | - |
+| 39-54 | banner "Placement masks", `ORE_MAX_RADIUS`, `GUARANTEE_ORE_RADIUS`, `ORE_CORE_SAFE_RADIUS`, each with its `_SQUARED` | `Ores` | - |
+| 56-62 | `LIQUID_MAX_RADIUS`, `LIQUID_CORE_SAFE_RADIUS`, each with its `_SQUARED` | `Liquids` | - |
+| 64-124 | banner "Global warped-noise presets", the two comment blocks, `createOrePresets`, `orePreset` | `Ores` | 82 loses `private` |
+| 126-130 | `WATER_PRESET`, `TAR_PRESET` | `Liquids` | - |
+| 132-159 | banner "Liquid patch tuning", `RARE_LIQUID_PATCH_CHANCE`, `WATER_PATCH_LOCAL_RADIUS_PADDING`, `TAR_PATCH_CHANCE_PER_HEX`, the four `TAR_*_PATCH_*_SIZE`, `TAR_PATCH_LOCAL_RADIUS` | `Liquids` | - |
+| 161-172 | banner "Tiny fairness corrections", `MIN_ORE_TILES_PER_HEX`, `ORE_FALLBACK_MIN_SIZE`, `ORE_FALLBACK_MAX_SIZE`, `ORE_FALLBACK_MAX_LOCAL_RADIUS` | `Ores` | - |
+| 174-181 | `DIRECTIONS_8`, the private constructor | stays | - |
+| 183-230 | `generate`, `presetDescription` | stays | 190, 198, 205, 209, 212 |
+| 232-407 | banner "Global noise generation", `generateWaterPatches`, `waterPatchAttemptsForHex`, `chooseWaterPatchSize`, `waterPatchLocalRadius`, `generateTarPatches`, `chooseTarPatchSize`, `bestLiquidPatchStart` | `Liquids` | 236 and 321 lose `private`; seven lines |
+| 409-435 | `generateOreNoise` | `Ores` | 409 loses `private`; 430, 431 |
+| 437-574 | banner "Ore guarantees ...", `ensureEveryHexHasEveryOre`, `countOreTiles`, `bestOreFallbackStart` | `Ores` | 441 loses `private`; eleven lines |
+| 576-578 | banner "Noise-guided fallback patch growth" | stays, above `candidateQueue` | - |
+| 580-624 | `growFloorPatch` | `Liquids` | seven lines |
+| 626-669 | `growOrePatch` | `Ores` | eight lines |
+| 671-706 | `candidateQueue`, `candidate`, `enqueueNeighbours` | stays | 671, 678, 689 lose `private` |
+| 708-740 | banner "Placement masks", `insideOreMask`, `canCarryOreOverlay`, `insideGuaranteeOreMaskForCenter` | `Ores` | 736 |
+| 742-752 | `insideLiquidMaskForCenter` | `Liquids` | 748 |
+| 754-762 | `insideLocalRadius` | stays | 755 loses `private` |
+| 764-780 | `closestCenterDistanceSquared` | `Ores` | 772 |
+| 782-844 | banner "Warped global noise", `passesThreshold`, `sample` | stays | 786 and 808 lose `private` |
+| 846-848 | `foldSeed` | stays | - |
+| 850-868 | `inclusiveRandom`, `squaredDistance` | stays | 850 and 858 lose `private` |
+| 870-932 | banner "Reporting", `summarizeWorld` | stays | - |
+| 934-963 | records `HexCenter`, `Summary` | stays | - |
+| 965-983 | records `NoisePreset`, `TilePoint`, `Candidate` | stays | 965, 979, 982 lose `private` |
+| 985-989 | class `CorrectionCounter` | stays | the class (985) and its three fields (986-988) lose `private` |
+
+`passesThreshold` stays beside `sample` although only `Ores` calls it: its
+richness lines are multiplied by 0 for every ore, so no map would show a
+slip in them. They are not touched.
+
+### The files afterwards
+
+A comment that starts with `// lines` stands for those lines of the old
+file and is not typed; every other comment is typed as it stands. The four
+new classes have no access word: only `map/` uses them.
+
+**`Layout`** - imports: `Extinction.Config`; `Extinction.round.HexGrid`,
+`Extinction.round.HexGrid.HexSlot`; `java.util.ArrayDeque`, `ArrayList`,
+`Collections`, `Deque`, `HashMap`, `HashSet`, `LinkedHashMap`, `List`, `Map`,
+`Random`, `Set`.
+
+```java
+// One rolled layout: the hex grid, which hexes are filled, and what stands between two neighbours - wall, thin wall, open or passage.
+package Extinction.map;
+
+final class Layout {
+
+    // lines 39-57, 64, 92-114: the grid's measures and the chances
+
+    // What one roll decided. normalCells keeps the grid's order, row by row: it is the order of the round's
+    // hex list, of the cores and of the resource passes.
+    final Set<Cell> filledCells;
+    final List<Cell> normalCells;
+    final Map<Edge, EdgeType> edgeTypes;
+    final Set<Edge> repairedConnectivityEdges;
+
+    // Every draw of the layout comes from the one generator made here, in this order: the filled hexes, one
+    // draw per pair of neighbours, the repair.
+    Layout(long seed) {
+        // lines 161-182, unchanged
+
+        this.filledCells = filledCells;
+        this.normalCells = normalCells;
+        this.edgeTypes = edgeTypes;
+        this.repairedConnectivityEdges = repairedConnectivityEdges;
+    }
+
+    // lines 765-822: startHexSlots, filledHexSlots, protectedStartSides
+    // lines 824-1384: rawGridCenter to rawCenter
+    // lines 1472-1477: EdgeType
+
+    // Cell and Edge stay records with exactly these components in this order: two hash sets are walked in the
+    // order of their hash, and that order decides which hex starts a chain and which wall gets which draw.
+    // lines 1482-1489: Cell, CellStep, Point
+    // lines 1497-1508: Edge
+}
+```
+
+The locals of lines 161-182 carry the names of the four fields; that is
+legal, and the four `this.` lines hand them over. `cells` and `random` stay
+locals.
+
+**`Walls`** - imports: `Extinction.map.Layout.Cell`, `.Edge`, `.EdgeType`,
+`.Point`; `Extinction.round.HexGrid`; `java.util.ArrayList`, `Collections`,
+`Comparator`, `HashMap`, `LinkedHashMap`, `LinkedHashSet`, `List`, `Map`, `Set`.
+
+```java
+// The layout turned into wall tiles: every tile's zone, then one template per pair of neighbouring hexes.
+package Extinction.map;
+
+final class Walls {
+
+    private static final int OUTER_RADIUS = HexGrid.HEX_RADIUS;
+
+    // lines 59-62: PASSAGE_WIDTH
+    // lines 66-90: INNER_POLYGON
+
+    private Walls() {
+    }
+
+    // The wall map of one layout: true where a tile is wall.
+    static boolean[][] build(
+            int worldWidth,
+            int worldHeight,
+            Map<Cell, Point> centers,
+            List<Cell> normalCells,
+            Map<Edge, EdgeType> edgeTypes
+    ) {
+        // lines 187-193, unchanged
+
+        return walls;
+    }
+
+    // lines 280-628: createZoneMap to edgeComparator
+    // lines 1386-1466: pointInsideTranslatedInnerPolygon to horizontalGreyBandWidth
+    // lines 1491-1495: TilePoint, EdgeOwnership
+}
+```
+
+**The run, `EvictTerrainGenerator`** - new imports:
+`Extinction.map.Layout.Cell`, `Extinction.map.Layout.Point`. Imports that
+go: `Extinction.round.HexGrid`, `java.util.ArrayDeque`, `Collections`,
+`Comparator`, `Deque`, `HashMap`, `HashSet`, `LinkedHashSet`, `Random`,
+`Set`. Lines 161-194 become:
+
+```java
+        Layout layout = new Layout(seed);
+
+        Map<Cell, Point> centers =
+                layout.translatedCenters(worldWidth, worldHeight);
+
+        boolean[][] walls =
+                Walls.build(worldWidth, worldHeight, centers, layout.normalCells, layout.edgeTypes);
+
+        applyTerrainToWorld(walls);
+```
+
+**`ResourceGenerator`** - imports that go: `Extinction.round.HexGrid`,
+`java.util.HashSet`. Nothing new but the five names in `generate`.
+
+**`Liquids`** - imports: `Extinction.Config`;
+`Extinction.map.ResourceGenerator.Candidate`, `.CorrectionCounter`,
+`.HexCenter`, `.NoisePreset`, `.TilePoint`; `mindustry.Vars`,
+`mindustry.content.Blocks`, `mindustry.world.Block`, `mindustry.world.Tile`;
+`java.util.HashSet`, `List`, `PriorityQueue`, `Random`, `Set`.
+
+```java
+// Water and tar: bounded patches, each grown from the best noise spot of a hex.
+package Extinction.map;
+
+final class Liquids {
+
+    // lines 56-62: the liquid radii
+    // lines 126-159: WATER_PRESET, TAR_PRESET, the patch tuning
+
+    private Liquids() {
+    }
+
+    // lines 232-407: generateWaterPatches to bestLiquidPatchStart
+    // lines 580-624: growFloorPatch
+    // lines 742-752: insideLiquidMaskForCenter
+}
+```
+
+**`Ores`** - imports: those of `Liquids`, and `Extinction.round.HexGrid`.
+
+```java
+// The six ores: one noise field each over the whole map, then the few tiles every hex is guaranteed.
+package Extinction.map;
+
+final class Ores {
+
+    // lines 39-54: the ore radii
+    // lines 64-124: createOrePresets, orePreset
+    // lines 161-172: the guarantee's numbers
+
+    private Ores() {
+    }
+
+    // lines 409-574: generateOreNoise to bestOreFallbackStart
+    // lines 626-669: growOrePatch
+    // lines 708-740: insideOreMask, canCarryOreOverlay, insideGuaranteeOreMaskForCenter
+    // lines 764-780: closestCenterDistanceSquared
+}
+```
+
+### The lines of the moved text that change - the whole list
+
+Lines that only lose `private` or gain `static` are in the two tables
+above and not repeated. Everything else arrives unchanged.
+
+| Lands in | Old lines | Was | Becomes |
+|---|---|---|---|
+| the run | 145, 146, 150, 152 | `minimumWorldWidth()`, `minimumWorldHeight()` | `Layout.minimumWorldWidth()`, `Layout.minimumWorldHeight()` |
+| | 161-182 | the block | `Layout layout = new Layout(seed);` |
+| | 185 | `translatedCenters(worldWidth, worldHeight);` | `layout.translatedCenters(worldWidth, worldHeight);` |
+| | 187-193 | three statements | `boolean[][] walls =` and `Walls.build(worldWidth, worldHeight, centers, layout.normalCells, layout.edgeTypes);` |
+| | 199, 202 | `normalCells` | `layout.normalCells` |
+| | 214, 215 | `startHexSlots(centers, normalCells, filledCells),`, `filledHexSlots(centers, filledCells),` | `layout.startHexSlots(centers, layout.normalCells, layout.filledCells),`, `layout.filledHexSlots(centers, layout.filledCells),` |
+| | 216-218 | `normalCells.size(),`, `filledCells.size(),`, `repairedConnectivityEdges.size(),` | `layout.` before each |
+| | 226-228 | `ROWS,`, `SHORT_ROW_COLS,`, `LONG_ROW_COLS` | `Layout.` before each |
+| | 233, 234 | `minimumWorldWidth(),`, `minimumWorldHeight()` | `Layout.` before each |
+| | 239-242 | `OUTER_RADIUS,`, `OUTER_RADIUS * 2 + 1,`, `HORIZONTAL_DX,`, `HORIZONTAL_DX + 1` | `Layout.` before each |
+| | 247, 248 | `horizontalGreyBandWidth(),`, `PASSAGE_WIDTH` | `Walls.` before each |
+| | 253-256 | `MIN_FILLED_HEXES,`, `MAX_FILLED_HEXES,`, `percent(CENTER_FILLED_HEX_BONUS),`, `CENTER_BONUS_RADIUS` | `Layout.` before each name |
+| | 734, 751, 756, 760 | `center.x`, `center.y` | `center.x()`, `center.y()` |
+| `Walls` | 294-297, 301, 302, 1387, 1388 | `center.x`, `center.y` | with brackets |
+| | 405, 406, 496, 497, 552, 553 | `edge.a`, `edge.b` | `edge.a()`, `edge.b()` |
+| | 408, 409, 417, 418, 441, 444, 499, 500, 506, 507, 555, 556, 562, 563 | `a.x`, `a.y`, `b.x`, `b.y` | with brackets |
+| | 624-627 | `edge.a.row`, `edge.a.col`, `edge.b.row`, `edge.b.col` | `edge.a().row()`, `edge.a().col()`, `edge.b().row()`, `edge.b().col()` |
+| | 1396, 1400, 1404-1406 | `previous.x`, `previous.y`, `current.x`, `current.y` | with brackets |
+| | 1441 | `point.x * directionX + point.y * directionY` | `point.x() * directionX + point.y() * directionY` |
+| | 1463, 1465 | `HORIZONTAL_DX` | `Layout.HORIZONTAL_DX` |
+| `ResourceGenerator` | 190 | `createOrePresets()` | `Ores.createOrePresets()` |
+| | 198, 205 | `generateWaterPatches(`, `generateTarPatches(` | `Liquids.` before each |
+| | 209, 212 | `generateOreNoise(`, `ensureEveryHexHasEveryOre(` | `Ores.` before each |
+| `Liquids` | 364, 365 | `inclusiveRandom(random, ResourceGenerator.TAR_..., ResourceGenerator.TAR_...)` | `ResourceGenerator.inclusiveRandom(random, TAR_..., TAR_...)` - the four constant names keep their place |
+| | 377, 378, 382, 383 | `center.y`, `center.x` | with brackets |
+| | 397 | `sample(` | `ResourceGenerator.sample(` |
+| | 589, 593, 601, 620 | `candidateQueue()`, `candidate(`, `insideLocalRadius(`, `enqueueNeighbours(` | `ResourceGenerator.` before each |
+| | 597 | `queue.remove().point;` | `queue.remove().point();` |
+| | 606, 612 | `point.x, point.y` | `point.x(), point.y()` |
+| | 748 | `squaredDistance(x, y, center.x, center.y)` | `ResourceGenerator.squaredDistance(x, y, center.x(), center.y())` |
+| `Ores` | 430 | `passesThreshold(` | `ResourceGenerator.passesThreshold(` |
+| | 431, 450, 662 | `preset.block` | `preset.block()` |
+| | 478 | `inclusiveRandom(` | `ResourceGenerator.inclusiveRandom(` |
+| | 508, 509, 513, 514, 542, 543, 547, 548 | `center.y`, `center.x` | with brackets |
+| | 564 | `sample(` | `ResourceGenerator.sample(` |
+| | 634, 638, 646, 665 | `candidateQueue()`, `candidate(`, `insideLocalRadius(`, `enqueueNeighbours(` | `ResourceGenerator.` before each |
+| | 642 | `queue.remove().point;` | `queue.remove().point();` |
+| | 651, 657 | `point.x, point.y` | `point.x(), point.y()` |
+| | 736, 772 | `squaredDistance(x, y, center.x, center.y)` | `ResourceGenerator.squaredDistance(x, y, center.x(), center.y())` |
+
+Not in the list on purpose, in `Walls`: lines 371, 377, 489, 515, 541, 566,
+568 read `Walls`' own `TilePoint`, lines 457-460 and 470 its own
+`EdgeOwnership`; they keep the form without brackets. The compiler has the
+last word on which line needs them.
+
+### The random numbers
+
+Three sources, each made once per generation from the seed. `Mathf.random`
+and `Math.random` are used nowhere in `map/`.
+
+| Source | Made at | Handed to |
+|---|---|---|
+| A, the layout's generator: `new Random(seed)` | old line 161: today the first statement after the size check, afterwards the first statement of `new Layout(seed)`, which is the first statement after the size check | `chooseFilledCells`, `chooseEdgeType`, `ensureTraversableConnectivity`. It never leaves `Layout` |
+| B, the resources' generator: `new Random(mapSeed ^ 0x464149522d455649L)` | line 188 of `ResourceGenerator.generate`, unchanged | `Liquids.generateWaterPatches`, `Liquids.generateTarPatches`, `Ores.ensureEveryHexHasEveryOre` - the same object to all three, in this order |
+| C, the noise seed: the number `foldSeed(mapSeed ^ RESOURCE_SEED_XOR)` | line 187, unchanged | every pass, as a number. `Simplex.noise2d` is a pure function of it; there is no noise object |
+
+Every place that draws, in the order it is reached:
+
+| # | From | Old line | Draw | When | Lands in |
+|---|---|---|---|---|---|
+| 1 | A | 862 | `Collections.shuffle` of the 67 hexes | always | `Layout` |
+| 2 | A | 875 | `nextDouble`, once per hex in the shuffled order - also for the seven centre hexes that are never filled | always | `Layout` |
+| 3 | A | 887 | `Collections.shuffle` of the filled border hexes, collected in the hash order of `filled` | always | `Layout` |
+| 4 | A | 890 | `nextDouble`, once per filled border hex: does a chain start | always | `Layout` |
+| 5 | A | 908, 910 | per chain step: `Collections.shuffle` of the inward neighbours, then `nextDouble` unless there is none | a chain started | `Layout` |
+| 6 | A | 937 | `Collections.shuffle` of the 67 hexes | fewer than six are filled | `Layout` |
+| 7 | A | 1211 | `nextDouble`, once per pair of neighbours, in the hash order of the edge set (lines 177-179) | always | `Layout` |
+| 8 | A | 1117, 1205 | per repair: `nextInt` picks the edge, then `nextDouble` picks open or passage - not drawn when both are set to 0 | the rolled edges leave groups apart | `Layout` |
+| 9 | B | 296 | `nextDouble`, once per hex | `water.patchAttemptsPerHex` is not whole | `Liquids` |
+| 10 | B | 308 | `nextDouble`, once per try that found a start | always | `Liquids` |
+| 11 | B | 328 | `nextDouble`, once per hex: tar or not | always | `Liquids` |
+| 12 | B | 361, 855 | `nextDouble`: rare size or not; then `nextInt` in `inclusiveRandom` | the hex got tar | `Liquids`; line 855 stays in `ResourceGenerator` |
+| 13 | B | 855 | `nextInt` in `inclusiveRandom`, per hex and ore | the hex has fewer than 3 tiles of that ore | called from `Ores` (old line 478) |
+
+Hexes are walked in the order of `normalCells` everywhere: the grid's
+order, row by row, without the filled ones. Ores: copper, lead, coal,
+titanium, thorium, scrap (lines 96-103).
+
+### Hash order
+
+| Collection | Old line | Walked at | Its order decides |
+|---|---|---|---|
+| `HashSet<Cell> filled` | 859 | 881 | the order of the border hexes before draw 3: which hex starts a chain |
+| the same set, as `filledCells` | - | 804 | the order of the filled hexes at the end of the round's hex list |
+| `HashSet<Edge>` of `uniqueEdges` | 1178 | 177 | which pair of neighbours gets which draw 7; the order of `edgeTypes`, and with it which edge draw 8 picks |
+| `HashMap<TilePoint, EdgeOwnership> ownerByTile` | 400 | 469 | the order of the tiles inside one edge's mask. Reaches no tile: three templates set each tile on its own, the thin wall takes only the smallest and the largest value |
+| `componentByCell.values()` | 1143 | 1092 | nothing: only the largest value is taken |
+
+Never walked, only asked: `proposed`, both `visited`, both `cellSet`,
+`traversableNeighbours`, `centers`, `repairedEdges`, and in the resources
+`queued` and `placed`. In the order things were put in: `edgeTypes`,
+`tilesByEdge`, the masks, `line`, the three maps of the sync. The
+`PriorityQueue` of patch growth is ordered by noise; equal noise is settled
+by the order of `DIRECTIONS_8`. No `ObjectMap` or `ObjectSet` in `map/`.
+
+| Record | Components | Hash | Used as a key |
+|---|---|---|---|
+| `Cell` | `int col, int row` | `31 * col + row` | yes |
+| `Edge` | `Cell a, Cell b` | `31 * hash(a) + hash(b)` | yes |
+| `TilePoint` (both files) | `int x, int y` | `31 * x + y` | yes |
+| `Point`, `HexCenter` | `int x, int y` | `31 * x + y` | no |
+| `BlockSyncKey` | `Block block, Team team` | from two objects' own hash, another number in every run | only in a map kept in the order things were put in; stays in the run, untouched |
+| `CellStep`, `EdgeOwnership`, `Candidate`, `NoisePreset` | - | - | no |
+
+A record's hash is worked out from the values of its components and from
+nothing else: not its name, not the class it stands in, not the package.
+Asked on a running server (the jar of step 4b, Java 17): `Cell(3, 4)`,
+`Point(3, 4)`, both `TilePoint(3, 4)` and `HexCenter(3, 4)` all give 97,
+`Edge(Cell(3, 4), Cell(4, 4))` gives 3135. So moving `Cell` and `Edge` to
+`Layout` changes no order. What would: another order of the components, a
+further component, a `hashCode` of its own, or a class in place of the
+record. `EdgeType` is an enum, and an enum's hash differs from run to run -
+it is only ever a value, never a key and never a component. A hash set's
+order also depends on how it was made and filled; `new HashSet<>()` and the
+loops that fill the two sets are inside moved text.
+
+### Who holds what
+
+Neither old class has a field that changes; nothing is kept from one
+generation to the next, before or after.
+
+| Thing | Made | Held by | Who gets it |
+|---|---|---|---|
+| generator A | first line of `new Layout(seed)` | a local of the constructor | the three methods above |
+| `cells`, the 67 | the constructor | a local | `chooseFilledCells`, `rawGridCenter` |
+| `filledCells`, `normalCells`, `edgeTypes`, `repairedConnectivityEdges` | the constructor, in this order | four fields of the `Layout`, set once; the `Layout` is a local of `generate` | the run reads them. `edgeTypes` is handed to `Walls.build` after the repair has rewritten entries in it - the same map object |
+| `centers` | `generate`, once, after the layout | a local of `generate` | `Walls.build`, `resourceCenters`, `placeNucleusCores`, `startHexSlots`, `filledHexSlots` - one map for all |
+| `zones`, `walls` | `Walls.build` | locals; `walls` is returned | `applyTerrainToWorld` |
+| C, B, `corrections`, `orePresets` | `ResourceGenerator.generate`, lines 187-190, in this order | locals | water: C, B, counter. Tar: the same three. Ore noise: C and one preset, six times. Guarantee: C, B, counter, presets |
+| `queue`, `queued`, `placed` | once per patch, in `growFloorPatch` or `growOrePatch` | locals | `ResourceGenerator.enqueueNeighbours` |
+| the world | the game | `Vars.world` | the passes see each other's work only here. Order: walls, water, tar, six ores, guarantee, cores, darkness, sync |
+| the hex list | the last statement of `generate` | `GeneratedRound` | the plugin, then `teamManager.beginRound` |
+
+`CorrectionCounter` is one object per generation; `Liquids` and `Ores` add
+to its fields, `summarizeWorld` reads them. Its numbers reach only the
+`Done.` log line.
+
+### Static state
+
+Nothing static is ever written after it was made.
+
+| Class | Holds | Made today | Made afterwards |
+|---|---|---|---|
+| the run | nothing left | - | - |
+| `Layout` | whole numbers and chances the compiler copies in | - | - |
+| `Walls` | `INNER_POLYGON`, twelve points | when the plugin object is built | at the first status of console `oregen` or the first generation. Numbers only |
+| `ResourceGenerator` | `DIRECTIONS_8` | at the first `oregen` status or the first generation | the same |
+| `Liquids` | `WATER_PRESET`, `TAR_PRESET`: each reads one field of `Blocks` | with `ResourceGenerator` | at the first generation. Both moments lie after the game has loaded its blocks, and nothing ever reads the block of these two presets: the floor is passed beside them (lines 275, 347) |
+| `Ores` | whole numbers | - | - |
+
+The ore presets are no static state: `createOrePresets` reads `Config` anew
+at the start of every generation, before the water.
+
+### Sync to clients, world indexes
+
+| | Today | Afterwards |
+|---|---|---|
+| The sync | `syncGeneratedWorld` in the run: floors, ores, blocks, each kind grouped in the order of the tiles; one log line | the same lines in the same file, not touched |
+| When | after cores and darkness, before the result is built; only when `syncToClients` is true - console `oregen gen` | the same |
+| World load | `syncToClients` false: the line "Skipped per-tile client sync ..." | the same |
+| World indexes | `refreshWorldIndexes()` in the plugin, right after `generate` returns | not part of this step; it moves in 4f |
+
+### Callers
+
+| Who | Calls | Changes |
+|---|---|---|
+| `EvictMapPlugin` | `new EvictTerrainGenerator()`; `terrainGenerator.generate(seed, syncToClients)`; reads the `GeneratedRound` | nothing |
+| `commands/Console`, `map/EvictRuntimeState.showStatus` | hand on the generator; `terrain.logStatus()` | nothing |
+| the run | `ResourceGenerator.generate(seed, resourceCenters(...))`, `ResourceGenerator.presetDescription()` | the argument reads `layout.normalCells` |
+| the run | new: `new Layout(seed)`, `Walls.build(...)`, the only place for each | - |
+| `ResourceGenerator.generate` | new: the five calls into `Liquids` and `Ores`, the only place for each | - |
+| `tests/config-file/Probe.java` | reads the four wall chances by name | line 66, see below |
+
+### Tests and docs
+
+| File, line | Today | Afterwards |
+|---|---|---|
+| `tests/config-file/Probe.java` 66 | `Class.forName("Extinction.map.EvictTerrainGenerator")` | `Class.forName("Extinction.map.Layout")` |
+
+The four chances move to `Layout` with `chooseEdgeType`; without this line
+the settings check of `verify.sh` fails with a `NoSuchFieldException`. The
+jar from before step 4b never reaches the line. No test in `tests/` names
+a generator. No doc names one.
+
+### Expected differences
+
+None, in all three lists. `restructure/verify.sh` ends with VERIFIED and
+`./check.sh` with GREEN, without a new hint.
+
+- `inventory-before.txt`: every text and number of the two old files
+  arrives once. The new lines hold no text and no number; the second
+  `OUTER_RADIUS` line names `HexGrid.HEX_RADIUS`, no number.
+- `smoke-before.txt`: no command is touched; the five map lines stand.
+- The map list (`restructure/maps-before.txt`): every line stands.
+- **Not in any list:** a failed generation prints `Generation failed.` with
+  a stack trace; its `at ...` lines name the new classes.
+
+### The map check
+
+Built by the session the owner talks to, frozen from the state before this
+step. Every set of settings and both world sizes were tried on the jar of
+step 4b before this plan was written, and the seeds 1 to 250 with default
+settings; the numbers below are from those runs. One server start per
+list; about 36 maps, a little over a second each. The Coder starts only
+when the frozen list holds these lists.
+
+| List | World | Settings | Seeds |
+|---|---|---|---|
+| default | 1024x1024 | none | 1, 2, 3, 7, 15, 21, 42, 55, 79, 116, 174, 183, 206, 232, 123456789, 9876543210, -20261128 |
+| unequal | 1024x1024 | walls 40 / 30 / 20 / 10; water 2.5 tries, 5 tiles, 40 % large, 12 tiles; all 24 ore numbers changed, no two ores alike | 1, 3, 42, 55, 20261128, 9876543210 |
+| closed | 1024x1024 | walls 50 / 50 / 0 / 0; water 0.5 tries, 1 tile, 100 % large, 64 tiles; `ore.copper.threshold=0`, `ore.thorium.threshold=1` | 1, 3, 55 |
+| open | 1024x1024 | walls 0 / 0 / 100 / 0; water 0 tries, 0 % large | 1, 3 |
+| least | 617x611 | as unequal | 1, 3, 55 |
+| too small | 616x611 | none | 1: the line `Base map is too small. Required: at least 617x611 tiles. Loaded: 616x611.` and no map |
+
+Kept per map: the tile line as today; the hex list handed to the round
+(`TeamManager.locationHexes` in its order: column, row, centre, protected
+sides); the `Done.` line from `normalHexes=` to `oreFallbackRepairs=`; the
+"Synced generated terrain ..." line. Kept per list: the seven status lines
+of console `oregen`. In every list the first seed is built twice, by the
+world load (`oregen seed` before `host`) and again last through `oregen
+gen`: both give the same tile line, hex list and `Done.` numbers - nothing
+is carried from one generation to the next, and both paths build the same
+map.
+
+| Branch | Runs when | Reached by |
+|---|---|---|
+| a hex is filled by its own chance; the seven centre hexes refused | every seed | every list |
+| a chain from a filled border hex (draws 4, 5) | the seed: 22 % for every filled border hex, about every second map. Cannot be seen from outside | the default list: seventeen maps without one are not to be expected |
+| fewer than six filled, topped up to six (draw 6) | the seed: 195 of the seeds 1 to 250 end at exactly six, most of them topped up. Which, cannot be seen from outside | 1, 2, 7, 42, 79, 174, all at exactly six |
+| more than six filled | the seed | 15 (7), 3 (8), 21 (9), 183 (10), 116 (11) |
+| twelve filled, the cap | 3 of 250 | 55, 206, 232 |
+| the four kinds of edge, at chances that differ | walls | unequal: at 25 / 25 / 25 / 25 a mix-up of the four chances shows nowhere |
+| a repair that draws its kind (draw 8) | groups apart: 247 of 250 default seeds | default (174: twenty repairs); unequal, 16 to 27 per map, open to passage 2 to 1 |
+| nothing to repair | all connected | default 79; open |
+| a repair that draws no kind | open and passage both 0 | closed only: 60 repairs for 61 hexes |
+| each wall template | an edge of its kind | default, unequal |
+| width and height in the right places | they differ | least |
+| the size check, and its text | below 617x611 | too small; least stands exactly on the limit |
+| water without the draw for a part of a try | a whole number | default |
+| water with it (draw 9) | not whole | unequal, closed |
+| no water | 0 | open |
+| water patch normal or large (draw 10) | chance | default, unequal: both; closed: large only, 64 tiles |
+| tar or none, normal or rare (draws 11, 12) | the seed | every list: 6 to 23 patches per default map |
+| six ore fields, the later over the earlier | always | every list |
+| guarantee on free tiles (draw 13) | an ore with fewer than 3 tiles in a hex | default: 6 to 32 per map. Unequal: none |
+| guarantee written over another ore | no free tile in reach | closed only: copper covers everything, thorium has none; 61 to 65 repairs |
+
+Not reached by any list, and no setting forces it: a thirteenth hex
+refused by the cap (line 987; whether seeds 55, 206, 232 did it cannot be
+seen from outside), a hex refused because filling it would cut the map in
+two (line 1001), a second round of the top-up, a patch that finds no start
+(lines 265, 334, 472), the two "could not" errors (lines 962, 1112). All of
+it is moved text inside `Layout`, `Liquids` and `Ores`; the Reviewer's
+second comparison covers it.
+
+Not seen by any check: what `Call.setTileFloors`, `setTileOverlays` and
+`setTileBlocks` send - no client is connected. Those lines are not
+touched.
+
+### What the Reviewer compares
+
+Three comparisons. The words `private` and `static`, the brackets of a
+component and the name of a file in front of a call are left out; with
+that, every moved line is the old line.
+
+```bash
+mkdir -p build/verify
+norm() { tr -d '\r' | sed -E 's/\b(public|private|static|final) //g; s/\.(x|y|a|b|col|row|point|block)\(\)/.\1/g; s/\b(ResourceGenerator|Layout|Walls|Liquids|Ores|layout)\.//g'; }
+flat() { norm | sed -E 's/^[ \t]+//' | grep -vE '^$|^import |^package ' | LC_ALL=C sort; }
+old() { git show HEAD:src/Extinction/map/$1.java; }
+
+# 1 - nothing lost, nothing from nowhere
+{ old EvictTerrainGenerator; old ResourceGenerator; } | flat > build/verify/4d-old.txt
+cat src/Extinction/map/{EvictTerrainGenerator,Layout,Walls,ResourceGenerator,Liquids,Ores}.java | flat > build/verify/4d-new.txt
+LC_ALL=C comm -23 build/verify/4d-old.txt build/verify/4d-new.txt
+LC_ALL=C comm -13 build/verify/4d-old.txt build/verify/4d-new.txt
+
+# 2 - every file is the old file's lines in the old file's order
+for pair in EvictTerrainGenerator:EvictTerrainGenerator EvictTerrainGenerator:Layout EvictTerrainGenerator:Walls ResourceGenerator:ResourceGenerator ResourceGenerator:Liquids ResourceGenerator:Ores; do
+    echo "== ${pair#*:}"
+    diff <(old ${pair%:*} | norm) <(norm < src/Extinction/map/${pair#*:}.java) | grep '^>' | grep -vE '^> *$|^> *\}$|^> import '
+done
+
+# 3 - the body of the layout's constructor is lines 161-182
+diff <(old EvictTerrainGenerator | sed -n '161,182p' | tr -d '\r') <(sed -n '/^    Layout(long seed) {/,/^        this\.filledCells/p' src/Extinction/map/Layout.java | sed '1d;$d' | tr -d '\r')
+```
+
+The first `comm` prints nothing. The second `comm` and comparison 2 print
+only lines of this table, and closing braces:
+
+| File | New lines |
+|---|---|
+| each of the four new files | its first line, its class line |
+| `Layout` | the three comments of the plan, the four fields, the head of the constructor, the four `this.` lines |
+| `Walls` | the `OUTER_RADIUS` line a second time, the private constructor, the comment and head of `build` (eight lines), `return walls;` a second time |
+| `Liquids`, `Ores` | the private constructor |
+| the run | `Layout layout = new Layout(seed);`, the line of `Walls.build(`, `boolean[][] walls =` a second time |
+| `ResourceGenerator` | none |
+
+Comparison 3 prints nothing but one empty line.
+
+| Search | Finds |
+|---|---|
+| `grep -n "random\.\|Collections.shuffle\|new Random" src/Extinction/map/*.java` | `EvictRuntimeState` 1, `Layout` 11, `Liquids` 4, `ResourceGenerator` 2; none in the run, `Walls`, `Ores`. Today: 1, 11 and 6 |
+| `grep -n "new HashSet\|new HashMap\|new LinkedHash" src/Extinction/map/*.java` | `Layout` 12, `Walls` 4, the run 3, `Liquids` 2, `Ores` 2. Today: 19 and 4 |
+| `grep -n "^ *\(public \|private \|static \|final \)*\(record\|enum\|class\) " src/Extinction/map/*.java` | 22 lines, 18 today: the thirteen records and the one enum of today, each with the components of today; `CorrectionCounter`; seven class lines |
+| `grep -n "hashCode\|compareTo\|TreeSet\|TreeMap" src/Extinction/map/*.java` | nothing, as today |
+| `grep -n "Simplex\." src/Extinction/map/*.java` | four lines, all in `ResourceGenerator` |
+| `grep -n "Call\.\|addDarkness" src/Extinction/map/*.java` | five lines, one of them a comment, all in the run |
+| `grep -n "setFloor\|setBlock\|setOverlay" src/Extinction/map/*.java` | the run 3, `Liquids` 1, `Ores` 2 |
+| `git status --short src tests` | two files of `map/` changed, four new, `tests/config-file/Probe.java` changed; nothing else from this step |
+
+Then by eye: the changed lines against "The lines of the moved text that
+change", `generate` and `logStatus` of the run first.
+
+### Where it could go wrong without anyone noticing
+
+1. **A draw in another place.** Lines 161-182 are one block: the generator
+   first, then the filled hexes, one draw per edge, the repair. Comparison
+   3 shows it.
+2. **A set made tidy.** `filled` and the edge set are `HashSet`s and stay
+   so; `LinkedHashSet`, a sorted set or a list in their place gives another
+   map for every seed. The same goes for a record turned into a class.
+3. **Width and height swapped** in `Walls.build`, `translatedCenters` or
+   the size check: on a square world nothing shows. The `least` list has
+   617x611.
+4. **x for y, a for b, row for col** in one of the lines that get
+   brackets. The compiler does not see it; `norm` leaves the name, so
+   comparison 1 does.
+5. **The four wall chances.** All four defaults are 25: a mix-up shows only
+   in the `unequal` list and in `tests/config-file`.
+6. **The richness lines of `passesThreshold`** count for nothing as long as
+   every ore's richness strength is 0. No map shows a slip there; they
+   stay where they are, untouched.
+7. **The order of the passes** in `ResourceGenerator.generate`: presets,
+   water, tar, the six ores, the guarantee, the count - and the one
+   generator B in three calls. A second `new Random` anywhere is the end
+   of every map.
+8. **Liquids or ores.** `LIQUID_*` beside `GUARANTEE_ORE_*`,
+   `insideLiquidMaskForCenter` beside `insideGuaranteeOreMaskForCenter`,
+   `growFloorPatch` beside `growOrePatch`: near twins. Each is moved whole,
+   never retyped.
+9. **The counter.** `corrections` reaches no tile, only the `Done.` line.
+10. **The hex list.** Column, row, centre and protected sides of every hex
+    reach no tile; a new team's start hex is chosen by them. The three
+    methods move unchanged; the map check keeps the list.
+11. **`logStatus`.** Fifteen arguments get a file name in front. A wrong
+    one prints a wrong number in console `oregen` and nothing else; the map
+    check keeps those lines.
+12. **`Log` stays `Log`,** with the prefix typed out: nine calls, all of
+    them in the run, none in the new files.
+13. **`Probe.java` line 66.** Forgotten, the settings check fails; pointed
+    at a class without the four methods, the same.
+14. **An editor's help.** "Optimise imports", "make static", "use accessor"
+    and "move method" rewrite more than they say. `git diff` of the two old
+    files must show only removed blocks and the lines of the list.
+
+### Left as it is, on purpose
+
+- **Names.** `Layout.startHexSlots(centers, layout.normalCells,
+  layout.filledCells)` is handed the layout's own fields back; `Edge`'s
+  `of`, `neighbors` beside `neighbourSlots`, `EvictTerrainGenerator` and
+  `ResourceGenerator` themselves. Step 5.
+- **Twins.** `Point` beside two `TilePoint`s, two `squaredDistance`, two
+  `OUTER_RADIUS` lines, `growFloorPatch` beside `growOrePatch`. Joining any
+  of them is a change of its own.
+- **Dead weight.** `first` and `last` in the thin-wall template are only
+  tested for null; the richness of an ore is multiplied by 0;
+  `repairedConnectivityEdges` is kept as a set and only counted.
+- **Comments.** The class comments of the two old files still describe
+  what they held before the cut; banners and long blocks move as they are.
+  Step 5.
+- **`percent`** prints with the server's own number format: "12,00%" on a
+  German machine. Kept.
+
+## Step 4e - TeamManager
+
+`round/TeamManager.java` (2072 lines) keeps who is on which team and gives
+the rest to six files of its folder, one of them new; `round/TeamColors.java`
+is folded into what stays. **Two commits**, each green on its own. Nothing a
+player, an admin or the console can see changes in either: the same chat
+lines in the same order, the same log lines, the same start hex and team
+number for the same seed. All three `-before` lists stay as they are. 101
+files stay 101.
+
+| Commit | Cuts out | Why it stands alone |
+|---|---|---|
+| 4e-1 | the hexes to `HexGrid`; the round's clock, number and "is it running" to `RoundTime` | both need nobody. They are built first and handed to everyone; no circle |
+| 4e-2 | a team is out to new `Elimination`; how a round ends to `RoundEnd`; joining a team to `InviteManager`; the capture switch to `CoreCapture`; `TeamColors` folded in | these four call each other in a circle. Cut one by one, each cut would need a helper that lives for one commit, inside the dangerous part |
+
+| Topic | Its one home afterwards |
+|---|---|
+| who is on which team, team names and leaders, the start hex and the team number, the status lines | stays (`Teams` in step 5), with `TeamColors` as a second type |
+| the hex list, who owns a hex, the most hexes a team has held, which hex a core or a unit is in, nearest enemy core | `round/HexGrid` (`Hexes` in step 5) |
+| which round it is, whether it is running, its clock and its pauses | `round/RoundTime` |
+| a team is out - by its last core, by surrender, by Extinction -, who claims its players, the match-server switch | new `round/Elimination` |
+| victory, the early end, the victory sentence, the "Playing:" line | `round/RoundEnd` |
+| a Fallen player or a spectator joins a team; the teams one can ask | `round/InviteManager` |
+| the "this core change is ours, not a capture" switch | `round/CoreCapture` |
+
+Line numbers are those of the commit of step 4d, in both commits and for
+every file: steps 4c and 4d touch no file of `round/`, and the plugin is
+the one step 4c committed, which 4d does not touch. Where a number has
+shifted - in 4e-2 every one has - the quoted text decides. "Unchanged"
+means character for character; a comment block or an annotation moves
+with the piece under it; **in every file the moved pieces stand in the
+old file's order.**
+
+**The one rule of this step: a moved line is the old line with the owner's
+name in front of what now lives elsewhere** - `slots` becomes `hexGrid.slots`,
+`displayTeam(` becomes `teamManager.displayTeam(`, `FALLEN_TEAM` becomes
+`TeamManager.FALLEN_TEAM`. No statement moves from one method into another,
+no accessor is added, no method is renamed, no `Log.` becomes `PluginLog.`,
+no collection changes its kind, no null check is added or dropped. A field
+or method another file of `round/` now reaches loses `private`. The
+compiler has the last word on which line needs a name in front.
+
+### Corrections of the outline
+
+| The outline said | Now | Why |
+|---|---|---|
+| one commit | two | see the table above |
+| `RoundTime` gets "the round clock and its pauses" | also the round number and the two flags `roundActive`, `resetting` | every owner asks "is a round running, and which". Only an object that needs nobody can be handed to all of them; `RoundEnd`, which sets the flags at a victory, needs everybody |
+| - | the most hexes a team has held (`maximumOwnedHexesByTeamId`, `hasCapturedAnyCore`) goes to `HexGrid` | it is counted from the hexes, and both `Teams` (a new start) and `CoreCapture` (a capture) raise it |
+| - | `activeTeamsWithOnlineLeader` goes to `InviteManager`, `activeMatchPlayerNamesSummary` to `RoundEnd` | each has one caller, there |
+| - | `CoreCapture` is built by the plugin, no longer inside `TeamManager` | `Teams` and `Elimination` both need it |
+| `RoundTime.logStatus()` prints the team lines, then the time | console `round` calls the two itself, in that order; the method goes | `RoundTime` is built before `TeamManager` now and cannot hold it |
+| "and from the plugin the hub's round-end report" to `RoundEnd` | stays in the plugin until 4f | it is a piece of `EvictMapPlugin` |
+
+### The state
+
+Every field of the old object. "In" is the commit that moves it. A field
+has one home; where another file writes it, the writer is named.
+
+| Field (old line) | Holds | Home | Written by | Read by | In |
+|---|---|---|---|---|---|
+| `slots` (93) | the hexes with a core, in the generator's order | `HexGrid` | `HexGrid.beginRound` | `HexGrid`; `Teams` (start hex, status lines); `Elimination` (surrender); `RoundEnd` (victory, early end); through `slots()`: `ExtinctionWave`, `TrainingRestart` | 1 |
+| `locationHexes` (104) | every hex, the filled ones last | `HexGrid` | `HexGrid.beginRound` | `HexGrid.isWithinOneHexOfOwnedCore`; `restructure/maps.ps1` | 1 |
+| `maximumOwnedHexesByTeamId` (119) | the most hexes each team has held this round | `HexGrid` | `HexGrid.updateMaximumOwnedHexes`, called by `Teams.claimCore` and `CoreCapture.startCapture` | `HexGrid.hasCapturedAnyCore`; `RoundEnd.earlyEndStatus` | 1 |
+| a hex's `ownerTeamId`, `capturing`, `pendingCaptureTeamId`, `extinct` | - | the `HexSlot`, public fields as today | `HexGrid.beginRound`; `Teams.claimCore`; `CoreCapture`; `Elimination` (surrender); `ExtinctionWave` | everyone | - |
+| `roundActive` (133), `resetting` (135) | a round is running; a victory was decided and the reset is on its way | `RoundTime` | `RoundTime.startRound`; `RoundEnd`: two lines in each of its three victory paths | everyone through `isRoundActiveForSystems()`; directly `Teams`, `Elimination`, `RoundEnd` | 1 |
+| `roundSerial` (183) | the round's number in this process | `RoundTime` | `startRound` | `CoreCapture`, `RoundEnd`, `TrainingRestart` | 1 |
+| `roundStartedAtMillis` (184), `roundPausedMillis` (191), `pauseStartedAtMillis` (196) | the clock | `RoundTime` | `startRound`, `updatePauseTracking`, `setElapsedTimeMillis` | `RoundTime` | 1 |
+| `teamIdByPlayerUuid` (105) | every remembered player's team; 14 is Fallen, 0 a spectator | `Teams` | `Teams`; from 4e-2 also `Elimination.moveTeamPlayersToFallen` (through the map's entries) and `InviteManager`'s two joins (`put`) | `Teams` | - |
+| `playerNameByTeamId` (106), `leaderUuidByTeamId` (107), `usedPersonalTeamIds` (121) | a team's name, its leader, the numbers given out | `Teams` | `Teams` | `Teams` | - |
+| `personalTeamCreationOrder` (115) | the personal teams in the order they were made | `Teams` | `Teams` | `Elimination` (Extinction); `RoundEnd` (victory gate, early end, "Playing:"); `InviteManager` | - |
+| `random` (132) | the team generator | `Teams` | `Teams.beginRound` | `chooseSafeStartHex`, `TeamColors` | - |
+| `roundActivated` (134) | a personal team exists this round | `Teams` | `Teams.beginRound`, `activateRound` | `Teams.compactStatus`; `RoundEnd.checkVictory` | - |
+| `minimumStartDistance` (168), `teammateUuidsResolver` (175) | two match-server switches | `Teams` | their setters | `Teams` | - |
+| `eliminatedTeamIds` (122) | the teams that are out | `Elimination` | `Elimination` | `Elimination`; `Teams` (teammate's team, colours in play) | 2 |
+| `claimTeamIdByPlayerUuid` (116) | which team claimed a Fallen player | `Elimination` | `Elimination`; `InviteManager.joinFallenPlayerToTeam` (`remove`) | `Elimination.claimTeamId`; `Teams` (the reconnect line); `InviteManager` | 2 |
+| `capturesByDefenderTeamId` (117) | how often each team destroyed a core of each team | `Elimination` | `recordCoreDestruction` | the two claimant methods | 2 |
+| `duelMode` (145) | match server: Fallen neither blocks nor wins, a loser is not moved to Fallen | `Elimination` | `setDuelMode` | `Elimination` (two places); `RoundEnd` (two places) | 2 |
+| `duelSurrenderRestoresFallenCores` (160), `duelEliminationHandler` (182), `inviteManager` (125) | two switches, one reference | `Elimination` | their setters | `Elimination` | 2 |
+| `lastVictoryDescription` (114) | how the last round was won. Never cleared | `RoundEnd` | its three victory paths | the plugin's round-end report | 2 |
+| `victoryHandler` (124), `duelMinimumTeams` (152) | what a victory calls; the victory gate of a match | `RoundEnd` | the constructor; `setDuelMinimumTeams` | `RoundEnd` | 2 |
+| `suppressCoreChangeEvents` (136) | the capture switch | `CoreCapture` | `CoreCapture.placeCore`; `Teams.claimCore`; `Elimination.surrenderTeam` and `clearSurrenderedTeamAssets`; `ExtinctionWave.convert` through `setCaptureSuppressed` | `CoreCapture.handleCoreChange` | 2 |
+| `coreCapture` (130) | the object | the plugin | - | `Teams`, `Elimination`, `ExtinctionWave`, the plugin | 2 |
+
+Not touched: `InviteManager`'s `joinRequests`, `claimedOrderByPlayerUuid`,
+`sequence` and its two sandbox fields; `RoundTime.firstJoinByPlayerUuid`;
+`RoundEnd.duelWorker`, which stays beside `Elimination.duelMode` as it
+stands beside `TeamManager.duelMode` today - they are not joined.
+
+### Who is built when
+
+None of the classes of this step registers a menu, an event, a chat filter
+or a packet handler when built - nor do `Attrition`, `FullAssault`,
+`ExtinctionWave`, `TrainingRestart`, `Referee`, `MatchChat`. Only fields
+between `adminSync` and `trainingRestart` move, so every menu keeps its
+number. The block of the plugin, lines 99-119:
+
+```java
+    // The round on the hex map. Each is handed the ones above it; bootstrap() introduces those that call each
+    // other in a circle.
+    private final RoundTime roundTime = new RoundTime();
+    private final HexGrid hexGrid = new HexGrid();
+    private final CoreCapture coreCapture = new CoreCapture(roundTime, hexGrid);
+    private final TeamManager teamManager = new TeamManager(roundTime, hexGrid, coreCapture);
+    private final Elimination elimination = new Elimination(roundTime, hexGrid, coreCapture, teamManager);
+
+    private final Referee duelWorkerReferee = new Referee();
+
+    private final MatchChat duelChat = new MatchChat(duelWorkerReferee);
+
+    private final Attrition attrition = new Attrition(roundTime, hexGrid);
+
+    private final InviteManager inviteManager =
+            new InviteManager(roundTime, teamManager, elimination);
+
+    private final RoundEnd roundEnd =
+            new RoundEnd(roundTime, hexGrid, teamManager, elimination, duelWorkerReferee, this::handleVictory);
+
+    // The late-game collapse. Driven by the round clock alone; there is no command that starts it.
+    private final ExtinctionWave extinctionWave =
+            new ExtinctionWave(roundTime, hexGrid, coreCapture, elimination, roundEnd);
+
+    private final FullAssault fullAssault = new FullAssault(roundTime, hexGrid);
+
+    private final TrainingRestart trainingRestart =
+            new TrainingRestart(runtime, roundTime, hexGrid, teamManager, duelWorkerReferee);
+```
+
+That is the block after 4e-2. After 4e-1 only `roundTime` has moved - from
+its line 118 to the top, with the new `hexGrid` under it - and every other
+field stands where it stands today: `teamManager`, `duelWorkerReferee`,
+`duelChat`, `attrition`, `inviteManager`, `extinctionWave`, `fullAssault`,
+`roundEnd`, `trainingRestart`. Their arguments after 4e-1: `new
+TeamManager(roundTime, hexGrid, this::handleVictory)`, `new
+InviteManager(roundTime, teamManager)`, `new ExtinctionWave(roundTime,
+hexGrid, teamManager)`, `new RoundEnd(roundTime, teamManager,
+duelWorkerReferee)`; `attrition`, `fullAssault` and `trainingRestart` as
+in the block. The comment is typed in 4e-1 up to "above it."; 4e-2 adds
+the rest and moves `roundEnd` above `extinctionWave`, which now needs it.
+
+The circle - a capture can put a team out, that can end the round, a
+surrender places cores, a team that is out goes to the invites - is closed
+by five references set once, in `bootstrap()`, where `setInviteManager` and
+`setDuelMode` stand today (lines 663-664). Nothing can call a round object
+before `bootstrap()`: it is the first statement of `init()`, no event is
+registered before it, and the two command registrations only store calls.
+From 4e-2:
+
+```java
+        Rules.apply();
+
+        // The round's parts that are built first meet the later ones here.
+        coreCapture.setElimination(elimination);
+        coreCapture.setRoundEnd(roundEnd);
+        teamManager.setElimination(elimination);
+        elimination.setInviteManager(inviteManager);
+        elimination.setRoundEnd(roundEnd);
+        elimination.setDuelMode(duelWorker);
+```
+
+| Object | In its constructor | Set in `bootstrap()` | A circle because |
+|---|---|---|---|
+| `RoundTime`, `HexGrid` | nothing | - | - |
+| `CoreCapture` | `roundTime`, `hexGrid` | `elimination`, `roundEnd` | a capture records the core, asks whether the team is out, then whether the round is won; `Teams` and `Elimination` need its tools |
+| `TeamManager` | `roundTime`, `hexGrid`, `coreCapture` | `elimination` | it reads who is out and who is claimed; `Elimination` moves its players |
+| `Elimination` | `roundTime`, `hexGrid`, `coreCapture`, `teamManager` | `inviteManager`, `roundEnd` | a surrender ends with the victory check; `/die` and the early end ask it |
+| `InviteManager`, `RoundEnd`, `ExtinctionWave` | everything they need | - | - |
+
+The four new setters are one line each, shaped like `setInviteManager`. The
+old test `if (inviteManager != null)` moves as it is; the four new
+references get none - a forgotten line must fail at the first capture, not
+pass in silence.
+
+**Static state.** Nothing changes: `TeamManager.FALLEN_TEAM` (`Team.get(14)`,
+a lookup) stays where it is, with every name that reads it. The other
+classes hold numbers. `HexGrid` gets fields and a public constructor; its
+four measures stay `static`.
+
+### Every piece of `TeamManager`
+
+| Lines | Piece | Goes to | In |
+|---|---|---|---|
+| 1-34 | `package`, imports | each file gets the imports it needs | - |
+| 35-61, 2072 | class comment, class line, last brace | stay | - |
+| 63-84 | `FALLEN_TEAM_ID`, `FALLEN_TEAM`, `FIRST_PERSONAL_TEAM_ID`, `LAST_PERSONAL_TEAM_ID`, the two start distances, `TEAM_RANDOM_XOR` | stay | - |
+| 86-91 | `EXTINCTION_HEX_RADIUS_SQUARED` | `HexGrid` | 1 |
+| 93-104 | `slots`, `locationHexes` with its comment | `HexGrid`; `slots` loses `private` | 1 |
+| 105-107 | `teamIdByPlayerUuid`, `playerNameByTeamId`, `leaderUuidByTeamId` | stay; 105 loses `private` in 4e-2 | - |
+| 109-114 | `lastVictoryDescription` | `RoundEnd` | 2 |
+| 115 | `personalTeamCreationOrder` | stays; loses `private` in 4e-2 | - |
+| 116-118 | `claimTeamIdByPlayerUuid`, `capturesByDefenderTeamId` | `Elimination`; 116 loses `private` | 2 |
+| 119-120 | `maximumOwnedHexesByTeamId` | `HexGrid`; loses `private` | 1 |
+| 121 | `usedPersonalTeamIds` | stays | - |
+| 122 | `eliminatedTeamIds` | `Elimination`; loses `private` | 2 |
+| 124 | `victoryHandler` | `RoundEnd` | 2 |
+| 125 | `inviteManager` | `Elimination` | 2 |
+| 127-130 | `coreCapture` with its comment | 4e-1: line 130 becomes `private final CoreCapture coreCapture;`. 4e-2: the comment goes, the field is set from the constructor's parameter | 1, 2 |
+| 132 | `random` | stays | - |
+| 133, 135 | `roundActive`, `resetting` | `RoundTime`; lose `private` | 1 |
+| 134 | `roundActivated` | stays; loses `private` in 4e-2 | - |
+| 136 | `suppressCoreChangeEvents` | `CoreCapture`; loses `private` | 2 |
+| 138-145 | `duelMode` | `Elimination`; loses `private` | 2 |
+| 147-152 | `duelMinimumTeams` | `RoundEnd` | 2 |
+| 154-160 | `duelSurrenderRestoresFallenCores` | `Elimination` | 2 |
+| 162-175 | `minimumStartDistance`, `teammateUuidsResolver` | stay | - |
+| 177-182 | `duelEliminationHandler` | `Elimination` | 2 |
+| 183-196 | `roundSerial`, `roundStartedAtMillis`, `roundPausedMillis`, `pauseStartedAtMillis` | `RoundTime` | 1 |
+| 198-200 | the constructor | rewritten, see "The files afterwards" | 1, 2 |
+| 202-208 | `setInviteManager`, `setDuelMode` | `Elimination` | 2 |
+| 210-212 | `setDuelMinimumTeams` | `RoundEnd` | 2 |
+| 214-219 | `setDuelSurrenderRestoresFallenCores` | `Elimination` | 2 |
+| 221-236 | `setDuelFfaReducedStartDistance`, `setTeammateResolver` | stay | - |
+| 238-240 | `setDuelEliminationHandler` | `Elimination` | 2 |
+| 242-288 | `beginRound` | split, see "The orders", 1 | 1, 2 |
+| 290-381 | both `assignConnectedPlayers`, `assignSpectator`, `assignLocked`, `releaseLocked` | stay | - |
+| 383-536 | `handlePlayerJoin`, `registeredTeammateTeam` | stay | - |
+| 538-576 | `logStatus`, `compactStatus` | stay | - |
+| 578-708 | `chooseSafeStartHex`, `farEnoughFromClaimedTeamHexes`, `chooseUnusedPersonalTeamId`, `claimCore` | stay | - |
+| 710-862 | `announceEliminationIfNeeded`, `recordCoreDestruction`, `determineClaimantTeam`, `determineSurrenderClaimantTeam` | `Elimination` | 2 |
+| 864-872 | `hasCapturedAnyCore` | `HexGrid`; loses `private` | 1 |
+| 874-963 | `validClaimant`, `moveEliminatedTeamPlayersToFallen`, `moveTeamPlayersToFallen`, `transferExistingClaims` | `Elimination` | 2 |
+| 965-1018 | `ownsAnyHex`, `countOwnedHexes`, `updateMaximumOwnedHexes` | `HexGrid`; the first two lose `private` | 1 |
+| 1020-1224 | `surrenderTeam`, `placeFallenCoresAfterSurrender`, `clearSurrenderedTeamAssets` | `Elimination` | 2 |
+| 1226-1439 | `earlyEndStatus`, `eligibleEarlyEndTeam`, `endRoundEarly`, `checkVictory`, `singleSurvivingOwnerTeamId`, `finishRound` | `RoundEnd` | 2 |
+| 1441-1486 | `isFallenPlayer`, `isPersonalRoundPlayer`, `playerUuidsForTeam`, `isLeader` | stay | - |
+| 1488-1492 | `isActivePersonalTeam` | `Elimination` | 2 |
+| 1494-1507 | `onlineLeader`, `leaderUuidOf` | stay | - |
+| 1509-1516 | `lastVictoryDescription()` | `RoundEnd` | 2 |
+| 1518-1533 | `activeTeamsWithOnlineLeader` | `InviteManager` | 2 |
+| 1535-1550 | `activeMatchPlayerNamesSummary` | `RoundEnd` | 2 |
+| 1552-1554 | `claimTeamId` | `Elimination` | 2 |
+| 1556-1586 | `joinFallenPlayerToTeam` | `InviteManager` | 2 |
+| 1588-1599 | `isSpectatorPlayer` | stays | - |
+| 1601-1625 | `joinSpectatorToTeam` | `InviteManager` | 2 |
+| 1627-1647 | `onlinePlayer`, `displayTeam` | stay; 1627 loses `private` in 4e-2 | - |
+| 1649-1698 | `effectiveOwnerTeamId`, `effectiveCoreOwnerTeamId`, `registeredCoreAtSlot` | `HexGrid`; the first two lose `private` | 1 |
+| 1700-1704 | `activateRound` | stays | - |
+| 1706-1708 | `gridDistanceFromCenter` | `HexGrid` | 1 |
+| 1710-1749 | `finishExtinction` | `RoundEnd` | 2 |
+| 1751-1826 | `eliminateCorelessTeamsThroughExtinction`, `eliminateTeamThroughExtinction`, `hasActivePersonalTeam` | `Elimination` | 2 |
+| 1828-1877 | `belongsToCollapsedHex`, `slots()`, `slotForCore` | `HexGrid` | 1 |
+| 1879-1885 | `roundSerial()`, `isRoundActiveForSystems()` | `RoundTime` | 1 |
+| 1887-1891 | the comment line `// --- accessed by CoreCapture ...`, `coreCapture()` | deleted: the plugin holds the object | 2 |
+| 1893-1899 | `isCaptureSuppressed`, `setCaptureSuppressed` | `CoreCapture` | 2 |
+| 1901-1961 | `roundRuntimeMillis`, `updatePauseTracking`, `roundPausedMillis()`, `roundStartedAtMillis()`, `setElapsedTimeMillis` | `RoundTime` | 1 |
+| 1963-2045 | `isWithinOneHexOfOwnedCore`, `snapshotSlotCores`, `closestEnemyCore` | `HexGrid` | 1 |
+| 2047-2057 | `assignPlayerToTeam` | stays; loses `private` in 4e-2 | - |
+| 2059-2071 | records `EarlyEndStatus`, `EarlyEndBlocker` | `RoundEnd`, nested, `public` as today | 2 |
+
+`round/TeamColors.java` (96 lines): in 4e-2 its lines 11-96 - comment and
+class, unchanged - are appended to `TeamManager.java` behind the last
+brace, as a second type like `HexGeometry` in `HexGrid.java`; the file is
+removed with `git rm`. Every piece of `CoreCapture`, `InviteManager`,
+`RoundEnd`, `RoundTime` and `HexGrid` stays in its file and in its place,
+except `RoundTime.logStatus()`; they change in the lines listed below.
+
+### The lines of the moved text that change - the whole list
+
+**In 4e-1,** wherever the line then stands - most are still in
+`TeamManager`:
+
+| Old lines of `TeamManager` | Was | Becomes |
+|---|---|---|
+| 306, 384, 575, 1022, 1023, 1317, 1321, 1322, 1347, 1348, 1422, 1423, 1712, 1713, 1720, 1721 | `roundActive`, `resetting` | `roundTime.roundActive`, `roundTime.resetting` |
+| 283, 541, 559, 581, 618, 1054, 1232, 1238, 1338, 1349, 1390 | `slots` | `hexGrid.slots` |
+| 620, 1055; 1399 | `effectiveOwnerTeamId(`; `effectiveCoreOwnerTeamId(` | `hexGrid.` before each |
+| 718, 1491, 1757, 1819; 1237, 1256 | `ownsAnyHex(`; `countOwnedHexes(` | `hexGrid.` before each |
+| 707; 1541; 1186 | `updateMaximumOwnedHexes(`; `hasCapturedAnyCore(`; `slotForCore(` | `hexGrid.` before each |
+| 1258 | `maximumOwnedHexesByTeamId.getOrDefault(` | `hexGrid.maximumOwnedHexesByTeamId.getOrDefault(` |
+| 265, 267, 1005, now in `HexGrid` | `FALLEN_TEAM_ID` | `TeamManager.FALLEN_TEAM_ID` |
+
+No line of the text that lands in `RoundTime` changes.
+
+**In 4e-2,** on top of that:
+
+| Lands in | Old lines of `TeamManager` | Was | Becomes |
+|---|---|---|---|
+| stays | 405 | `claimTeamIdByPlayerUuid.get(` | `elimination.claimTeamIdByPlayerUuid.get(` |
+| | 529, 655 | `eliminatedTeamIds.contains(` | `elimination.eliminatedTeamIds.contains(` |
+| | 685, 686, 703 | `suppressCoreChangeEvents` | `coreCapture.suppressCoreChangeEvents` |
+| `Elimination` | 715, 763, 764, 876, 1025, 1142, 1773 | `FALLEN_TEAM` | `TeamManager.FALLEN_TEAM` |
+| | 917, 1052, 1489 | `FALLEN_TEAM_ID` | `TeamManager.FALLEN_TEAM_ID` |
+| | 741, 743, 750, 751, 752, 934, 1032, 1107, 1116, 1805, 1811 | `displayTeam(` | `teamManager.displayTeam(` |
+| | 910 | `teamIdByPlayerUuid.entrySet()` | `teamManager.teamIdByPlayerUuid.entrySet()` |
+| | 925 | `onlinePlayer(uuid)` | `teamManager.onlinePlayer(uuid)` |
+| | 928 | `assignPlayerToTeam(player, FALLEN_TEAM);` | `teamManager.assignPlayerToTeam(player, TeamManager.FALLEN_TEAM);` |
+| | 1063, 1072, 1192, 1222 | `suppressCoreChangeEvents` | `coreCapture.suppressCoreChangeEvents` |
+| | 1119 | `checkVictory();` | `roundEnd.checkVictory();` |
+| | 1752, 1816 | `personalTeamCreationOrder` | `teamManager.personalTeamCreationOrder` |
+| | 1766 | `finishExtinction(FALLEN_TEAM);` | `roundEnd.finishExtinction(TeamManager.FALLEN_TEAM);` |
+| `RoundEnd` | 1229, 1722, 1726 | `FALLEN_TEAM` | `TeamManager.FALLEN_TEAM` |
+| | 1231, 1251, 1294, 1540 | `isActivePersonalTeam(` | `elimination.isActivePersonalTeam(` |
+| | 1248, 1293, 1538 | `personalTeamCreationOrder` | `teamManager.personalTeamCreationOrder` |
+| | 1328, 1336, 1429, 1434, 1546, 1737, 1744 | `displayTeam(` | `teamManager.displayTeam(` |
+| | 1360 | `duelMode`, `personalTeamCreationOrder.size()` | `elimination.duelMode`, `teamManager.personalTeamCreationOrder.size()` |
+| | 1380 | `FALLEN_TEAM_ID`, `roundActivated` | `TeamManager.FALLEN_TEAM_ID`, `teamManager.roundActivated` |
+| | 1407 | `duelMode`, `FALLEN_TEAM_ID` | `elimination.duelMode`, `TeamManager.FALLEN_TEAM_ID` |
+| `InviteManager` | 1521 | `personalTeamCreationOrder` | `teamManager.personalTeamCreationOrder` |
+| | 1525, 1560, 1610 | `isActivePersonalTeam(` | `elimination.isActivePersonalTeam(` |
+| | 1526; 1559; 1609 | `onlineLeader(`; `isFallenPlayer(`; `isSpectatorPlayer(` | `teamManager.` before each |
+| | 1566, 1576 | `claimTeamIdByPlayerUuid.get(`, `.remove(` | `elimination.claimTeamIdByPlayerUuid.` |
+| | 1575, 1615 | `teamIdByPlayerUuid.put(` | `teamManager.teamIdByPlayerUuid.put(` |
+| | 1577, 1616; 1581, 1620 | `assignPlayerToTeam(`; `displayTeam(` | `teamManager.` before each |
+
+No line of the text that lands in `CoreCapture` changes. Not in the list
+on purpose: lines 689, 1139 and 1213 call `coreCapture.` already, and the
+field keeps that name in both files; 878 and 1027 call
+`isActivePersonalTeam`, which lands in the same file.
+
+### The files afterwards
+
+A comment that starts with `// line` stands for that text of the old
+`TeamManager` and is not typed; every other comment is typed as it stands.
+Imports are named where a file gains some; the compiler has the last word.
+
+**`RoundTime`**, complete in 4e-1. New import: `mindustry.Vars`.
+
+| Line of `RoundTime` | Today | Afterwards |
+|---|---|---|
+| 1 | `// Round time: the round's runtime for /time ...` | `// The round's clock: which round it is, whether it is running and for how long; /time, console 'round', each player's first-join timer.` |
+| 6, 21, 23-25 | the import, the field `teamManager`, the constructor | deleted; in their place old lines 133, 135 and 183-196, then `startRound()` |
+| 36, 43, 55; 63, 106; 65, 85; 99; 104 | `teamManager.roundPausedMillis()`; `teamManager.isRoundActiveForSystems()`; `teamManager.roundRuntimeMillis()`; `teamManager.setElapsedTimeMillis(`; `teamManager.roundStartedAtMillis()` | the same without `teamManager.` |
+| 78-82 | the comment and `logStatus()` | deleted; console `round` makes the two calls |
+| between `fallbackFirstJoin` and `formatDuration` | - | old lines 1879-1885, 1901-1961 |
+
+```java
+    // A new round: the next number, the clock at zero, running. Called before anything asks for the round number.
+    public void startRound() {
+        // lines 272-275: roundSerial++ to pauseStartedAtMillis = 0L
+        // lines 277-278: resetting = false; roundActive = true;
+    }
+```
+
+In `fallbackFirstJoin` the local `roundStartedAtMillis` now carries the
+name of a field; it is filled from the method and stays as it is.
+
+**`HexGrid`**, complete in 4e-1. New imports: `mindustry.Vars`,
+`mindustry.game.Team`, `mindustry.gen.Building`, `mindustry.gen.Unit`,
+`mindustry.world.Tile`, `mindustry.world.blocks.storage.CoreBlock.CoreBuild`;
+`java.util.HashMap`, `Map`. `HexSlot` and `HexGeometry` are not touched.
+
+| Line of `HexGrid` | Today | Afterwards |
+|---|---|---|
+| after 31 | - | old lines 86-104 and 119-120 |
+| 33-34 | `private HexGrid() {` | `public HexGrid() {`; behind it `beginRound`, then old lines 864-872, 965-1018, 1649-1698, 1706-1708, 1828-1877, 1963-2045 |
+
+```java
+    // A new round's hexes, as the generator handed them over; every one is Fallen's again.
+    public void beginRound(List<HexSlot> newSlots, List<HexSlot> filledHexes) {
+        // lines 243-252: slots, locationHexes
+        // line 260: maximumOwnedHexesByTeamId.clear();
+        // lines 264-269: the loop over the hexes
+    }
+```
+
+**`Elimination`**, new in 4e-2. Imports: `Extinction.round.HexGrid.HexSlot`;
+`arc.func.Cons`, `arc.util.Log`; `mindustry.Vars`,
+`mindustry.content.Blocks`, `mindustry.game.Team`, `mindustry.gen.Call`,
+`Groups`, `Player`, `Unit`, `mindustry.world.Tile`,
+`mindustry.world.blocks.storage.CoreBlock.CoreBuild`; `java.util.ArrayList`,
+`HashMap`, `HashSet`, `List`, `Map`, `Set`.
+
+```java
+// A team is out: it lost its last core, surrendered, or Extinction took its cores; and which team claims its players.
+package Extinction.round;
+
+public final class Elimination {
+
+    private final RoundTime roundTime;
+    private final HexGrid hexGrid;
+    private final CoreCapture coreCapture;
+    private final TeamManager teamManager;
+
+    // lines 116-118, 122, 125: claimTeamIdByPlayerUuid, capturesByDefenderTeamId, eliminatedTeamIds, inviteManager
+    private RoundEnd roundEnd;
+    // lines 138-145, 154-160, 177-182: duelMode, duelSurrenderRestoresFallenCores, duelEliminationHandler
+
+    public Elimination(RoundTime roundTime, HexGrid hexGrid, CoreCapture coreCapture, TeamManager teamManager) {
+        this.roundTime = roundTime;
+        this.hexGrid = hexGrid;
+        this.coreCapture = coreCapture;
+        this.teamManager = teamManager;
+    }
+
+    // lines 202-208: setInviteManager, setDuelMode
+
+    public void setRoundEnd(RoundEnd roundEnd) {
+        this.roundEnd = roundEnd;
+    }
+
+    // lines 214-219, 238-240: setDuelSurrenderRestoresFallenCores, setDuelEliminationHandler
+
+    public void beginRound() {
+        // lines 258, 259, 262: the three clear() calls
+    }
+
+    // lines 710-862, 874-963, 1020-1224, 1488-1492, 1552-1554, 1751-1826
+}
+```
+
+**`RoundEnd`.** In 4e-1: the field and first parameter `roundTime`, and
+lines 33, 39, 55, 80, 142 read `roundTime.` where they read `teamManager.`
+for `roundSerial()`, `isRoundActiveForSystems()` and `roundRuntimeMillis()`.
+In 4e-2, new imports `Extinction.round.HexGrid.HexSlot`, `arc.func.Cons`,
+`arc.util.Log`, `java.util.ArrayList`, `java.util.List` - not
+`java.util.Map`: the file's `Map` is the game's map:
+
+| Line of `RoundEnd` | Today | Afterwards |
+|---|---|---|
+| 1 | `// Ending an Extinction round from chat: ...` | `// How a round ends: the last team standing, the early end with /over, a surrender with /die, Extinction's last hex; and the map the next round is hosted on.` |
+| 21-22 | the fields | `roundTime`, `hexGrid`, `teamManager`, `elimination`, `referee`; then old lines 109-114, 124, 147-152 |
+| 27-30 | the constructor | `public RoundEnd(RoundTime roundTime, HexGrid hexGrid, TeamManager teamManager, Elimination elimination, Referee referee, Cons<Team> victoryHandler)`, six assignments; behind it old lines 210-212 |
+| 62; 88 | `teamManager.surrenderTeam(`; `teamManager.isActivePersonalTeam(` | `elimination.` |
+| 89, 102, 146 | `teamManager.eligibleEarlyEndTeam()`, `teamManager.endRoundEarly(`, `teamManager.activeMatchPlayerNamesSummary()` | without `teamManager.` |
+| 96 | `TeamManager.EarlyEndStatus status = teamManager.earlyEndStatus(team);` | `EarlyEndStatus status = earlyEndStatus(team);` |
+| 109, 124 | `TeamManager.EarlyEndStatus`, `TeamManager.EarlyEndBlocker` | without `TeamManager.` |
+| between `announceOpeningPeriodEnded` and `pinNextMap` | - | old lines 1226-1439, 1509-1516, 1535-1550, 1710-1749 |
+| before the last brace | - | old lines 2059-2071 |
+
+Lines 50 and 126 (`teamManager.isLeader`, `teamManager.displayTeam`) stand.
+
+**`InviteManager`.** In 4e-1: the field and first parameter `roundTime`;
+line 117 reads `roundTime.isRoundActiveForSystems()`. In 4e-2:
+
+| Line of `InviteManager` | Today | Afterwards |
+|---|---|---|
+| 30, 43-45 | the field, the constructor | fields `roundTime`, `teamManager`, `elimination`; `public InviteManager(RoundTime roundTime, TeamManager teamManager, Elimination elimination)` |
+| 103, 143, 289, 302, 428 | `teamManager.claimTeamId(` | `elimination.claimTeamId(` |
+| 429 | `teamManager.isActivePersonalTeam(` | `elimination.isActivePersonalTeam(` |
+| 239, 240, 266 | `teamManager.joinSpectatorToTeam(`, `teamManager.joinFallenPlayerToTeam(`, `teamManager.activeTeamsWithOnlineLeader()` | without `teamManager.` |
+| between `handleLeaderInvite` and `availableTeamsFor` | - | old lines 1518-1533, 1556-1586, 1601-1625 |
+
+Every other `teamManager.` of the file stands (`isFallenPlayer`,
+`isSpectatorPlayer`, `isLeader`, `onlineLeader`, `displayTeam`).
+
+**`CoreCapture`.**
+
+| Line of `CoreCapture` | Today | After 4e-1 | After 4e-2 |
+|---|---|---|---|
+| 84-88 | the field `team`, `CoreCapture(TeamManager team)` | fields `team`, `roundTime`, `hexGrid`; `CoreCapture(TeamManager team, RoundTime roundTime, HexGrid hexGrid)` | fields `roundTime`, `hexGrid`, then `private Elimination elimination;`, `private RoundEnd roundEnd;`, then old line 136; `public CoreCapture(RoundTime roundTime, HexGrid hexGrid)`; `setElimination`, `setRoundEnd` |
+| 101, 119, 131, 197, 276, 277, 390, 402 | `team.isRoundActiveForSystems()`, `team.roundSerial()` | `roundTime.` | - |
+| 112, 159 | `team.slotForCore(`, `team.updateMaximumOwnedHexes(` | `hexGrid.` | - |
+| 102, 485, 486, 498 | `team.isCaptureSuppressed()`, `team.setCaptureSuppressed(` | - | without `team.` |
+| 178, 192; 195 | `team.recordCoreDestruction(`, `team.announceEliminationIfNeeded(`; `team.checkVictory();` | - | `elimination.`; `roundEnd.checkVictory();` |
+| between `validCaptureAttacker` and the banner `hex building cleanup` | - | - | old lines 1893-1899 |
+
+**`TeamManager`, what stays.** New fields: `private final RoundTime
+roundTime;` and `private final HexGrid hexGrid;` in 4e-1, `private
+Elimination elimination;` in 4e-2. In 4e-1 its constructor is:
+
+```java
+    public TeamManager(RoundTime roundTime, HexGrid hexGrid, Cons<Team> victoryHandler) {
+        this.roundTime = roundTime;
+        this.hexGrid = hexGrid;
+        this.victoryHandler = victoryHandler;
+        this.coreCapture = new CoreCapture(this, roundTime, hexGrid);
+    }
+```
+
+`coreCapture` is built there, behind the two assignments, because it is
+handed them; line 130 keeps only the declaration. In 4e-2 the constructor
+and its new neighbour are:
+
+```java
+    public TeamManager(RoundTime roundTime, HexGrid hexGrid, CoreCapture coreCapture) {
+        this.roundTime = roundTime;
+        this.hexGrid = hexGrid;
+        this.coreCapture = coreCapture;
+    }
+
+    public void setElimination(Elimination elimination) {
+        this.elimination = elimination;
+    }
+```
+
+`beginRound`, where the old one stands; the two marked lines are there in
+4e-1 and gone in 4e-2:
+
+```java
+    public void beginRound(long seed) {
+        // lines 254-257: four clear() calls
+        // lines 258, 259: claimTeamIdByPlayerUuid.clear(); capturesByDefenderTeamId.clear();     <- 4e-1 only
+        // line 261: usedPersonalTeamIds.clear();
+        // line 262: eliminatedTeamIds.clear();                                                  <- 4e-1 only
+        // line 271: random = new Random(seed ^ TEAM_RANDOM_XOR);
+        // line 276: roundActivated = false;
+        // lines 280-287: the log line, with hexGrid.slots.size()
+    }
+```
+
+**The other files.** Each gets fields and constructor parameters in the
+order shown, and its calls the owner's name; nothing else changes.
+
+| File | Constructor after 4e-1 | After 4e-2 | Lines |
+|---|---|---|---|
+| `round/Attrition` | `(RoundTime roundTime, HexGrid hexGrid)` | - | 45 `roundTime.isRoundActiveForSystems()`; 55 `hexGrid.isWithinOneHexOfOwnedCore(` |
+| `round/FullAssault` | `(RoundTime roundTime, HexGrid hexGrid)` | - | 36, 39, 41 `roundTime.`; 45 `hexGrid.snapshotSlotCores()`; 78 `hexGrid.closestEnemyCore(` |
+| `round/ExtinctionWave` | `(RoundTime roundTime, HexGrid hexGrid, TeamManager teamManager)` | `(RoundTime roundTime, HexGrid hexGrid, CoreCapture coreCapture, Elimination elimination, RoundEnd roundEnd)` | 4e-1: 98, 186, 300 `roundTime.`; 134 `hexGrid.slots()`. 4e-2: 203 `elimination.`; 204, 282 `roundEnd.`; 210, 211, 223 `coreCapture.`. `TeamManager.FALLEN_TEAM` in 282 stands |
+| `matches/worker/TrainingRestart` | `(EvictRuntimeState runtime, RoundTime roundTime, HexGrid hexGrid, TeamManager teamManager, Referee referee)` | - | 96, 164 `roundTime.roundSerial()`; 226 `hexGrid.slots()`; 222 stands |
+| `server/Restart` | `(Matches matches, RoundTime roundTime)` | - | 150, 251 `roundTime.roundRuntimeMillis()` |
+| `discord/DiscordStatus` | `(Leaderboard leaderboard, RoundTime roundTime, ExtinctionWave extinction, Matches pool, Restart restart)` | - | 218 `roundTime.roundRuntimeMillis()` |
+| `commands/Console` | `register(...)` gets `TeamManager teamManager` behind `RoundTime roundTime` | - | 215: `case "" -> {`, `teamManager.logStatus();`, `roundTime.logElapsed();`, `}` |
+
+Outside `round/` the import of `TeamManager` becomes the import of what
+the file now names. `commands/Player`, `round/Rules`, `round/StartLoadout`
+and the generator are not touched: `TeamManager.FALLEN_TEAM` stays.
+
+**The plugin**, beyond the fields above:
+
+| Line | Today | Afterwards | In |
+|---|---|---|---|
+| 35-42 | the imports of `Extinction.round` | `HexGrid` added in 4e-1, `CoreCapture` and `Elimination` in 4e-2 | 1, 2 |
+| 164, 168 | `new Restart(matches, teamManager)`; `new DiscordStatus(leaderboard, teamManager, ...` | `roundTime` in its place | 1 |
+| 380, 388 | `teamManager.setDuelMinimumTeams(`; `teamManager.setDuelSurrenderRestoresFallenCores(` | `roundEnd.`; `elimination.` | 2 |
+| 533 | `teamManager.coreCapture().handleCoreChange(coreBuild, attrition);` | `coreCapture.handleCoreChange(coreBuild, attrition);` | 2 |
+| 538 | `teamManager.updatePauseTracking();` | `roundTime.updatePauseTracking();` | 1 |
+| 663-664 | `teamManager.setInviteManager(inviteManager);`, `teamManager.setDuelMode(duelWorker);` | the six lines of "Who is built when" | 2 |
+| 681, 685 | `teamManager.setDuelEliminationHandler(`; `teamManager.isActivePersonalTeam(` | `elimination.` | 2 |
+| 775 | `matches, roundTime, playerStats, ...` | `matches, roundTime, teamManager, playerStats, ...` | 1 |
+| 793 | `teamManager.beginRound(round.slots(), round.filledSlots(), seed);` | the lines of "The orders", 1 | 1, 2 |
+| 932, 933 | `teamManager.roundRuntimeMillis()`; `teamManager.lastVictoryDescription()` | `roundTime.`; `roundEnd.` | 1; 2 |
+
+Lines 200, 212-213, 395, 448, 498, 676, 703, 709, 821, 906, 910, 929 and
+961 keep `teamManager`.
+
+### The orders
+
+**1. `beginRound`.** Today, lines 243-287 in one method:
+
+| # | Old lines | What |
+|---|---|---|
+| 1 | 243-252 | `slots` and `locationHexes` emptied and filled: the hexes with a core, then the filled ones |
+| 2 | 254-257 | four maps of the teams cleared |
+| 3 | 258, 259 | the claims and the core-kill counts cleared |
+| 4 | 260 | the most-hexes map cleared |
+| 5 | 261 | the used team numbers cleared |
+| 6 | 262 | the eliminated teams cleared |
+| 7 | 264-269 | every hex: Fallen's, not being captured, not extinct |
+| 8 | 271 | the generator from the seed |
+| 9 | 272 | the round number, one up |
+| 10 | 273 | the start is now - the one reading of the clock |
+| 11 | 274, 275 | the pauses at zero |
+| 12 | 276 | `roundActivated = false` |
+| 13 | 277, 278 | `resetting = false`, `roundActive = true` |
+| 14 | 280-287 | the line `Team round initialized. ...` |
+
+Then, in the plugin: `playtime`, `attrition`, `fullAssault`,
+`inviteManager`, `roundEnd` (reads the round number, sets the ten-minute
+timer), `roundTime` (clears the first joins, notes who is connected),
+`extinctionWave`, the scan for connected players, `lastSeed`, the chat
+mirror's line, the line `Done.`
+
+Afterwards the plugin's line 793 is four calls - three in 4e-1, without
+the second -, the rest of the list as it is. The numbers behind are those
+of the table and are not typed:
+
+```java
+        hexGrid.beginRound(round.slots(), round.filledSlots());   // 1, 4, 7
+        elimination.beginRound();                                   // 3, 6
+        roundTime.startRound();                                     // 9, 10, 11, 13
+        teamManager.beginRound(seed);                               // 2, 5, 8, 12, 14; in 4e-1 also 3, 6
+```
+
+This is the one place where the sequence cannot stay line for line: four
+owners cannot each reset their own state in an order that weaves through
+all of them. What can be seen is the same: it is one call on the main
+thread and nothing reads the state between the lines; the clock is read
+once, a few `clear()` calls earlier than today; the log line is still the
+last thing and reads only the number of hexes, so `hexGrid` goes first
+and `teamManager` last; everything from `playtime.beginRound()` on finds
+exactly what it finds today. `roundTime.beginRound()` keeps its place and
+is not joined with `startRound()`: joined at the top it would stamp the
+first joins earlier; joined at the bottom `roundEnd.beginRound()` would
+note the old round number and the "Playing:" line would never be said.
+
+**2. A player joins.** The plugin's `PlayerJoin` handler (lines 415-502)
+is not touched: warning, name filter, on a match server admin and lock
+reminder, on the hub the bounce back into a running match, the spectator
+branch, playtime, first-join time, the lock gate,
+`teamManager.handlePlayerJoin`, the referee. Inside `TeamManager`, before
+and after - only the names in the last column are new:
+
+| Case | Sequence | Asks, after the cut |
+|---|---|---|
+| any | 1. returns unless a round is running | `roundTime.roundActive`, `roundTime.resetting` |
+| remembered player | 2. the team of `teamIdByPlayerUuid`; 3. a returning leader's name is noted again; 4. the player is put on the team; 5. one line: `Reconnected to your previous team: #N.`, or as Fallen `... Use /invite ...`, or `... You were claimed by X's team.` | 5: `elimination.claimTeamIdByPlayerUuid` |
+| teammate, match server | 2. the first team mate who has a team that is not out; 3. noted, put on it, `You joined X's team.`, one log line | 2: `elimination.eliminatedTeamIds` |
+| new player | 2. the start hex; 3. the team number; 4. if either is missing: Fallen, `No safe starting hex ...`; else 5. the hex is wiped under the capture switch, the start package placed, the switch put back; 6. the hex is the team's, its most-hexes count noted; 7. number, player, name, leader, order noted, `roundActivated`; 8. the player is put on the team; 9. `You claimed a protected starting hex as team #N.` and one log line | 2: `hexGrid.slots`, `hexGrid.effectiveOwnerTeamId`; 3: `elimination.eliminatedTeamIds`; 5: `coreCapture.suppressCoreChangeEvents`, `coreCapture.clearBuildingsInHex`; 6: `hexGrid.updateMaximumOwnedHexes` |
+| spectator | noted as team 0, put on derelict | - |
+| locked or waiting for its verdict | `assignLocked`: noted as Fallen, put on Fallen. `releaseLocked`: the note dropped if it says Fallen, then the join from the top | - |
+| the scan | returns unless a round is running; every connected player without a note: spectator, locked, or the join | `roundTime.` |
+
+**3. The team generator.** One object, the field `random` of `TeamManager`,
+made in `beginRound(seed)` from `seed ^ TEAM_RANDOM_XOR`. A new team draws
+twice, lines 455 and 456, in this order: `chooseSafeStartHex()` - one
+`Collections.shuffle` of the best-protected free hexes, taken in the order
+of `hexGrid.slots`, not drawn when there is none -, then
+`chooseUnusedPersonalTeamId()` - one `Collections.shuffle` in `TeamColors`,
+also when no hex was found. Nothing else draws: not a reconnect, a team
+mate, a spectator, a locked account. Both methods and `TeamColors` end in
+the same file; no second generator is made anywhere.
+
+**4. A core falls.** All of it is `CoreCapture`'s own text.
+
+| # | When | What | Asks, after the cut |
+|---|---|---|---|
+| 1 | the plugin's two tile events | a core with no health left is noted before the change and handed over after it | `coreCapture.handleCoreChange` |
+| 2 | now | returns unless a round is running and the switch is off | `roundTime`; its own switch |
+| 3 | now | the hex of the core; defender, attacker, round number | `hexGrid.slotForCore`; `roundTime.roundSerial()` |
+| 4 | now | the hex is "being captured" for the attacker; the attacker's most-hexes count; the line `Core destroyed at hex ...` | `hexGrid.updateMaximumOwnedHexes` |
+| 5 | one tick | guard: round running, same round number, hex still being captured | `roundTime` |
+| 6 | | the core kill is counted; the wipe ripples out, each ring guarded by the round number; attrition; `Cleared N synthetic buildings ...` | `elimination.recordCoreDestruction`; `roundTime` |
+| 7 | | is the defender out; then is the round won | `elimination.announceEliminationIfNeeded`, then `roundEnd.checkVictory()` |
+| 8 | | round over: `Final capture resolved the round ...`, nothing more. Else `Waiting 5 seconds ...` | `roundTime` |
+| 9 | 300 ticks | the guard of 5; second wipe; the new core placed under the switch, the old value put back; the hex is the attacker's; `Capture complete ...`. Blocked: again every 60 ticks, ten times, then the hex is nobody's | `roundTime`; its own switch |
+
+**5. A team is out.** Three paths in `Elimination`, each in today's order.
+
+| # | By its last core (`announceEliminationIfNeeded`) | By surrender (`surrenderTeam`) | By Extinction (`eliminateCorelessTeamsThroughExtinction`) |
+|---|---|---|---|
+| 1 | returns for Fallen, for the attacker itself, for a team already out or still holding a hex | returns `false` unless a round is running and the team is in play | for each personal team in the order made, not out and without a hex: |
+| 2 | - | the name and the claimant are worked out: the most core kills against it, none on a tie or without kills | - |
+| 3 | - | its hexes become Fallen's, or nobody's on a match that ends with it; the switch on; its cores removed, its buildings rippled out, its units killed, **the switch off**; Fallen cores placed; the switch off | - |
+| 4 | the team is out | the team is out | the team is out |
+| 5 | the claimant: the most core kills against it, on a tie the last attacker | - | no claimant |
+| 6 | its players become Fallen and are told so, then who claimed them; on a match server the handler is called instead | the same, with `Your team surrendered ...` | the same, with `... consumed by EXTINCTION ...` |
+| 7 | claims the team held go to the claimant | the same | claims the team held are dropped |
+| 8 | the invites are told | the same | the same |
+| 9 | to all: `X has been eliminated by Y.`, one log line | to all: `X has surrendered.`, with the claimant if there is one; one log line | to all: `X was eliminated by EXTINCTION.`, one log line |
+| 10 | back in `CoreCapture`: the victory check | `roundEnd.checkVictory()`, then `true`; then on a match server the referee | after the last team: no personal team left - `roundEnd.finishExtinction(Fallen)`; back in `ExtinctionWave`: the victory check |
+
+**6. Victory.** Three paths in `RoundEnd`, the same five statements in
+each: the two flags (`roundTime.resetting = true`, `roundTime.roundActive
+= false`), the sentence into `lastVictoryDescription`, the line to all, the
+log line, **then** `victoryHandler.get(winner)`.
+
+| Path | Guard | Sentence |
+|---|---|---|
+| `checkVictory` to `finishRound` | a round is running; there are hexes; on a match server enough teams exist; one owner is left over all hexes that are not extinct - a hex being captured counts for the attacker, a hex without a core for nobody, on a match server Fallen for nobody; Fallen wins only once a personal team has existed | `Conquered every remaining hex.` |
+| `endRoundEarly` | the early-end status says yes and a round is running | `Ended the round early with at least 50% of all cores (/over).` |
+| `finishExtinction` | a round is running, there is a winner | `No personal team survived Extinction.` or `Held the center core through Extinction's final phase.` |
+
+The handler is the plugin's `handleVictory`, handed to `RoundEnd`'s
+constructor as it is handed to `TeamManager`'s today: on a match server
+the referee; on the hub the next seed, the round-end report - which reads
+`roundEnd.lastVictoryDescription()` -, `GameOverEvent`, the restart.
+
+**7. The six match-server switches.**
+
+| Switch | Set | Today on | Afterwards on |
+|---|---|---|---|
+| a match server at all | start-up, `bootstrap()`, both roles | `teamManager.setDuelMode` | `elimination.setDuelMode` |
+| team mates share a team | start-up, `configureWorkerReferee()` | `teamManager.setTeammateResolver` | the same |
+| what happens to a wiped team | start-up, `configureWorkerReferee()` | `teamManager.setDuelEliminationHandler` | `elimination.setDuelEliminationHandler` |
+| teams needed before a victory counts | `PlayEvent` | `teamManager.setDuelMinimumTeams` | `roundEnd.setDuelMinimumTeams` |
+| a surrender leaves Fallen cores | `PlayEvent` | `teamManager.setDuelSurrenderRestoresFallenCores` | `elimination.setDuelSurrenderRestoresFallenCores` |
+| start hexes one hex closer | `PlayEvent` | `teamManager.setDuelFfaReducedStartDistance` | the same |
+
+The calls keep their lines and their order. Beside them, untouched:
+`inviteManager.enableSandboxJoinMode` at `PlayEvent`, and
+`duelWorkerReferee.setStillCompeting`, whose test asks
+`elimination.isActivePersonalTeam` from 4e-2.
+
+### Tests and docs
+
+No test builds a `TeamManager`, a `CoreCapture`, an `InviteManager`, a
+`RoundEnd`, a `RoundTime`, a `Restart` or a `DiscordStatus`, and none
+reaches into one or calls `Console.register` (searched in `tests/`:
+`Extinction.round`, `teamManager`, `HexGrid`, `locationHexes`, the
+constructors). `NoContestTest` and `WorkerSurrenderTest` build a `Referee`,
+which this step does not touch. No test file changes; the nine
+`test-*.ps1` stay nine. No doc changes; what `docs/GAMEPLAY.md` names is
+collected for step 6.
+
+### Expected differences
+
+None, in all three lists and in both commits. `restructure/verify.sh` ends
+with VERIFIED and `./check.sh` with GREEN.
+
+- `inventory-before.txt`: every text and number of the old file arrives
+  once. The new lines - constructors, setters, the heads of four
+  `beginRound` pieces - hold no text and no number; nor do the deleted
+  ones (`coreCapture()`, `RoundTime.logStatus()`).
+- `smoke-before.txt`: no command is touched; console `round` keeps its
+  text.
+- `maps-before.txt`: every line stands. **`restructure/maps.ps1` needs no
+  change.** From 4e-1 the list is the field `locationHexes` of the
+  `HexGrid`, and the plugin holds that object in a field of its own
+  (`hexGrid`), which is where the script looks. The list is filled by the
+  same two `addAll` in the same order.
+- **Not in any list:** a stack trace names the new classes.
+
+### Proving a round
+
+New in 4e-1: `tests/round/`, built by the Coder before any source file is
+edited, rerun by the Reviewer in both commits. It plays the same scripted
+rounds on two jars - real dedicated servers, booted as
+`restructure/smoke.ps1` boots them - and compares what was said, what was
+logged and what the round's parts hold after every step. It goes when
+`restructure/` goes. The session the owner talks to wires it into
+`restructure/verify.sh`, as it does for the map check.
+
+The way in was tried on the jar of step 4c, game version v157.4, before
+this plan was written. Four throwaway scripts played: three joins, a
+reconnect, `/time`, `/die` and `/over` refused, a capture, a team out by
+its last core with its claim, both kinds of invite, `round time`, console
+`round`, a surrender, victory by taking every core, the next round with a
+set seed; Extinction with both teams consumed and Fallen winning; an FFA
+match server with a spectator, a surrender and a victory; a join and a
+surrender with cores at no health, and the long timer shortened. One run
+takes 15 to 40 seconds. Two runs of the first script gave the same 212
+lines but for `Round time:` and the random next seed. **Not tried:** the
+locked account, the `GameOverEvent` listener, a core at no health in the
+wave's way, the questions with a unit, and the scenes `match-1v1`,
+`match-teams` and `match-sandbox`.
+
+**`tests/round/drive.js`** - loaded once by the console, runs inside the
+server, the same file for both jars. It names nothing this step moves:
+
+| It needs | How |
+|---|---|
+| to be loaded | `js Vars.mods.getScripts().runConsole(new Fi("drive.js").readString())`. `eval` gives wrong variables on this server |
+| a scripted player | `Player.create()` with a `NetConnection` of its own - `new JavaAdapter(NetConnection, {send: ..., close: ...}, "127.0.0.1")`, `uuid` set to `uuid-<name>` -, then what the game does at a join: `Vars.netServer.admins.updatePlayerJoined(uuid, address, name)`, `player.team(Vars.netServer.assignTeam(player))`, `NetServer.connectConfirm(player)`. The last adds the player, says `has connected` and fires `PlayerJoin`. Without the first the lock gate takes every join for a first one. The address is local, so the VPN scan never looks it up: no call leaves the machine |
+| a player leaves, comes back | `NetServer.onDisconnect(player, "left")`; back as a new player and connection with the same uuid |
+| the players after a world reload | the game has taken them out of `Groups.player`; `NetServer.connectConfirm(player)` again, in the order of the first joins - what a client does once it has the new world. The plugin's scan then gives them teams |
+| a chat command | `Vars.netServer.clientCommands.handleMessage("/die", player)` |
+| a console line | `ServerControl.instance.handler.handleMessage("round time 601")` |
+| a core falls | `core.damage(attackerTeam, 1e9)` on the core at the hex centre: the game's own way from damage to the tile events |
+| what one player reads | its connection's `send`: the text of `SendMessageCallPacket*` and `InfoMessageCallPacket`; of `Menu*`, `Kick*`, `Connect*` the name. Everything else is dropped, the HUD popups too |
+| what everyone reads | the private field `provider` of `Vars.net` is replaced by a `java.lang.reflect.Proxy` that answers `getConnections()` with the scripted connections and hands every other call on |
+| the log | `arc.util.Log.logger` wrapped: level and text |
+| the plugin's parts | the mod's main object; a part by its field name; a field of state by its name in whichever part has it, as `maps.ps1` finds `locationHexes` - written `not-found`, or with every place when there is more than one |
+| the clock to jump | console `round time <seconds>`. Extinction: 600000 taken off `ExtinctionWave`'s private `startedAtMillis` once it runs - it then eats 455 tiles a tick, about eleven seconds. Minute ten: the one waiting run of `arc.util.Time.runs` with more than 30000 ticks left gets `delay` 1 |
+| the capture switch to matter | a core's `health` field written to 0 - not damaged - before a step that removes cores on purpose. The plugin hands a removed core on only when it has no health; with the switch on nothing follows, without it a capture starts |
+| the moment of victory | its own listener on `GameOverEvent`, which the hub's victory handler fires: the sentence, the two flags and the winner as they are then |
+| to wait | a step is followed by its condition - no hex being captured, the round number changed, the match started - checked every tick of `Trigger.update`, which also runs while paused; never a bare time. A condition that does not come within its limit is written `TIMEOUT` |
+| to end | the line `__DONE__`, then `Core.app.exit()`. The command file does not end in `exit`: the server reads to the end of its input and runs on |
+
+After every step it writes into `round.txt`, in the order things happened:
+the step; each line a player read, with the player; each log line; then
+the state - every field of "The state" by name, maps and sets in their
+own order; `InviteManager`'s requests, claim order and counter; the keys
+of `firstJoinByPlayerUuid`; for every hex that is not plain Fallen its
+owner, capture and core; every scripted player's team and whether the
+game lists them.
+
+**Masked,** because a clock decides them: the digits in `Round time:`,
+`first-join time:`, `time = ` and `Prepared random seed`; the date line of
+a result file; the clock's three fields are written as "zero" or "set".
+**Dropped:** the `metrics` line, which comes once a minute.
+
+**`tests/round/scenes/`** - one file per server start, each a list of
+steps. Every scene starts with `oregen seed 42` before `host`, and with
+alice, bob and carol joining in this order; before every further round
+the scene sets the seed with `oregen seed`, and sets `config
+roundExtraTime 3`. The fixture map is the 1024x1024 one of `maps.ps1`,
+with `duel.worker.map=integration` in the settings file so the next round
+is pinned to it.
+
+| Scene | Server | Plays | Reaches |
+|---|---|---|---|
+| `hub-round` | hub | six joins; one leaves and comes back under another name; an account locked through `PlayerLock.lock`, joined, freed with console `free`; `/time`, `/die` in the first ten minutes, `/over` too early, `/invite` by a leader with nothing to show; a Fallen core taken; the questions below; minute ten; a team's only core destroyed; its player leaves and comes back; `/invite` from both sides; `round time 601`, a `/die` with no core lost, the free Fallen player asks a team and is let in; a team that lost a core surrenders; a team that holds a claim goes out with nobody to claim it; a team destroyed by two others in turn; a join while every Fallen core stands at no health; a surrender with the own core at no health; half the cores taken at once, `/over` refused for a rival, then by a Fallen player, then granted; the next round; every other core taken at once; the next round | every row of orders 2, 3, 4; order 5, first and second column, with and without a claimant, the tie, the claim handed on and dropped; order 6, first and second path, "decided before the new core stands"; `beginRound` twice more |
+| `hub-extinction` | hub | joins; `round time 5400`; the wave; the next round; one team takes the centre core first; the wave again, with a core at no health in its way | the three warnings, order 5 third column, order 6 third path with Fallen and with a team, the switch around the wave |
+| `match-1v1` | match server, `mode=1v1` | two players; `/over`; one surrenders | the match-server switch alone, two teams needed, no Fallen cores after a surrender: the hexes go to nobody, Fallen's cores do not count, the other wins |
+| `match-ffa` | match server, `mode=ffa`, three players and one who is not in the file | the spectator; the start; one surrenders; one leaves and comes back, the one who is out leaves; the second loses its core | all six switches but the team mates: the closer start, Fallen cores back after a surrender, the wiped team made spectators, the pause only for a team still in play, victory with Fallen cores standing; the result file |
+| `match-teams` | match server, `mode=teams`, two and two | the second of each pair joins the first's team; a non-leader surrenders | the team-mate switch; a team of two out at once |
+| `match-sandbox` | match server, `mode=sandbox`, one player and a guest | the guest asks with `/invite`, the owner lets them in; the owner's `/die` | a spectator joins a team; no victory ever |
+
+The questions, asked of whichever part has a public method of that name,
+for every team and scripted player: `compactStatus`, `displayTeam`,
+`isLeader`, `leaderUuidOf`, `playerUuidsForTeam`, `isPersonalRoundPlayer`,
+`isActivePersonalTeam`, `earlyEndStatus`, `eligibleEarlyEndTeam`,
+`roundSerial`, `isRoundActiveForSystems`, `snapshotSlotCores` (its size);
+and for a unit set down in an own hex, a neighbour's, a filled hex and
+two hexes away: `isWithinOneHexOfOwnedCore`, `closestEnemyCore`.
+
+A match server is started with `-Devict.duelWorker=true` from a handshake
+file `duel.properties`, as `restructure/smoke.ps1` writes one: `mode`,
+`label`, `team.count`, one `team.<n>` per roster with its uuids, one
+`name.<uuid>` each, `hub.ip`, `hub.port`. It runs two folders below its
+scene's folder (`.../duel-workers/duel-1/`), because it reads the hub's
+files two levels up. It may end itself five seconds after a result: its
+scene writes `__DONE__` before that. All six scenes on both jars take
+about six minutes.
+
+**`tests/round/compare.ps1`** - the frame of `tests/data-file/compare.ps1`
+with its three parameters. `-OldCommit` is the commit of step 4d in both
+commits of this step - the hash `git rev-parse HEAD` gives before the
+first edit of 4e-1, written into the script as its default; the old jar is
+built from it once and kept in `build/round/before-<hash>/`. For each
+scene and each jar a fresh folder under `build/round/<guid>/`. It compares
+`round.txt`, old against new, byte for byte, prints every scene that
+differs with its first differing line, or `PASS: 6 scenes, both jars play
+the round alike`, and ends with 1 on a difference, on a missing
+`__DONE__`, on a `TIMEOUT` and on a `not-found`.
+
+```bash
+pwsh -NoProfile -File tests/round/compare.ps1
+```
+
+Before any source file is edited the Coder runs it three times with the
+old jar on both sides: it must pass each time. Where a scene cannot be
+made steady, the Coder cuts the step that wobbles and names it in his
+report - a proof that sometimes fails is worth less than a smaller one.
+Where the tool needs a detail this plan does not give, the Coder decides
+it and says so. **Must show** in `hub-round` on the old jar, as tried:
+alice is team #11 on hex (0,3), bob #10 on (7,5), carol #113 on (0,8);
+after a reload with seed 777 and the same three, alice #128 on (7,7), bob
+#50 on (7,3), carol #20 on (0,5); in `match-ffa` alice #11 on (0,3), bob
+#29 on (0,1), carol #92 on (7,5). At an elimination the loser reads `Your
+team was eliminated ...`, then `You were claimed by ...`, then everyone
+reads `... has been eliminated by ...`, then the log line.
+
+**A proof that sees nothing passes as well.** These wrong jars are the
+ones this plan fears; each must fail it:
+
+| Wrong jar | Shows in |
+|---|---|
+| the team number drawn before the start hex | the first join |
+| `elimination.beginRound()` missing from the plugin's list | the state after the next round begins |
+| `roundTime.startRound()` behind `roundEnd.beginRound()` | no "Playing:" line at minute ten |
+| the victory check before the elimination in `CoreCapture` | the order of the two lines to all when a last enemy falls |
+| the invites told before the claims are handed on or dropped | the claim order kept by `InviteManager` after a claiming team goes out unclaimed |
+| the sentence written behind `victoryHandler.get` | the `GameOverEvent` listener |
+| the switch not set in `claimCore`, in `surrenderTeam`, around the wave | the three steps with a core at no health |
+| `elimination.setDuelMode` or `roundEnd.setDuelMinimumTeams` not called, or called on the wrong part | the state of every match scene, and its end |
+
+**What it cannot see:**
+
+- what goes to a client beyond chat lines and dialogs: tiles, units,
+  cores as the client draws them;
+- a real connection: the connect packet, the ban screen, a VPN verdict
+  that takes time - the half-second hold of the lock gate is not reached;
+- the value of any clock, only the order of what happens;
+- four pieces of `CoreCapture` no scene reaches: a blocked centre tile
+  with its ten retries, the hex given up, a core that is not gone one
+  tick after its event (lines 130-146), a missing centre tile. Of their
+  lines only 131 changes, by `roundTime.` twice;
+- `No safe starting hex ...`, which needs more teams than the map has
+  room for; the tie of two teams that could both end a round early;
+- attrition's dice and `/fullassault` as a whole - only the two questions
+  they ask of the hexes;
+- menu numbers. Nothing here registers a menu; the tests that click
+  menus are in `verify.sh`.
+
+### What the Reviewer compares
+
+For each commit against the commit before it. Access words and the names
+in front are left out; with that, every moved line is the old line. The
+commands are written for 4e-2. For 4e-1: `TeamColors` stands in place of
+`Elimination` in the second list of comparison 1, the `Elimination` block
+of comparison 2 is left out, and its last line reads `old TeamManager`
+alone.
+
+```bash
+mkdir -p build/verify
+norm() { tr -d '\r' | sed -E 's/\b(public|private|static|final) //g; s/\b(roundTime|hexGrid|coreCapture|teamManager|elimination|roundEnd|team|TeamManager)\.//g'; }
+flat() { norm | sed -E 's/^[ \t]+//' | grep -vE '^$|^import |^package ' | LC_ALL=C sort; }
+old() { git show HEAD:src/Extinction/round/$1.java; }
+
+# 1 - nothing lost, nothing from nowhere
+for f in TeamManager TeamColors CoreCapture InviteManager RoundEnd RoundTime HexGrid ExtinctionWave; do old $f; done | flat > build/verify/4e-old.txt
+cat src/Extinction/round/{TeamManager,Elimination,CoreCapture,InviteManager,RoundEnd,RoundTime,HexGrid,ExtinctionWave}.java | flat > build/verify/4e-new.txt
+LC_ALL=C comm -23 build/verify/4e-old.txt build/verify/4e-new.txt
+LC_ALL=C comm -13 build/verify/4e-old.txt build/verify/4e-new.txt
+
+# 2 - what a file gained is text of the old TeamManager, in the old order
+for f in HexGrid RoundTime RoundEnd InviteManager CoreCapture; do
+    echo "== $f"
+    diff <(old $f | norm) <(norm < src/Extinction/round/$f.java) | grep '^>' | sed 's/^> //' > build/verify/4e-gained.txt
+    diff <(old TeamManager | norm) build/verify/4e-gained.txt | grep '^>' | grep -vE '^> *$|^> *\}$'
+done
+echo "== Elimination"
+diff <(old TeamManager | norm) <(norm < src/Extinction/round/Elimination.java) | grep '^>' | grep -vE '^> *$|^> *\}$|^> import |^> package '
+echo "== TeamManager"
+diff <({ old TeamManager; old TeamColors; } | norm) <(norm < src/Extinction/round/TeamManager.java) | grep '^>' | grep -vE '^> *$|^> *\}$'
+```
+
+The first `comm` prints only what this plan names as deleted or rewritten:
+the old constructors and the fields that held a `TeamManager`; the head of
+the old `beginRound`; of `TeamManager` line 130 in 4e-1, lines 127-129 and
+1887-1891 in 4e-2; of `RoundTime` its lines 1 and 78-82; of `RoundEnd` its
+line 1; bare braces. The second `comm` and comparison 2 print only: the
+two new first lines and `Elimination`'s; the new fields, constructors and
+setters; the heads and comments of `startRound` and of the three
+`beginRound` pieces; bare braces. Lines that only got a name in front do
+not show at all.
+
+| Search | Finds |
+|---|---|
+| `grep -rn "new Random\|Collections.shuffle" src/Extinction/round` | four lines, all in `TeamManager.java` after 4e-2 (three there and one in `TeamColors.java` before) |
+| `grep -rn "suppressCoreChangeEvents\|CaptureSuppressed" src/Extinction` | 19 lines as today: after 4e-2 `CoreCapture` 9, `Elimination` 4, `TeamManager` 3, `ExtinctionWave` 3 |
+| `grep -rn "victoryHandler.get\|lastVictoryDescription =" src/Extinction` | seven lines, after 4e-2 all in `RoundEnd`: in each path the sentence above the handler |
+| `grep -rn "eliminatedTeamIds.add\|handleTeamEliminated(" src/Extinction` | seven lines: after 4e-2 six in `Elimination`, one in `InviteManager` |
+| `grep -rn "new HashMap\|new HashSet" src/Extinction/round/{TeamManager,Elimination,HexGrid}.java` | the nine lines of `TeamManager` today - eight fields, one in `recordCoreDestruction` - each `HashMap` or `HashSet` as before, and the one of `HexGeometry` |
+| `grep -rn "^ *Log\.\(info\|err\|warn\)(" src/Extinction/round` | the 16 of `TeamManager` today: after 4e-2 7 stay, 5 in `Elimination`, 4 in `RoundEnd`; `CoreCapture`'s 11 untouched |
+| `grep -n "setElimination\|setRoundEnd\|setInviteManager\|setDuelMode" src/Extinction/EvictMapPlugin.java` | after 4e-2 the six lines of `bootstrap()`, nothing else |
+| `grep -rn "Time.run" src/Extinction/round` | seven lines as today: five calls and a comment in `CoreCapture`, one call in `RoundEnd` |
+| `grep -rn "coreCapture()\|roundTime.logStatus" src tests` | nothing after 4e-2 |
+| `git status --short src tests` | 4e-1: `tests/round/` new; changed `TeamManager`, `HexGrid`, `RoundTime`, `CoreCapture`, `InviteManager`, `RoundEnd`, `ExtinctionWave`, `Attrition`, `FullAssault`, `TrainingRestart`, `Restart`, `DiscordStatus`, `Console`, the plugin. 4e-2: `Elimination` new, `TeamColors` deleted; changed `TeamManager`, `CoreCapture`, `InviteManager`, `RoundEnd`, `ExtinctionWave`, the plugin. No other file |
+
+Then by eye, in this order: the plugin's `generate()`, its field block and
+`bootstrap()`; the three paths of order 5 and the three of order 6 in
+their new files against the tables above; `claimCore`.
+
+### Where it could go wrong without anyone noticing
+
+1. **The capture switch: nine lines in three methods.** `claimCore` keeps
+   the old value and puts it back; `surrenderTeam` and
+   `clearSurrenderedTeamAssets` set `true` and afterwards `false`, the
+   inner one before the Fallen cores are placed. Each line gets
+   `coreCapture.` in front and nothing else: they are not made alike and
+   not turned into calls of `setCaptureSuppressed`. A line lost here is
+   seen by nothing but the three steps with a core at no health: the
+   plugin hands `CoreCapture` only cores without health, so in an
+   ordinary round the switch hardly ever decides anything.
+2. **`roundTime.startRound()` and `roundTime.beginRound()` are two calls**
+   in two places of the list; see order 1.
+3. **A reference that is never set** fails loudly at its first use. One
+   that is set on the wrong part cannot happen for the four new setters -
+   each exists once - but can for the switches: `setDuelMode` must reach
+   `Elimination`, `setDuelMinimumTeams` `RoundEnd`. On the hub neither
+   shows; only the match scenes see them.
+4. **`duelMode` has one home.** `RoundEnd` reads `elimination.duelMode` in
+   two lines and keeps its own `duelWorker` for `/die` and `/over`. If the
+   two lines read `duelWorker` instead, everything works - and the switch
+   has two homes.
+5. **The order in a path of orders 5 and 6** is kept by moving each method
+   whole. `roundEnd.checkVictory()` stays the last statement of
+   `surrenderTeam`, inside `Elimination`; `victoryHandler.get` stays the
+   last statement of each victory path.
+6. **`HashMap` stays `HashMap`.** The order of `teamIdByPlayerUuid` is the
+   order in which a team's players are told they are out, and the order
+   of the claimed players in a leader's `/invite` list; the order of a
+   team's core-kill counts decides a tie when the last attacker is not in
+   it.
+7. **Near twins in `HexGrid`:** `slots` and `locationHexes`,
+   `effectiveOwnerTeamId` and `effectiveCoreOwnerTeamId`, `closestHexSlot`
+   and `closestHexSlotIncludingExtinct`. Each is moved whole, never
+   retyped. A unit's hex is looked up in `locationHexes`, a core's in
+   `slots`.
+8. **The generator.** One field, made in `Teams.beginRound(seed)`; start
+   hex, then team number; see order 3.
+9. **Console `round`:** the team lines first, then `time = N`.
+10. **`Log` stays `Log`** with the prefix typed out, in all 16 calls. The
+    stage names in the plugin's `guarded(...)` calls are log text and
+    stand.
+11. **The plugin's fields.** `roundTime` moves up, `roundEnd` moves above
+    `extinctionWave`, three are new. No field that registers anything
+    moves. `shared/Dialogs` registers a menu in its static initialiser:
+    no file of this step names it.
+12. **An editor's help.** "Move method", "make static", "encapsulate
+    field" and "optimise imports" rewrite more than they say. `git diff`
+    of `TeamManager` must show only removed blocks and the lines of the
+    list.
+
+### Left as it is, on purpose
+
+- **Fields reached from a neighbour file.** `Elimination` and
+  `InviteManager` write `Teams`' player map; `Teams` and `InviteManager`
+  read and write `Elimination`'s claims; `RoundEnd` sets `RoundTime`'s two
+  flags; three files set `CoreCapture`'s switch. Each field has one home.
+  A method on the owner for each of these writes would be cleaner and is
+  a rewrite of the lines this step wants untouched: a change of its own,
+  with the round proof to check it.
+- **Five references set in `bootstrap()`.** The price of seven owners that
+  call each other. `Teams`' three reads of `Elimination` are the cheapest
+  to remove later.
+- **Nobody calls** `belongsToCollapsedHex` (with
+  `EXTINCTION_HEX_RADIUS_SQUARED` and `closestHexSlotIncludingExtinct`)
+  and `gridDistanceFromCenter`. They move with the hexes; removing them
+  is the owner's word.
+- **`roundActivated`** says the same as "a personal team was made this
+  round". Kept as a flag of its own.
+- **Names.** `isRoundActiveForSystems`, `announceEliminationIfNeeded`,
+  the `duel...` switches, `TeamManager` and `InviteManager` themselves,
+  `HexGrid` for what is now the round's hexes. Step 5.
+- **Comments** move as they are: the class comments of `TeamManager`,
+  `CoreCapture` and `HexGrid` describe the old shape. Step 5.
+- **Sizes afterwards,** about: `TeamManager` 780 with `TeamColors`,
+  `Elimination` 650, `CoreCapture` 590, `HexGrid` 570, `InviteManager`
+  550, `RoundEnd` 510, `RoundTime` 215. The plugin stays a little over
+  1000 until 4f.
+
 ## Target tree
 
 Written by the Chef in step 1, brought up to date for step 1b and for the
-plan of step 4c. After step 1b: 115 files, 70 of them loose at the top. At
-the end: 101 files in 14 folders, two files at the top.
+plans of steps 4c, 4d and 4e. After step 1b: 115 files, 70 of them loose at the
+top. At the end: 101 files in 14 folders, two files at the top.
 
 ### 1. The tree at the end
 
@@ -2625,7 +4286,7 @@ src/Extinction/
     Elimination         a team is out: lost its last core, surrendered, or Extinction took it
     Invites             /invite: Fallen players join a team
     RoundEnd            how a round ends: last team standing, /die, /over; the map the next one is hosted on
-    RoundTime           the round clock and /time
+    RoundTime           which round it is, whether it runs, the round clock and /time
     Attrition           units die far from an owned core and on a capture
     ExtinctionWave      the late-game wave that eats the map
     FullAssault         /fullassault
@@ -2633,7 +4294,7 @@ src/Extinction/
 
   map/                  generating the hex map
     MapGenerator        one generation, pass by pass, and the sync to clients
-    Layout              which hexes are filled, and wall, passage or open between neighbours
+    Layout              the hex grid, which hexes are filled, and wall, passage or open between neighbours
     Walls               the layout turned into wall tiles
     Resources           the order of the resource passes, the noise they share, the count
     Ores                ores, and the few tiles every hex is guaranteed
@@ -2973,38 +4634,59 @@ below is shorter, and it corrects the outline in the place marked.
   constructor and two tests build one: constructors change, test set-up
   follows, assertions do not.
 
-**4d the two generators.**
+**4d the two generators.** Planned piece by piece in "Step 4d - the
+generators"; that section wins where the outline below is shorter, and it
+corrects the outline in the place marked.
 
 | Old file | Topic | Goes to |
 |---|---|---|
-| `map/EvictTerrainGenerator` (1498) | which hexes are filled, what stands between two neighbours, the repair that keeps every hex reachable | new `map/Layout` |
+| `map/EvictTerrainGenerator` (1510) | the hex grid, which hexes are filled, what stands between two neighbours, the repair that keeps every hex reachable, where the hexes sit on a world | new `map/Layout` |
 | | the layout turned into tiles: zones, wall templates, doorways | new `map/Walls` |
-| | the run itself: size check, tiles written, cores placed, sync to clients, the hex list handed to the round | stays (`MapGenerator` in step 5) |
+| | the run itself: size check, tiles written, cores placed, sync to clients | stays (`MapGenerator` in step 5) |
+| | the hex list handed to the round | *Corrected:* `map/Layout`, not the run: its three methods read the layout's records piece by piece and move unchanged only there |
 | `map/ResourceGenerator` (990) | water and tar patches | new `map/Liquids` |
 | | ore fields and the per-hex guarantee | new `map/Ores` |
 | | the order of the passes, the shared noise and patch growth, the count | stays (`Resources` in step 5) |
 
 - Risky: **the random-number sequence.** One generator made from the seed
-  is handed from the filled hexes to the edge types to the repair; the
-  resource passes run water, tar, the six ores in a fixed order, then the
-  guarantee. Edge types are drawn while walking a hash set of `Edge`
-  records, so `Cell` and `Edge` must stay records with the same fields in
-  the same order - their hash decides which wall gets which draw. The
-  server check fingerprints one seed, on the hub, through `oregen gen`; a
-  match server's generation and the tile sync to clients are covered by
-  nothing.
+  is handed from the filled hexes to the edge types to the repair, and
+  never leaves `Layout`; a second one runs through water, tar and the
+  guarantee, with the six ores between. Two hash sets are walked while
+  drawing - the filled hexes and the `Edge` records - so `Cell` and `Edge`
+  must stay records with the same components in the same order.
+- Found while planning: a record's hash comes from its components alone, so
+  moving the records changes no order. Neither generator keeps anything
+  from one generation to the next. No caller changes. The server check of
+  one seed on a square world with all four wall chances at 25 would have
+  missed a swap of width and height, of two wall chances, a slip in the
+  hex list and in the counters: the map check of step 4d covers them.
+  `tests/config-file/Probe.java` names the class that holds the four wall
+  chances and follows them to `Layout`.
 
 **4e `round/TeamManager` (2071) with `CoreCapture` (530) and `InviteManager` (478).**
+Planned piece by piece in "Step 4e - TeamManager"; that section wins where
+the outline below is shorter, and it corrects the outline in the places
+marked.
 
 | Topic in `TeamManager` | Goes to |
 |---|---|
 | who is on which team: join, reconnect, teammates, spectators and locked accounts, leader, team names, status lines; the start hex and the team number (with `TeamColors`) | stays (`Teams` in step 5) |
-| the hex list, who owns a hex, which hex a core or a unit is in, nearest enemy core | `round/HexGrid` (`Hexes` in step 5) |
+| the hex list, who owns a hex, which hex a core or a unit is in, nearest enemy core | `round/HexGrid` (`Hexes` in step 5). *Corrected:* also the most hexes each team has held |
 | a team is out: by its last core, by surrender, by Extinction; who claims its players | new `round/Elimination` |
-| victory, the early end, and from the plugin the hub's round-end report | `round/RoundEnd` |
-| the round clock and its pauses | `round/RoundTime` |
+| victory, the early end, and from the plugin the hub's round-end report | `round/RoundEnd`. *Corrected:* the report is the plugin's and moves in 4f |
+| the round clock and its pauses | `round/RoundTime`. *Corrected:* also the round number and whether a round is running: only an object that needs nobody can be handed to every owner |
 | a Fallen player or a spectator joins a team | `round/InviteManager` (`Invites` in step 5) |
-| the "this core change is ours, not a capture" switch | `round/CoreCapture` |
+| the "this core change is ours, not a capture" switch | `round/CoreCapture`. *Corrected:* the plugin builds it, no longer `TeamManager` |
+
+- *Corrected:* two commits, not one - first the two owners that need
+  nobody (`HexGrid`, `RoundTime`), then the four that call each other in a
+  circle.
+- Found while planning: the circle cannot be built by constructors alone;
+  five references are set once in `bootstrap()`, where `setInviteManager`
+  stands today. `RoundTime.logStatus()` goes: console `round` makes its
+  two calls. No test builds or reaches into any of these classes. A round
+  can be played by script on a real server, so the cut gets a proof of
+  its own (`tests/round/`).
 
 - Risky: one object's state (about thirty maps, lists and flags) gets
   several owners that must all look at the same data. The team random
@@ -3135,6 +4817,31 @@ step 5.
   `readChatLogSettings` are longer than rule 6 wants. `tests/config-file/`
   compares two jars, so it is a tool of the restructure: it goes when
   `restructure/` goes.
+- **From the Reviewer of step 4b** (the Chef agrees with all of it):
+  `Config` says in its comments how the two halves differ, not why they
+  are not one - one write for all keys would change the file on disk after
+  a bad value. That reason stands only in this plan, which is deleted: one
+  comment line over the strict half, pointing at `docs/GAMEPLAY.md` (see
+  step 6). The ore keys are put together from `OreKind`, so a search for
+  `ore.copper.scale` finds nothing: the comment over `OreKind` gets the
+  shape of the key, `ore.<kind>.<scale|threshold|octaves|falloff>`.
+  `tests/config-file/cases/bad-first-half.properties` ends lines 7 and 8 in
+  spaces on purpose; an editor that trims line ends empties the case and
+  the check still passes. Until the folder goes, a step that shows this
+  file as changed has a defect. `Probe.java` shows `rules.bannedBlocks`
+  only through the summary line and the written file: enough.
+- **From step 4d:** `Layout.startHexSlots` and `filledHexSlots` are handed
+  the layout's own fields back as arguments; `neighbors` stands beside
+  `neighbourSlots`; the class comments of `EvictTerrainGenerator` and
+  `ResourceGenerator` describe what they held before the cut and are
+  written anew with the new names; banners (`// ----`) and comment blocks
+  moved as they were. Twins that are not joined in a step called "names":
+  `Point` beside two `TilePoint`s, two `squaredDistance`, two
+  `OUTER_RADIUS` lines, `growFloorPatch` beside `growOrePatch`. Unused:
+  `first` and `last` in the thin-wall template; an ore's richness is
+  multiplied by 0. Removing any of it touches generation code: a change of
+  its own, checked by the map list, if the owner wants it.
+  `restructure/maps.ps1` and its list go when `restructure/` goes.
 - **From step 4a** (its Reviewer; the Chef agrees with all four):
   `EvictRuntimeState.generateTerrain` reads like the generator itself; it
   is console `oregen gen`, picks the seed and calls back into the plugin.
@@ -3157,6 +4864,23 @@ step 5.
   The four result methods of `MatchHistory` have no match-server test of
   their own - not a name: one line each, a change for the owner to order.
   `tests/data-file/` goes when `restructure/` goes.
+- **From step 4e:** comments that describe the old shape - the class
+  comments of `TeamManager` (capture, elimination and victory are listed
+  as its own), `CoreCapture` ("only asks TeamManager ...", "TeamManager
+  calls back ..."), `HexGrid`, `HexSlot` and `HexGeometry`; line 201 of
+  `ExtinctionWave` ("TeamManager skips extinct slots"); the comment over
+  `filledHexSlots` in `map/Layout` (`{@code TeamManager.locationHexes}`).
+  Names: `isRoundActiveForSystems`, `announceEliminationIfNeeded`, the
+  `duel...` switches now on three classes, `startRound` beside
+  `beginRound` in `RoundTime`, `RoundTime` itself for what is now the
+  round's number, running flag and clock. Not names, and not done under
+  that heading: a method on the owner for each write that comes from a
+  neighbour file (`Teams`' player map, `Elimination`'s claims,
+  `RoundTime`'s two flags, `CoreCapture`'s switch); the two methods of
+  `HexGrid` nobody calls; `RoundEnd.duelWorker` beside
+  `Elimination.duelMode`. Each changes round code and is checked by the
+  round proof, so `tests/round/` should stay until they are done or
+  dropped; it goes with `restructure/` at the latest.
 
 **Collected for step 6 (docs).**
 
@@ -3164,6 +4888,12 @@ step 5.
   `MatchHistory` owns "(move-only, 1.15.25)". After step 4c it also records
   every result; the section names no other class and stays true.
 
+- `docs/GAMEPLAY.md` names `TeamManager` for what step 4e moves:
+  `TeamManager.eligibleEarlyEndTeam()` (the `/over` paragraph) and
+  `TeamManager.finishExtinction` (Extinction, "How a round ends") are
+  `RoundEnd`'s; "`TeamManager` skips extinct slots" is `HexGrid`'s count.
+  `TeamManager.assignLocked` and `releaseLocked` (the lock, "At the door")
+  stay true until the rename.
 - `docs/GAMEPLAY.md` still names paths from before step 2:
   `src/Extinction/BannedWords.java` (line 143), `core/util/MessageIdFilter`
   (173 and 197), `core/io/EnvFile` and `core/io/Secrets` (180). It also
@@ -3172,9 +4902,21 @@ step 5.
 - `docs/GAMEPLAY.md`, "Properties-only settings": after step 4b every key
   is a field of `Config`, the text says so for some of them only. It does
   not say what a bad value does - the default for that key in one half of
-  the file, the end of the load in the other (step 4b, "Two halves"). Its
-  line on `rules.unitBuildSpeedMultiplier` says the value applies; nothing
-  reads it (open point 3).
+  the file, the end of the load in the other (step 4b, "Two halves") - nor
+  why the two halves are not one: one write for all keys would change the
+  file on disk after a bad value (open point 7). This plan is deleted
+  before the merge; the paragraph is the only place the reason survives.
+  Its line on `rules.unitBuildSpeedMultiplier` says the value applies;
+  nothing reads it (open point 3).
+- `docs/GAMEPLAY.md`, map generation: what makes a seed give the same map
+  is written nowhere but in step 4d of this plan. One short paragraph: one
+  random generator for the layout and a second for the resources, each made
+  from the seed and drawn from in a fixed order; two hash sets whose order
+  is part of the result, which is why `Cell` and `Edge` keep their
+  components; the settings that change a map (walls, water, ores); and
+  that another world size moves the grid across the noise - the same
+  hexes and walls, other ore and water. The comment over the two records
+  in `map/Layout` points there.
 - `CLAUDE.md`, the owner's session, not the Coder: it says there is no
   system Java and names a bundled JDK 21; in fact a system JDK 17 is
   installed and the bundled one is 25. It names `WorkerFolder.refreshJars()`

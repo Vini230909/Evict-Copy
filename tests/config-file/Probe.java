@@ -63,7 +63,7 @@ public class Probe {
 
         // The strict half's owner: the EvictSettings object when there is one, else Config itself.
         Class<?> strict = oldSettings != null ? oldSettings : config;
-        Class<?> chances = oldSettings != null ? oldSettings : Class.forName("Extinction.map.EvictTerrainGenerator");
+        Class<?> chances = oldSettings != null ? oldSettings : Class.forName("Extinction.map.Layout");
 
         // 3 - what is in memory.
         List<String> values = new ArrayList<>();
