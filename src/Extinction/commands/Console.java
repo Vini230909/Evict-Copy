@@ -22,7 +22,6 @@ import Extinction.shared.PluginLog;
 import Extinction.players.PlayerDataManager;
 import Extinction.discord.chatlog.ChatLogReporter;
 import Extinction.map.EvictRuntimeState;
-import Extinction.map.EvictSettings;
 import Extinction.map.EvictTerrainGenerator;
 import Extinction.round.Rules;
 
@@ -39,7 +38,7 @@ public final class Console {
     private Console() {
     }
 
-    public static void register(CommandHandler handler, EvictRuntimeState runtime, EvictSettings settings, EvictTerrainGenerator terrain, LongConsumer generate, ChatLogReporter chatLogReporter, Matches matches, RoundTime roundTime, PlayerStats playerStats, Restart restart, BanLog banLog, DiscordStatus discordStatus, PlayerLock lock, Bans bans, PlayerDataManager playerDataManager, DiscordModeration discord, VpnScan scan, Mutes mutes, Warnings warnings) {
+    public static void register(CommandHandler handler, EvictRuntimeState runtime, EvictTerrainGenerator terrain, LongConsumer generate, ChatLogReporter chatLogReporter, Matches matches, RoundTime roundTime, PlayerStats playerStats, Restart restart, BanLog banLog, DiscordStatus discordStatus, PlayerLock lock, Bans bans, PlayerDataManager playerDataManager, DiscordModeration discord, VpnScan scan, Mutes mutes, Warnings warnings) {
         Commands commands = new Commands();
 
         // No argument is the status; gen, seed and auto are the old separate commands.
@@ -52,7 +51,7 @@ public final class Console {
                     String[] args = value.isEmpty() ? new String[0] : new String[]{value};
 
                     switch (action) {
-                        case "" -> runtime.showStatus(settings, terrain);
+                        case "" -> runtime.showStatus(terrain);
                         case "gen" -> runtime.generateTerrain(args, generate);
                         case "seed" -> runtime.setSeed(args);
                         case "auto" -> {

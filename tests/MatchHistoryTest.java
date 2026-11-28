@@ -71,7 +71,7 @@ public final class MatchHistoryTest {
         slot.mode = mode;
         slot.participants.add(new MatchSlot.Participant("alice", "Alice", "Alice", 0));
         slot.participants.add(new MatchSlot.Participant("bob", "Bob", "Bob", 1));
-        var chat = new Extinction.discord.chatlog.ChatLogReporter(null);
+        var chat = new Extinction.discord.chatlog.ChatLogReporter();
         Class<?> channelType = Class.forName("Extinction.discord.chatlog.ChatLogReporter$Channel");
         var constructor = channelType.getDeclaredConstructor(String.class, String.class, java.net.http.HttpClient.class);
         constructor.setAccessible(true);

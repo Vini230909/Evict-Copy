@@ -11,7 +11,6 @@ import Extinction.discord.DiscordModeration;
 import Extinction.discord.DiscordStatus;
 import Extinction.discord.chatlog.ChatLogCapture;
 import Extinction.map.EvictRuntimeState;
-import Extinction.map.EvictSettings;
 import Extinction.map.EvictTerrainGenerator;
 import Extinction.matches.WorkerFolder.AdminSync;
 import Extinction.matches.MatchMode;
@@ -84,7 +83,6 @@ public class EvictMapPlugin extends Plugin {
             "true".equals(System.getProperty("evict.duelWorker"));
 
     private final EvictRuntimeState runtime = new EvictRuntimeState();
-    private final EvictSettings settings = new EvictSettings();
     private final PlayerDataManager playerDataManager =
             new PlayerDataManager();
     private final AdminSync adminSync = new AdminSync();
@@ -117,7 +115,7 @@ public class EvictMapPlugin extends Plugin {
      * reports its chat through its chat.log file instead.
      */
     private final Extinction.discord.chatlog.ChatLogReporter chatLogReporter =
-            new Extinction.discord.chatlog.ChatLogReporter(settings);
+            new Extinction.discord.chatlog.ChatLogReporter();
 
     /** Worker only: where captured chat lines go for the hub to relay. */
     private final Extinction.discord.chatlog.ChatLogFile chatLogFile =
@@ -153,7 +151,7 @@ public class EvictMapPlugin extends Plugin {
             new BanMenu(playerDataManager, !duelWorker, this::seedBan);
 
     private final EvictTerrainGenerator terrainGenerator =
-            new EvictTerrainGenerator(settings);
+            new EvictTerrainGenerator();
 
     private final Restart restart = new Restart(matches, teamManager);
 
@@ -608,9 +606,7 @@ public class EvictMapPlugin extends Plugin {
         // in the ServerControl constructor, which has already run by now.
         MessageIdFilter.install();
 
-        // Config first: the settings' startup line prints values that now live in Config.
         Config.load();
-        settings.load();
         adminSync.load();
 
         // A duel worker has no player database of its own: it reads the hub's
@@ -763,7 +759,6 @@ public class EvictMapPlugin extends Plugin {
         Console.register(
                 handler,
                 runtime,
-                settings,
                 terrainGenerator,
                 // oregen gen regenerates the live map in place with no fresh snapshot,
                 // so connected clients only see the new terrain via the per-tile sync.

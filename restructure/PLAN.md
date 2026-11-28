@@ -64,9 +64,9 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 1b | Remove Pure matches and Nerf completely - the one step that changes behaviour | done |
 | 2 | Move every file into its folder — nothing but package, imports, access | done |
 | 3 | Join small files that belong together, folder by folder | done |
-| 4a | `commands/ConsoleCommands` dissolved: its three entries to `commands/Console`, the work to `map/EvictRuntimeState` and `round/Rules` | planned, see "Step 4a" |
-| 4b | `map/EvictSettings` dissolved into `Config` | open |
-| 4c | `players/PlayerDataManager` cut: database, playtime, match history, stored players, ladder | open |
+| 4a | `commands/ConsoleCommands` dissolved: its three entries to `commands/Console`, the work to `map/EvictRuntimeState` and `round/Rules` | done |
+| 4b | `map/EvictSettings` dissolved into `Config` | done |
+| 4c | `players/PlayerDataManager` cut: database, playtime, stored players, ladder, match history | planned, see "Step 4c" |
 | 4d | The two generators cut: layout, walls, liquids, ores | open |
 | 4e | `round/TeamManager` cut, with `CoreCapture` and `InviteManager` | open |
 | 4f | `EvictMapPlugin`, last | open |
@@ -1157,11 +1157,1380 @@ the eight lines of `generateTerrain`, `setSeed` and `showStatus` that held
 - The comment in `Commands` that names `ConsoleCommands.register()` waits
   for step 5.
 
+## Step 4b - EvictSettings
+
+`map/EvictSettings.java` (889 lines) is deleted. Its values become fields of
+`Config`, its load and its save the second half of `Config`'s. `Config`
+then reads and writes `config/evict-map-generator.properties` with the
+statements the two classes run today, in the same order. One commit.
+Nothing an admin can see changes: same keys, same file, same log lines. 96
+files become 95.
+
+Line numbers are the old file's (`git show
+HEAD:src/Extinction/map/EvictSettings.java`); for every other file they are
+`HEAD`'s, the commit of step 4a. "Unchanged" means character for character
+plus the word `static`: every moved field and method gets it, because
+`Config` is never built as an object. No `Log.` call becomes a `PluginLog.`
+call, no text is reworded, and no moved read, check or write is swapped for
+a helper of `PropertiesFile` or of today's `Config`. Order of work: the
+check of "Proving the file contract" first, run against the old code alone;
+then `Config`, the two generators, `ChatLogReporter`, `EvictRuntimeState`,
+`Console`, the plugin, the two tests; then `git rm` the old file. Nothing
+under `restructure/` or `docs/` is touched.
+
+### Two halves, and why both stay
+
+Today the file has two owners. They read, fail and write differently:
+
+| | First half - `Config` today, 20 keys | Strict half - `EvictSettings` today, 35 keys and one per port |
+|---|---|---|
+| Reads | key by key | in one go, in a fixed order |
+| A bad value | that key keeps its default and the default is written back; an ERR line only for a number out of range | the load ends there with `Could not load persistent settings. Keeping defaults.` What was read before it stays, everything after it keeps its default, nothing is written back, no summary line |
+| A number | `1,5` counts as `1.5`; a word is the default, without a line | `1,5` and a word are bad values |
+| Writes | its 20 keys onto the file as it lies on disk (`Config.save()`) | its own keys onto the file as it lies on disk |
+| Written when | at the end of its load; 13 callers while the server runs | at the end of a good load; by the three chat-mirror methods |
+
+One load that falls back key by key and one save that writes every key
+would be simpler. It would also change what lies on disk after a bad value
+and after an edit made by hand while the server runs (open point 7). So
+both halves stay, inside `Config`: `load()` runs the first half as today
+and then calls the new `loadStrict()`; `save()` is not touched;
+`saveStrict()` writes the strict keys. Both new methods are private.
+
+### Every piece of the old file
+
+A piece keeps its access word unless the table says it becomes `public`.
+
+| Lines | Piece | Goes to |
+|---|---|---|
+| 1-23, 889 | `package`, imports, class comment, class line | deleted; `Config` gains the imports it lacks |
+| 25-52 | enum `OreKind` | `Config`, nested |
+| 54-68 | records `OreSettings`, `WaterSettings` | `Config`, nested; both become `public` |
+| 70-71 | `SETTINGS_FILE` | deleted: `Config.FILE` is the same file |
+| 72-82 | the ten `DEFAULT_`, `MIN_` and `MAX_` constants | `Config` |
+| 84-87 | `fullWallPercent`, `smallWallPercent`, `openPercent`, `passagePercent` | `Config`; become `public` |
+| 89-94 | `unitBuildSpeedMultiplier`, its comment | `Config`, stays `private`; new comment |
+| 96-107 | `chatLogHubChannel`, `chatLogPortChannels`, their comment | `Config`; become `public`; new comment |
+| 109-111 | `CHAT_LOG_HUB_KEY`, `CHAT_LOG_PORT_PREFIX`, `CHAT_LOG_PORT_SUFFIX` | `Config` |
+| 113-119 | `bannedBlockNames`, its comment | `Config`, stays `private`; new comment |
+| 120-126 | `waterSettings` | `Config`; becomes `public` |
+| 128-129 | `oreSettings` | `Config`, stays `private` |
+| 131-143 | the constructor | its loop (132-142) becomes a `static { }` block directly under `oreSettings` |
+| 145-270 | `load()` | `Config.loadStrict()`, `private` |
+| 272-290, 384-414 | `setWallPercentages`, `setUnitBuildSpeedMultiplier`, `setWaterSettings`, `setOreSettings` | deleted: public, and nothing in `src` or `tests` calls them |
+| 292-300, 440-442 | `bannedBlockNames()`, `unitBuildSpeedMultiplier()` | deleted: no caller |
+| 302-306 | `compactBannedBlockSettings()` | `Config` |
+| 308-316, 420-422 | `chatLogHubChannel()`, `chatLogPortChannels()`, `water()` | deleted: their readers read the field |
+| 318-346 | `setChatLogHubChannel`, `setChatLogPortChannel`, `clearChatLog` | `Config`. They stay methods: each ends in the strict write, so no caller has to know there are two |
+| 348-382 | `readChatLogSettings` | `Config` |
+| 416-418 | `ore(OreKind)` | `Config`; becomes `public` |
+| 424-438 | `fullWallChance()`, `smallWallChance()`, `openChance()`, `passageChance()` | `map/EvictTerrainGenerator`, `private static`, directly under `chooseEdgeType` |
+| 444-490 | `compactWallSettings`, `compactUnitBuildSpeedSettings`, `compactWaterSettings`, both `compactOreSettings` | `Config` |
+| 492-621 | the five `set...WithoutSaving`, `splitBannedBlockNames`, `normalizeBlockName` | `Config` |
+| 623-683 | `validatePositiveFinite`, `validateRange`, `validateIntRange`, `validatePercentage` | `Config` |
+| 685-711, 727-735 | `readDouble`, `readInt`, `readString` | `Config` |
+| 713-725 | `readBoolean` | deleted: private, no caller |
+| 737-778 | `legacyWaterPatchAttemptsPerHex`, `legacyLargePatchChancePercent` | `Config` |
+| 780-872 | `save()` | `Config.saveStrict()`, `private` |
+| 874-888 | `oreProperty`, `formatPercent`, `formatNumber` | `Config` |
+
+The lines of the moved text that change - the whole list:
+
+| Old line | Was | Becomes |
+|---|---|---|
+| 145 | `public void load() {` | `private static void loadStrict() {` |
+| 780 | `private void save() {` | `private static void saveStrict() {` |
+| 146, 150, 157, 781, 792, 864 | `SETTINGS_FILE` | `FILE` |
+| 147, 251, 321, 334, 345 | `save();` | `saveStrict();` |
+| 865 | `"EvictMapGenerator persistent settings"` | `COMMENT` |
+| 791 | `// Starts from the file so keys owned by Config (or unknown here) are never dropped.` | `// Starts from the file so the first half's keys and unknown keys are never dropped.` |
+| 425, 429, 433, 437 | `return fullWallPercent / 100d;` and its three siblings | in the generator, with `Config.` in front of the field |
+
+Everything else arrives unchanged: the comments at 250 and 379, the comment
+blocks above the three chat-mirror methods and `readChatLogSettings`, and
+`Extinction.round.Attrition.` and `Extinction.Config.` written out in full
+in the summary line (255, 256, 259).
+
+### `Config` afterwards
+
+- **Imports added:** `arc.util.Log`; `java.io.FileInputStream`,
+  `java.io.FileOutputStream`, `java.io.IOException`; `java.util.Collection`,
+  `java.util.EnumMap`, `java.util.LinkedHashSet`, `java.util.Map`,
+  `java.util.TreeMap`. Not `java.util.Set`: only a deleted getter used it.
+- **The comment above `FILE`** (line 12 of `Config`) becomes `// One file,
+  written in two halves: save() and saveStrict(). Each keeps every key it
+  does not write.`
+- **Where the pieces stand:** the types, constants and fields as one block
+  after `extinctionTerrainChangesPerTick`, before the private constructor;
+  the methods as one block after `percent`, at the end of the class. Both
+  blocks keep the old file's order.
+
+A comment that starts with `// lines` stands for those lines of the old
+file and is not typed; every other comment is typed as it stands.
+
+```java
+    public static int extinctionTerrainChangesPerTick = 120;
+
+    // The strict half: walls, water, ores, the chat mirror's channels, and two values nothing reads.
+    // loadStrict() reads it in one go and stops at the first bad value; saveStrict() writes it, and only it.
+
+    // The six ores and the noise each starts with: scale, threshold, octaves, falloff.
+    // lines 25-68: OreKind, OreSettings, WaterSettings
+
+    // lines 72-82: the ten constants
+
+    // Walls between neighbouring hexes, in percent; the four add up to 100.
+    // lines 84-87
+
+    // Unit build speed: loaded, saved, printed by 'oregen' and copied into every match server; read by nothing.
+    // line 94
+
+    // Discord chat mirror: the hub's channel id and one per match-server port; blank or missing = not mirrored.
+    // The bot token is in the secrets file, never here. A match server's copy of the file carries no channel id.
+    // lines 106-107, 109-111
+
+    // Banned block ids: the hub writes its live list into every match server's copy of the file.
+    // Nothing reads it but the start-up line.
+    // line 119
+
+    // Water patches: tries per hex, the normal size, the chance of a large one and its size.
+    // lines 120-126
+
+    // lines 128-129
+    static {
+        // lines 132-142
+    }
+
+    private Config() {
+    }
+
+    // Reads the file, then writes it back so a new key appears in it at once.
+    public static void load() {
+        // today's body, unchanged, down to its last line: save();
+
+        // The strict half last: its summary line prints the attrition values read above.
+        loadStrict();
+    }
+
+    // Writes the keys load() reads itself, and no others; the strict half has saveStrict().
+    public static void save() {
+        // today's body, unchanged
+    }
+
+    // range and percent, unchanged
+
+    // The strict half at start-up. The first bad value ends it: what was read before it stays, the rest
+    // keeps its default, nothing is written back and no summary line is printed.
+    private static void loadStrict() {
+        // lines 146-269
+    }
+
+    // lines 302-306, 318-382, 416-418, 444-711, 727-778
+
+    // Writes the strict keys, and no others.
+    private static void saveStrict() {
+        // lines 781-871
+    }
+
+    // lines 874-888
+```
+
+In `map/EvictTerrainGenerator`, under `chooseEdgeType`:
+
+```java
+    // The four wall settings as chances between 0 and 1.
+    private static double fullWallChance() {
+        return Config.fullWallPercent / 100d;
+    }
+
+    // lines 428-438 the same way: smallWallChance, openChance, passageChance
+```
+
+### Readers and writers, file by file
+
+| File, line | Today | Afterwards |
+|---|---|---|
+| `EvictMapPlugin` 14 | `import Extinction.map.EvictSettings;` | deleted |
+| 87 | the field `settings` | deleted; nothing takes its place |
+| 120 | `new ...ChatLogReporter(settings)` | `new ...ChatLogReporter()` |
+| 156 | `new EvictTerrainGenerator(settings)` | `new EvictTerrainGenerator()` |
+| 611-613 | the comment `// Config first: ...`, `Config.load();`, `settings.load();` | `Config.load();` alone |
+| 766 | the argument `settings,` of `Console.register` | deleted |
+| `commands/Console` 25 | the import | deleted |
+| 42 | the parameter `EvictSettings settings` | deleted; the other eighteen keep their order |
+| 55 | `runtime.showStatus(settings, terrain)` | `runtime.showStatus(terrain)` |
+| `map/EvictRuntimeState` 81 | `showStatus(EvictSettings settings, EvictTerrainGenerator terrain)` | `showStatus(EvictTerrainGenerator terrain)` |
+| 85 | `settings.compactUnitBuildSpeedSettings()` | `Config.compactUnitBuildSpeedSettings()`; new `import Extinction.Config;` above `import arc.util.Log;`, an empty line between |
+| `map/EvictTerrainGenerator` 8 | the import | `import Extinction.Config;` |
+| 39-44 | the field `settings`, the constructor | deleted |
+| 206 | the argument `settings` of `ResourceGenerator.generate` | deleted |
+| 268 | `ResourceGenerator.presetDescription(settings)` | `ResourceGenerator.presetDescription()` |
+| 273 | `settings.compactWallSettings()` | `Config.compactWallSettings()` |
+| 1199, 1200, 1220, 1224, 1226, 1230, 1232 | `settings.openChance()` and its siblings, seven calls | the same call without `settings.` |
+| `map/ResourceGenerator` 3 | the import | `import Extinction.Config;` |
+| 82, 191 | `createOrePresets(EvictSettings settings)`, `createOrePresets(settings)` | `createOrePresets()` |
+| 83-94 | six times `EvictSettings.OreSettings x = settings.ore(EvictSettings.OreKind.X);` | `Config.OreSettings x = Config.ore(Config.OreKind.X);` |
+| 109 | the parameter type `EvictSettings.OreSettings` | `Config.OreSettings`; the parameter keeps its name |
+| 186 | the parameter `EvictSettings settings` of `generate` | deleted |
+| 203 | `settings.water()` | `Config.waterSettings` |
+| 224-228 | `presetDescription(EvictSettings settings)`, `settings.compactOreSettings()`, `settings.compactWaterSettings()` | `presetDescription()`, `Config.compactOreSettings()`, `Config.compactWaterSettings()` |
+| 241, 307 | the parameter type `EvictSettings.WaterSettings` | `Config.WaterSettings` |
+| `discord/chatlog/ChatLogReporter` 8 | the import | `import Extinction.Config;` |
+| 120, 142-144 | the field `settings`, the constructor | deleted; the class keeps the constructor without arguments Java gives it |
+| 159, 160 | `settings.chatLogHubChannel()` | `Config.chatLogHubChannel` |
+| 164 | `settings.chatLogPortChannels().entrySet()` | `Config.chatLogPortChannels.entrySet()` |
+| 328, 353 | `settings.setChatLogHubChannel(...)` | `Config.setChatLogHubChannel(...)`, same argument |
+| 341, 359 | `settings.setChatLogPortChannel(...)` | `Config.setChatLogPortChannel(...)`, same arguments |
+| 365 | `settings.clearChatLog()` | `Config.clearChatLog()` |
+
+What the generators read afterwards: the four wall fields through the four
+moved one-line methods; `Config.ore(kind)` and `Config.waterSettings`, typed
+`Config.OreSettings` and `Config.WaterSettings`; the three status texts.
+They read at the moment a map is generated, the reporter when it starts and
+when a console command arrives - as today. No value of `Config` is copied
+into a field, a constant or a constructor.
+
+### Every key
+
+No key is renamed, added or dropped. A fresh file holds 55: 20 and 35.
+
+**First half - not touched by this step, listed so the table is the whole
+file.** yes/no: no key - the default; otherwise yes only for the word `true`
+(any case, spaces around it ignored). text: no key - the default; trimmed.
+whole and number: no key, or not a number - the default, without a line; a
+comma counts as a point; out of range - the ERR line `<name> must be between
+<least> and <most>.` and the default.
+
+| Key | `Config` field | Kind | Default in the file | Check, and the name in its ERR line | `all-set` |
+|---|---|---|---|---|---|
+| `moderation.wordFilter` | `wordFilter` | yes/no | `true` | - | `false` |
+| `moderation.vpnScan` | `vpnScan` | yes/no | `true` | - | `false` |
+| `moderation.vpnLock` | `vpnLock` | yes/no | `true` | - | `false` |
+| `moderation.banAppealUrl` | `banAppealUrl` | text | empty | - | `https://discord.gg/example` |
+| `moderation.banBackfillDone` | `banBackfillDone` | yes/no | `false` | - | `true` |
+| `discord.webhook.url` | `discordWebhookUrl` | text | empty | - | `https://discord.com/api/webhooks/1/a` |
+| `discord.message.id` | `discordMessageId` | text | empty | - | `555` |
+| `discord.banlog.webhook.url` | `discordBanLogWebhookUrl` | text | empty | - | `https://discord.com/api/webhooks/2/b` |
+| `discord.commands.guild` | `discordCommandGuild` | text | empty | - | `666` |
+| `discord.commands.role` | `discordCommandRole` | text | empty | - | `777` |
+| `duel.server.ip` | `duelServerIp` | text | empty | - | `203.0.113.5` |
+| `duel.server.port` | `duelServerPort` | whole | `6568` | 1 to 65535, `Duel base port` | `7000` |
+| `duel.maxWorkers` | `duelMaxWorkers` | whole | `4` | 1 to 10, `Duel max workers` | `6` |
+| `duel.worker.map` | `duelWorkerMap` | text | `evict-map` | blank is the default | `other-map` |
+| `duel.worker.jar` | `duelWorkerJar` | text | `server-release.jar` | the one text that is not trimmed | `server.jar` |
+| `attrition.core.tier1To3Percent` | `attritionCoreTier1To3Percent` | number | `40.0` | 0 to 100, `T1-T3 core attrition`; older key `attrition.tier1To3Percent` | `41` |
+| `attrition.core.tier4Percent` | `attritionCoreTier4Percent` | number | `18.0` | 0 to 100, `T4 core attrition`; older key `attrition.tier4Percent` | `19` |
+| `attrition.core.tier5Percent` | `attritionCoreTier5Percent` | number | `9.0` | 0 to 100, `T5 core attrition`; older key `attrition.tier5Percent` | `10` |
+| `attrition.range.percent` | `attritionRangePercent` | number | `20.0` | 0 to 100, `Range attrition` | `21` |
+| `extinction.terrainChangesPerTick` | `extinctionTerrainChangesPerTick` | whole | `120` | 1 to 4096, `Extinction terrain changes per tick` | `240` |
+
+An older attrition key is read, the same way, when its new key is missing
+or not a number.
+
+**Strict half - moved.** number and whole: no key, or an empty value - the
+value in memory, which is the default. Otherwise the trimmed text must be a
+number as Java reads it (`Double.parseDouble`, `Integer.parseInt`): a comma,
+a word, or `1.5` for a whole number is a bad value. Out of range is a bad
+value too; the table gives the exception's message. text: no key - the
+value in memory; trimmed.
+
+| Key | Today in `EvictSettings` | In `Config` | Default in the file | Check | `all-set` |
+|---|---|---|---|---|---|
+| `wall.fullPercent` | `fullWallPercent`, read through `fullWallChance()` | `fullWallPercent` | `25.0` | 0 to 100: `full-wall must be between 0 and 100.` | `40` |
+| `wall.smallPercent` | `smallWallPercent`, `smallWallChance()` | `smallWallPercent` | `25.0` | `small-wall must be ...` | `30` |
+| `wall.openPercent` | `openPercent`, `openChance()` | `openPercent` | `25.0` | `open must be ...` | `20` |
+| `wall.passagePercent` | `passagePercent`, `passageChance()` | `passagePercent` | `25.0` | `passage must be ...`; then the four together: within 0.0001 of 100, else `Wall percentages must add up to exactly 100.` | `10` |
+| `rules.unitBuildSpeedMultiplier` | `unitBuildSpeedMultiplier`; its getter has no caller | `unitBuildSpeedMultiplier`, private | `1.4` | 0 to 100: `Unit build speed multiplier must be between 0.0 and 100.0.` | `2.5` |
+| `water.patchAttemptsPerHex` | `waterSettings`, read through `water()` | `waterSettings.patchAttemptsPerHex()` | `1.0` | 0 to 5: `Water patch tries per hex must be between 0.0 and 5.0.`; older keys below | `2.5` |
+| `water.normalPatchTiles` | the same record | `waterSettings.normalPatchTiles()` | `3` | whole, 1 to 64: `Water normal patch tiles must be between 1 and 64.` | `5` |
+| `water.largePatchChancePercent` | the same record | `waterSettings.largePatchChancePercent()` | `13.33` | 0 to 100: `Water large patch chance must be between 0 and 100.`; older keys below | `40` |
+| `water.largePatchTiles` | the same record | `waterSettings.largePatchTiles()` | `8` | whole, 1 to 64: `Water large patch tiles must be ...` | `12` |
+| `ore.<kind>.scale` | `oreSettings`, read through `ore(kind)` | `ore(kind).scale()` | by kind, below | above 0: `<kind> scale must be greater than 0.` | below |
+| `ore.<kind>.threshold` | the same | `ore(kind).threshold()` | below | 0 to 1: `<kind> threshold must be between 0.0 and 1.0.` | below |
+| `ore.<kind>.octaves` | the same | `ore(kind).octaves()` | below | above 0: `<kind> octaves must be greater than 0.` | below |
+| `ore.<kind>.falloff` | the same | `ore(kind).falloff()` | below | 0 to 1: `<kind> falloff must be between 0.0 and 1.0.` | below |
+| `discord.chatlog.hub.channel` | `chatLogHubChannel`, `chatLogHubChannel()` | `chatLogHubChannel` | empty | none | `111111111111111111` |
+| `discord.chatlog.port.<port>.channel` | `chatLogPortChannels`, `chatLogPortChannels()` | `chatLogPortChannels` | no key | found by its beginning `discord.chatlog.port.` and its end `.channel`. What stands between must be a whole number, else the key is passed over without a line. The value is trimmed; an empty one is not taken | four lines: port `6568` = `222222222222222222`, port `7000` = `333333333333333333`, port `abc` = `444444444444444444`, port `6569` = empty |
+| `rules.bannedBlocks` | `bannedBlockNames`; its getter has no caller | `bannedBlockNames`, private | empty | none: cut at the commas, each name trimmed, empty and repeated names dropped, order kept | ` router, ,sorter,router` |
+
+| Kind, in this order | scale | threshold | octaves | falloff | `all-set`, same order |
+|---|---|---|---|---|---|
+| `copper` | `29.94` | `0.82` | `3.1` | `0.13` | `30.94`, `0.72`, `4.10`, `0.03` |
+| `lead` | `27.44` | `0.83` | `3.1` | `0.16` | `28.44`, `0.73`, `4.10`, `0.06` |
+| `coal` | `24.95` | `0.83` | `1.71` | `0.2` | `25.95`, `0.73`, `2.71`, `0.10` |
+| `titanium` | `27.44` | `0.86` | `1.98` | `0.12` | `28.44`, `0.76`, `2.98`, `0.02` |
+| `thorium` | `29.94` | `0.88` | `2.2` | `0.14` | `30.94`, `0.78`, `3.20`, `0.04` |
+| `scrap` | `24.95` | `0.83` | `2.34` | `0.17` | `25.95`, `0.73`, `3.34`, `0.07` |
+
+**Older keys of the strict half.** Read as stand-ins only; never written,
+never removed from the file. Each is read *before* its new key is looked
+at, so an older key that is not a number is a bad value even when the new
+key is there.
+
+| New key missing or empty | Stand-in |
+|---|---|
+| `water.patchAttemptsPerHex` | `water.patchAttemptsPercentPerHex`, or if that is missing or empty `water.patchAttemptsPercent`: a percentage, divided by 100 |
+| `water.largePatchChancePercent` | `water.largePatchWeight`, with `water.smallPatchWeight` and `water.mediumPatchWeight` (missing = 0): large x 100 / (small + medium + large). A sum of 0 or less: the value in memory |
+
+### Start-up, case by case
+
+```text
+bootstrap() today                      bootstrap() afterwards
+  Config.load()                          Config.load()
+    read the 20 keys                       read the 20 keys              untouched
+    Config.save()                          save()                        untouched
+  settings.load()                          loadStrict()                  lines 146-269
+    no file? write, "Created", return        the same
+    read the strict keys, in order           the same
+    save()                                   saveStrict()                lines 781-871
+    summary line                             the same
+  adminSync.load()                       adminSync.load()
+```
+
+The same statements in the same order; nothing ran between the two loads
+today either. What changes is where the values are held.
+
+| Case | First half | Strict half | In memory afterwards | File afterwards | Log lines, in order |
+|---|---|---|---|---|---|
+| A good file | reads its keys, writes them back | reads its keys, writes them back | the file's values | every key of both halves, numbers as Java writes them (`40` becomes `40.0`); older keys and keys nobody knows still there; comment lines an admin typed gone, as always | the summary line |
+| No file | nothing to read; writes the file with its 20 keys | the file is there now: reads it, adds its 35 keys | every default | 55 keys | the summary line, with the defaults. `Created persistent settings file` is not printed |
+| No file, and it cannot be written | ERR `Could not write ...` (or `Could not create directory: ...`) | still no file: tries its own write, says `Created persistent settings file: ...`, returns | every default | none | the first half's ERR; ERR `Could not save persistent settings.` (or `Could not create settings directory: ...`); `Created persistent settings file: ...`; no summary line |
+| One bad value among the strict keys | as in a good file | ends at the bad value | first half: the file's values. Strict half: what was read before the bad value is the file's, the rest is default | as the first half left it: every strict key as the admin typed it, the bad one included | ERR `Could not load persistent settings. Keeping defaults.` with the exception; no summary line |
+| One bad value among the first half's keys | that key keeps its default; the default is written over the bad value | as in a good file | the default for that key, the file's value for every other | as in a good file, the default in the bad value's place | the ERR line if the value was a number out of range, none if it was a word; then the summary line |
+
+- **What "before the bad value" means.** The strict half reads in this
+  order: the four walls (read, then checked together); unit build speed;
+  water (four read, older keys first, then checked together); copper, lead,
+  coal, titanium, thorium, scrap (four each); the chat mirror's channels;
+  the banned blocks. The last two cannot fail and come last, so any bad
+  value leaves the chat mirror without channels for that run.
+- **After a bad strict value, while the server runs.** A `Config.save()`
+  leaves the strict keys in the file as they are. A `chatlog` command
+  writes every strict key from memory: defaults over whatever was not read,
+  an empty hub channel included. Both as today (open point 7).
+- **A file Java cannot read at all** (a broken `\u` escape) stops the first
+  half with an exception; the strict half is never reached. As today.
+- **The third case corrects the outline,** which called the "Created"
+  branch unreachable. It is reached when the first half could not write the
+  file. It moves with the rest.
+
+**The one difference.** The two ERR lines that carry an exception print its
+stack trace. Its first line - the text, the kind of exception, its message -
+is the same; the `at ...` lines below name `Extinction.Config` instead of
+`Extinction.map.EvictSettings`, as after every move since step 2.
+
+### Writing the file
+
+| Writer | Called | Keys it sets |
+|---|---|---|
+| `Config.save()`, not touched | at the end of the first half's load; after `wordfilter`, `vpn`, `banlog`, `discordstatus`, `discordcommands`, the status message's new id, the one-time ban import (13 callers, none touched) | the 20, in the order of the first table |
+| `Config.saveStrict()`, moved | at the end of a good strict load; by `setChatLogHubChannel`, `setChatLogPortChannel`, `clearChatLog` (console `chatlog hub`, `chatlog <port>`, `chatlog off`, `chatlog setup`) | the four walls, unit build speed, the hub channel, one key per port in memory (rising), the banned blocks, the four water keys, then for each ore in its order scale, threshold, octaves, falloff |
+
+- **Each write** reads the file fresh from disk, sets its own keys and
+  writes back everything it read. The other half's keys, older keys and
+  keys nobody knows stay, as text.
+- **Numbers:** `Double.toString` (always with a point: `25` is written
+  `25.0`), `Integer.toString`, `Boolean.toString`. Channel ids and names as
+  they are; banned blocks joined by `,` without a space.
+- **A port's key** is set for every port in memory and never taken out:
+  `chatlog <port> off` leaves it in the file (open point 4).
+- **The first two lines** are `#EvictMapGenerator persistent settings` and
+  the date of the write.
+- **The order of the lines below** is Java's, not the plugin's. On Java 17
+  it follows a hash table and so depends on the order in which the file was
+  read and new keys were set; from Java 18 on the lines are sorted by key.
+  Because of Java 17 the sequence at start-up stays what it is: first half
+  read and written, file read again, strict keys set in the order above,
+  written.
+- A file written by the new code is then byte for byte what the old code
+  writes from the same file, except the date line.
+
+### Log lines
+
+Every line `EvictSettings` prints. All five stay `Log.` calls with the
+prefix typed out.
+
+| Line | Level | Old line | Afterwards in | Printed when |
+|---|---|---|---|---|
+| `[EvictMapGenerator] Loaded persistent settings: coreAttrition=@; rangeAttrition=@; walls=@; water=@; extinctionTerrain=@; unitBuildSpeed=@; bannedBlocks=@; ores=@` | info | 253 | `loadStrict` | after a good strict load and its write |
+| `[EvictMapGenerator] Could not load persistent settings. Keeping defaults.` and the exception | err | 265 | `loadStrict` | at the first bad strict value |
+| `[EvictMapGenerator] Created persistent settings file: @` | info | 148 | `loadStrict` | the file is still missing after the first half's write |
+| `[EvictMapGenerator] Could not create settings directory: @` | err | 784 | `saveStrict` | the folder cannot be made |
+| `[EvictMapGenerator] Could not save persistent settings.` and the exception | err | 867 | `saveStrict` | the write fails |
+
+The summary line keeps its eight values in their order:
+`Attrition.coreSummary()`, `Attrition.rangeSummary()`,
+`compactWallSettings()`, `compactWaterSettings()`,
+`extinctionTerrainChangesPerTick`, `compactUnitBuildSpeedSettings()`,
+`compactBannedBlockSettings()`, `compactOreSettings()`. The three `oregen`
+status lines that show a status text (`unit build speed: @`, `resources: @`,
+`edge weights: @`) stay where they are and ask `Config` for it. The first
+half's lines are not touched.
+
+### Match servers
+
+`matches/WorkerFolder` is not touched. At every spawn `provision` calls
+`copySettingsFile`. It reads the hub's file from disk, not from memory;
+blanks `duel.server.ip`; sets `rules.bannedBlocks` to the blocks banned on
+the hub at that moment; drops every key that begins with `discord.`; and
+writes the rest to `duel-workers/duel-<port>/config/` under the comment
+`Evict synced hub generation settings`. No hub file: nothing is copied.
+
+The match server then runs the same `Config.load()` on its copy. The first
+half writes its five `discord.*` keys back empty, the strict half adds an
+empty `discord.chatlog.hub.channel`, reads `rules.bannedBlocks`, prints it
+in the summary line and writes it back. `rules.unitBuildSpeedMultiplier`
+travels with the copy. Both keys stay what they are - loaded, saved,
+printed, copied, read by nothing (open point 3). The copy is made from the
+hub's file, so the same file on the hub is the whole proof; the case
+`match-server` below runs such a copy through both jars.
+
+### Tests and docs
+
+| File, line | Today | Afterwards |
+|---|---|---|
+| `tests/PlayMenuTest.java` 49 | `new ChatLogReporter(null)` | `new ChatLogReporter()` |
+| `tests/MatchHistoryTest.java` 74 | `new Extinction.discord.chatlog.ChatLogReporter(null)` | `new Extinction.discord.chatlog.ChatLogReporter()` |
+
+No assertion changes. Neither test calls a reporter method that reads or
+writes a channel - with `null` it would have failed today - so neither
+starts writing a settings file. The nine `test-*.ps1` stay nine. No doc
+changes: `docs/GAMEPLAY.md` names the keys and `Config`, never
+`EvictSettings`.
+
+### Expected differences
+
+`restructure/verify.sh` ends with one failed check. The build passes, the
+nine tests pass, the servers boot, `smoke-before.txt` is identical: the
+same 88 commands in the same order, the same five map lines.
+
+`inventory-before.txt`: exactly two lines change their count, 2251 lines
+stay 2251. Anything else is a finding.
+
+```text
+before   2	"EvictMapGenerator persistent settings"
+after    1	"EvictMapGenerator persistent settings"
+before   3	"config/evict-map-generator.properties"
+after    2	"config/evict-map-generator.properties"
+```
+
+Both for one reason: `Config` and `EvictSettings` each typed the file's
+path and its comment line; in one class they are typed once. (The third
+path is `WorkerFolder`'s.) This also corrects the outline. The four setters
+nobody calls, the five getters and `readBoolean` hold no text and no
+number, so deleting them changes no line; the "Created" branch stays. The
+list could be kept identical by typing path and comment twice inside
+`Config`; a reader would then take them for two files. Not recommended.
+
+### Proving the file contract
+
+New in this step: `tests/config-file/`, built by the Coder first, rerun by
+the Reviewer. It feeds the same properties files to two jars and compares
+everything that comes out. `verify.sh` does not run it by itself: its
+script is not called `test-*.ps1`, and it needs a second jar. It goes when
+`restructure/` goes.
+
+**`tests/config-file/Probe.java`** - one file, no package, reflection only,
+so the same file runs against a jar that has `Extinction.map.EvictSettings`
+and one that has not. It runs in a folder that holds
+`config/evict-map-generator.properties`, or none, and writes nine files:
+
+| # | Does | Writes |
+|---|---|---|
+| 1 | takes over `arc.util.Log.logger`, colours off | - |
+| 2 | start-up: `Config.load()`; then, only if the class `EvictSettings` exists, `new EvictSettings().load()` | `1-start.properties` |
+| 3 | reads what is in memory: the 20 fields of the first table by name; `compactWallSettings`, `compactWaterSettings`, `compactUnitBuildSpeedSettings`, `compactOreSettings`; the hub channel and the port channels; `ore(kind)` for the six kinds and the water record, as Java prints a record; the four wall chances. Each from the `EvictSettings` object when there is one, else from `Config` (the chances: from `EvictTerrainGenerator`); a method of that name if there is one, else the field; `setAccessible` where it is not public | `values.txt` |
+| 4 | `Config.save()` | `2-save.properties` |
+| 5 | `setChatLogPortChannel(0, "")` - it changes nothing and writes every strict key as it is in memory | `3-strict.properties` |
+| 6 | `setChatLogHubChannel(" 999 ")`; `setChatLogPortChannel(6570, "888")`; `setChatLogPortChannel(6570, "")`; `clearChatLog()` | `4-hub`, `5-port`, `6-port-off`, `7-off`, each `.properties` |
+| 7 | - | `log.txt`: every log line as level and text; of a stack trace only the lines that do not begin with a tab |
+
+A `.properties` output is the settings file as it lies on disk at that
+moment, without its second line (the date); the word `missing` if there is
+no file.
+
+**`tests/config-file/cases/`** - eleven cases, ten files. "Must show" is
+what the old jar gives; it was tried on today's jar.
+
+| Case | Content | Must show |
+|---|---|---|
+| `missing` | no file | 55 keys written; the summary line with the defaults |
+| `defaults` | the 56 lines the old jar writes from nothing (`1-start.properties` of `missing`) | the same 55 keys with the same values come back |
+| `all-set` | every key of both tables at its `all-set` value, the four port lines, `my.own.note=keep me`, and one comment line | `walls=full-wall=40%, small-wall=30%, open=20%, passage=10%` and `bannedBlocks=router, sorter` in the summary line; `rules.bannedBlocks=router,sorter`, the note and all four port lines in the file; ports 6568 and 7000 in memory; the chances 0.4, 0.3, 0.2, 0.1 |
+| `old-keys` | `attrition.tier1To3Percent=33`, `attrition.tier4Percent=12.5`, `attrition.tier5Percent=4`, `water.patchAttemptsPercentPerHex=250`, `water.largePatchWeight=1`, `water.smallPatchWeight=2`, `water.mediumPatchWeight=1` | attrition 33, 12.5, 4; 2.5 tries per hex; large patches 25%; the seven old keys still in the file beside the new ones |
+| `old-and-new` | `water.patchAttemptsPerHex=2`, `water.patchAttemptsPercent=150`, `water.largePatchChancePercent=50`, `water.largePatchWeight=0`, `water.smallPatchWeight=0` | the new keys win: 2 and 50 |
+| `bad-ore` | walls `40`, `30`, `20`, `10`; `ore.copper.scale=31`, `ore.lead.scale=abc`, `ore.titanium.scale=33`; `discord.chatlog.hub.channel=111111111111111111`; `discord.chatlog.port.6568.channel=222222222222222222`; `rules.bannedBlocks=router` | one log line, `Could not load persistent settings. Keeping defaults.` with `NumberFormatException: For input string: "abc"`; `1-start` still holds `ore.lead.scale=abc`; `3-strict` holds the walls and `ore.copper.scale=31.0` from the file, `ore.lead.scale=27.44`, `ore.titanium.scale=27.44`, an empty hub channel and empty banned blocks |
+| `bad-wall-sum` | walls `40`, `30`, `20`, `5`; `rules.unitBuildSpeedMultiplier=2` | `Wall percentages must add up to exactly 100.`; nothing of the strict half taken, build speed stays 1.4 |
+| `bad-comma` | `rules.unitBuildSpeedMultiplier=2`, `ore.copper.threshold=0,8`, `attrition.range.percent=12,5` | range attrition 12.5 - the first half takes the comma; the strict half ends at copper, build speed 2.0 taken |
+| `bad-old-key` | walls `40`, `30`, `20`, `10`; `water.patchAttemptsPerHex=2`; `water.patchAttemptsPercentPerHex=abc`; `ore.copper.scale=31` | the load ends at the old key although the new one is there: walls taken, water and ores default |
+| `bad-first-half` | `duel.server.port=abc`, `duel.maxWorkers=50`, `attrition.range.percent=150`, `attrition.core.tier4Percent=x`, `extinction.terrainChangesPerTick=0`, `moderation.wordFilter=yes`, `duel.worker.map=` and three spaces, `duel.worker.jar= spaced.jar ` | three ERR lines (`Duel max workers`, `Range attrition`, `Extinction terrain changes per tick`), then the summary line; every bad value replaced by its default in the file; `moderation.wordFilter=false`; the jar name keeps its last space |
+| `match-server` | first line `#Evict synced hub generation settings`; `defaults` without its six `discord.` lines; `rules.bannedBlocks=router,sorter` | the six `discord.` keys come back empty; `bannedBlocks=router, sorter` in the summary line |
+
+**`tests/config-file/compare.ps1 -Old <jar> [-New <jar>]`** - `-New` is
+`build/libs/EvictMapGenerator.jar` unless given. For each jar and each case
+it makes a fresh folder under `build/config-file/<guid>/`, puts the case
+file into its `config/` (not for `missing`) and runs the probe there with
+`java -cp "<jar>;<the Mindustry jar from the Gradle cache>" Probe.java`,
+Java found the way the other test scripts find it. Then it compares the
+nine files of each case, old against new, byte for byte. It prints every
+file that differs, or `PASS: 11 cases, both jars read and write the
+settings file alike`, and ends with 1 on a difference.
+
+How it is run. `HEAD` is the commit before this step as long as the step
+is only staged:
+
+```bash
+mkdir -p build/config-file/before
+git archive HEAD | tar -x -C build/config-file/before
+(cd build/config-file/before && ./gradlew jar --console=plain -q)
+OLD=build/config-file/before/build/libs/EvictMapGenerator.jar
+JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-17.0.19.10-hotspot" pwsh -NoProfile -File tests/config-file/compare.ps1 -Old $OLD
+pwsh -NoProfile -File tests/config-file/compare.ps1 -Old $OLD
+```
+
+Twice on purpose: once on a Java 17, where the order of the lines follows
+the order of the writes, once on the newer Java the other checks use.
+Before any source file is edited, the Coder runs it with the old jar on
+both sides: it must pass, and the "must show" column must be true in its
+output. The Reviewer checks that column too - a probe that sees nothing
+passes as well.
+
+### What the Reviewer compares
+
+The lines of the old file that did not arrive, and the lines of the new
+`Config` that came from nowhere. Access words are left out of the
+comparison, because every moved piece gains `static`:
+
+```bash
+mkdir -p build/verify
+flat() { tr -d '\r' | sed -E 's/^[ \t]+//; s/\b(public|private|static|final) //g' | grep -v '^$' | LC_ALL=C sort; }
+git show HEAD:src/Extinction/map/EvictSettings.java | flat > build/verify/4b-old.txt
+cat src/Extinction/Config.java src/Extinction/map/EvictTerrainGenerator.java | flat > build/verify/4b-new.txt
+LC_ALL=C comm -23 build/verify/4b-old.txt build/verify/4b-new.txt
+
+{ git show HEAD:src/Extinction/Config.java; git show HEAD:src/Extinction/map/EvictSettings.java; } | flat > build/verify/4b-both.txt
+flat < src/Extinction/Config.java | LC_ALL=C comm -13 build/verify/4b-both.txt -
+```
+
+The first prints only what this plan names as deleted or changed: the frame
+of the class (package line, `import java.util.Set;`, class comment, class
+line, the constructor's head); the two lines of `SETTINGS_FILE` and the six
+that use it; the `store` line; eight of the nine `save();`; the three
+replaced comment blocks and the comment of line 791; what is left of the
+four setters, the five getters and `readBoolean`; the four `return ... /
+100d;` lines.
+
+The second prints only: the new comments of this plan; the heads of
+`loadStrict` and `saveStrict`; `loadStrict();`; five `saveStrict();`; a
+lone `{`, the head of the `static` block; the six lines with `FILE`;
+`properties.store(output, COMMENT);`.
+
+Then by eye: the table "Readers and writers" against `git diff`, and the
+risks below. Files in the step: `Config` and six other source files
+changed (the plugin, `Console`, `EvictRuntimeState`, the two generators,
+`ChatLogReporter`), `EvictSettings` deleted, two tests changed,
+`tests/config-file/` new. No other file.
+
+### Where it could go wrong without anyone noticing
+
+1. **A helper swapped in.** The strict half's `readDouble`, `readInt`, its
+   four `validate...` and its own write look like doubles of
+   `PropertiesFile.getDouble`, `Config.percent` and `PropertiesFile.save`.
+   They are not: comma or no comma, default or exception, other log lines.
+   All move as they are.
+2. **`save()` or `saveStrict()`.** Five calls become `saveStrict()` (old
+   lines 147, 251, 321, 334, 345). The one in `load()` and the thirteen
+   outside stay `save()`. A mix-up shows only after a bad value or an edit
+   by hand.
+3. **The order in `load()`:** the first half, `save()`, then
+   `loadStrict()`. The strict half must find the file the first half
+   wrote, and its summary line prints the first half's values.
+4. **`Log` or `PluginLog`.** Five calls (old lines 148, 253, 265, 784,
+   867). `PluginLog` would print the prefix twice.
+5. **A value read too early.** The plugin builds the generator and the
+   reporter before `Config.load()` runs. Today both keep the settings
+   object and ask it later. A `Config` value put into a field, a constant
+   or a constructor of `EvictTerrainGenerator`, `ResourceGenerator` or
+   `ChatLogReporter` would be the default for good.
+6. **The four wall chances.** All four defaults are 25, so `openChance()`
+   reading `passagePercent` changes no map the server check builds. The
+   probe reads them at 40, 30, 20, 10; the Reviewer reads the four lines.
+7. **Map generation.** No random call is added, dropped or moved; a chance
+   is still `percent / 100d`. The map lines of `smoke-before.txt` cover the
+   defaults, and the ore defaults differ by ore, so a mixed-up ore shows
+   there.
+8. **A match server** builds a `ChatLogReporter` and never starts it; it
+   must not touch `Config`'s channels on the way. The plugin still hands
+   `Console.register` a `null` there.
+9. **The plugin's fields.** `settings` leaves the list. It registered
+   nothing - no menu, no event - so no menu number moves.
+10. **`Config` as a class.** It now builds the ore table when it is first
+    touched. Nothing else may happen then: no file read or written before
+    `load()`, or every test that sets a `Config` field starts writing a
+    settings file.
+
+### Left as it is, on purpose
+
+- **Two halves in `Config`,** with two writes and three methods that set a
+  channel, where rule 4 says one config and no setter. Making them one
+  changes the file on disk in the cases of open point 7; that is the
+  owner's decision, after the restructure.
+- **Names.** The moved fields keep their names (`fullWallPercent` for
+  `wall.fullPercent`), where the rest of `Config` mirrors its keys; five
+  checkers are still called `...WithoutSaving`; `Extinction.Config.` is
+  written out in full inside `Config`. Step 5.
+- **A check that can no longer fail:** `setOreSettingsWithoutSaving` refuses
+  a missing ore kind; only a deleted setter could pass one.
+- **`WorkerFolder` types the file's path itself** instead of asking
+  `Config`.
+- **`Config` has about 900 lines.** One topic; the old file's one-argument-
+  per-line layout moves with it.
+
+## Step 4c - PlayerDataManager
+
+`players/PlayerDataManager.java` (1283 lines) is deleted. Its work goes to
+five files of the same folder, three of them new. One commit. No statement
+that reaches `config/evict-players.db` changes: the same SQL texts, run in
+the same order, on the same one thread. Nothing a player or an admin can
+see changes, and both `-before` lists stay as they are. 95 files become 97.
+
+| Topic | Goes to |
+|---|---|
+| the file, the one writer thread and its queue, the tables `players` and `player_names`, the match-server switch, shutdown | new `players/PlayerDb` |
+| sessions and playtime, and what a session writes into a player's row | new `players/Playtime` |
+| finding a stored player by name or UUID, the record `PlayerInfo` | new `players/StoredPlayers` - a correction, see below |
+| the stored ratings, the top list, setting an ELO, "a rating changed" | `players/Leaderboard` |
+| recording a finished match | `players/MatchHistory` |
+
+Line numbers are the old file's (`git show
+HEAD:src/Extinction/players/PlayerDataManager.java`); for every other file
+they are `HEAD`'s, the commit of step 4b. "Unchanged" means character for
+character; a comment block moves with the method under it. No `Log.` call
+becomes a `PluginLog.` call. No SQL text, log text or thread name is
+reworded. No method is renamed - names are step 5, and the check of
+"Proving the data contract" finds methods by their name. Order of work:
+that check first, run against the old code alone; then the five files of
+`players/`, `PlayerStats`, `History`; the callers outside the folder; the
+plugin; the three tests; then `git rm` the old file. Nothing under
+`restructure/` or `docs/` is touched.
+
+### One correction of the outline
+
+The outline put the lookup into `PlayerStats`. It cannot be built there:
+
+| Fact | Consequence |
+|---|---|
+| `BanMenu`, `Mutes` and `Warnings` search stored players, and `PlayerStats` takes `Mutes` and `Warnings` in its constructor | the lookup must exist before `PlayerStats` can |
+| `PlayerStats` registers its picker menu in its constructor | its field cannot move up without giving every menu between a new number |
+| the top list reads a row the same way the search does, and `MatchHistory` needs `Leaderboard` before `Matches` is built | the row reader must exist near the top of the plugin's list |
+
+So the lookup is an object of its own, built early: `players/StoredPlayers`,
+beside `Players` (an online player). `PlayerStats` stays what it is:
+`/info`, console `playerinfo` and `elo`. The folder gets eight files
+instead of seven, the tree 101 instead of 100.
+
+The other way, if the owner wants the seven files of the tree: the same
+class as a nested type at the end of `PlayerStats.java`. Same code, same
+plan; the search used by `/ban`, `/mute`, `/warn`, `banplayer` and the VPN
+log would then sit in the file named after `/info`. Not recommended.
+
+### Who holds what
+
+| State | Held by | Who gets a reference |
+|---|---|---|
+| the file every read goes to, the match-server switch, the writer thread and its queue | `PlayerDb` | `Playtime`, `StoredPlayers`, `Leaderboard`, `MatchHistory`, each in its constructor. `enqueue`, `deliver`, `connect`, `connectForWrite` and `readOnly` have no access word: only a file of `players/` can queue a job |
+| the open sessions, a match server's closed-off playtime, the lock | `Playtime` | `StoredPlayers` (the running session's time for a `PlayerInfo`); the plugin (join, leave, round start, the status file's playtime); `WorkerReports` (playtime from a match server) |
+| the "a rating changed" callback | `Leaderboard` | `MatchHistory` runs it after a Ranked result; the plugin sets it |
+| nothing of their own | `StoredPlayers`, `MatchHistory` | - |
+
+The plugin builds them where `playerDataManager` stands, in this order:
+
+```java
+    private final EvictRuntimeState runtime = new EvictRuntimeState();
+
+    // What the server remembers about players (config/evict-players.db). PlayerDb owns the file and its one
+    // writer thread; the four below it queue their jobs there.
+    private final PlayerDb playerDb = new PlayerDb();
+    private final Playtime playtime = new Playtime(playerDb);
+    private final StoredPlayers storedPlayers = new StoredPlayers(playerDb, playtime);
+    private final Leaderboard leaderboard = new Leaderboard(playerDb, storedPlayers);
+    private final MatchHistory matchHistory = new MatchHistory(playerDb, leaderboard);
+    private final AdminSync adminSync = new AdminSync();
+```
+
+| Class | In its constructor | Its field in the plugin |
+|---|---|---|
+| `PlayerDb` | builds the executor, as `PlayerDataManager` does at the same place; no thread runs before the first job | new, in place |
+| `Playtime` | stores `db`; hands `db` its last writes (see "The five files") | new |
+| `StoredPlayers`, `MatchHistory` | store two references | new |
+| `Leaderboard` | stores two references | **moves up** from its line after `history`. It registers nothing, so no number moves |
+| `History` (two menus), `BanMenu` (a menu, a text input), `Mutes` (a menu), `Warnings` (two menus, a text input), `PlayerStats` (a menu) | as today | **stay where they are** |
+
+None of the five registers a menu, an event, a chat filter or a packet
+handler. The one shutdown hook is registered in `PlayerDb.start()`, called
+from the same line of `bootstrap()` as today.
+
+### Every piece of the old file
+
+A piece keeps its access word unless the table says otherwise.
+
+| Lines | Piece | SQL it holds | Goes to |
+|---|---|---|---|
+| 1-28, 1281-1283 | `package`, imports, class comment, class line | - | deleted; each file gets the imports it needs |
+| 30-32 | `DATABASE_FILE`, `DEFAULT_ELO` | - | `PlayerDb` |
+| 34-47 | `readDatabaseFile`, `readOnly`, their comments | - | `PlayerDb` |
+| 49-51 | `eloChangeListener`, its comment | - | `Leaderboard`; loses `private` |
+| 53-58 | `databaseExecutor` (thread `EvictPlayerDataWriter`) | - | `PlayerDb` |
+| 60-62 | the field `history` with its three lambdas | - | deleted: the plugin builds `MatchHistory`. The queue is `PlayerDb.enqueue`, the reader `PlayerDb.connect()`, the writer `PlayerDb.connectForWrite()` |
+| 64-72 | `activeSessionsByUuid`, `processPlaytimeByUuid`, its comment | - | `Playtime` |
+| 74-82 | `start()` (hook thread `EvictPlayerDataShutdown`) | - | `PlayerDb` |
+| 84-139 | `beginRound`, `handlePlayerJoin`, `handlePlayerLeave` | - | `Playtime` |
+| 141-301 | both `recordRankedResult`, `recordCasualDuelResult`, `recordFfaMatch`, `recordTeamsMatch` | - | `MatchHistory` |
+| 303-308, 321-330 | `searchPlayerInfo(query, callback)`, `findPlayerInfoByUuid` | - | `StoredPlayers` |
+| 310-319, 332-354 | `topRankedByElo`, `setElo` | - | `Leaderboard` |
+| 356-372 | `shutdown()` | - | `PlayerDb`, without 357-360 |
+| 357-360 | the lock block in it: flush, clear | - | `Playtime.endAllSessions()`, new |
+| 374-407 | `flushActiveSessions`, `persistSession` | - | `Playtime` |
+| 409-429 | `enqueue`, `deliver` | - | `PlayerDb`; both lose `private` |
+| 431-522 | `createSchema` | `CREATE TABLE IF NOT EXISTS players`; eight `players` columns for `addColumnIfMissing`; `CREATE TABLE IF NOT EXISTS player_names` | `PlayerDb` |
+| 524-540 | `addColumnIfMissing` | `ALTER TABLE ... ADD COLUMN ...` | `PlayerDb` |
+| 542-566 | `upsertPlayer` | `INSERT INTO players ... ON CONFLICT(uuid) DO UPDATE SET last_name, last_seen_ms` | `Playtime` |
+| 568-592 | `addPlaytime` | `UPDATE players SET last_name, last_seen_ms, total_playtime_ms + ?` | `Playtime` |
+| 594-618 | `addPlaytimeOnly` | `UPDATE players SET last_seen_ms, total_playtime_ms + ?` | `Playtime` |
+| 620-686 | `applyRankedResult`, `applyCasualResult` | - | `MatchHistory` |
+| 688-709 | `currentElo` | `SELECT elo FROM players WHERE uuid = ?` | `Leaderboard`; `private` becomes `static` |
+| 711-734 | `writeElo` | `UPDATE players SET elo = ?, peak_elo = MAX(peak_elo, ?)` | `Leaderboard`; loses `private` |
+| 736-776 | `insertDuelMatch` | `INSERT INTO duel_matches` with the four ELO columns | `MatchHistory` |
+| 778-833 | `applyFfaResult`, `insertFfaMatch` | `INSERT INTO duel_matches ... 'ffa'` | `MatchHistory` |
+| 835-904 | `applyTeamsResult`, `insertTeamsMatch` | `INSERT INTO duel_matches ... 'teams'` | `MatchHistory` |
+| 906-944 | `safeName`, `updateRankedOutcome`, `updateOutcome` | `UPDATE players SET` wins or losses, and matches played, of the `ranked` or the `normal` set | `MatchHistory` |
+| 946-966 | `loadTopRankedByElo` | `SELECT * FROM players WHERE ranked_matches_played > 0 ORDER BY elo DESC, ranked_wins DESC LIMIT ?` | `Leaderboard` |
+| 968-1065 | `searchPlayerInfo(query)`, `loadPlayerInfoByUuid`, `searchRows` | four `SELECT * FROM players`: all; by the latest name; by UUID or an older name; by the exact UUID | `StoredPlayers` |
+| 1067-1108 | `playerInfo` | - | `StoredPlayers`, without 1081-1090; loses `private` |
+| 1081-1090 | the lock block in it: the running session's time | - | `Playtime.liveSessionMillis(uuid)`, new |
+| 1110-1131 | `upsertPlayerName` | `INSERT INTO player_names ... ON CONFLICT(uuid, name) DO UPDATE SET last_seen_ms` | `Playtime` |
+| 1133-1156 | `playerNames` | `SELECT name FROM player_names WHERE uuid = ? ORDER BY last_seen_ms DESC` | `StoredPlayers` |
+| 1158-1169 | `useHubDatabase`, its comment | - | `PlayerDb` |
+| 1171-1213 | `sessionPlaytimeSnapshot`, `addExternalPlaytime` | - | `Playtime` |
+| 1215-1223 | `setEloChangeListener` | - | `Leaderboard` |
+| 1225-1252 | `connect()`, `connect(File)`, `ensureSqliteDriver` | `PRAGMA busy_timeout = 3000`; `jdbc:sqlite:`; `org.sqlite.JDBC` | `PlayerDb`; `connect()` loses `private` |
+| 1254-1262 | class `ActiveSession` | - | `Playtime` |
+| 1264-1280 | record `PlayerInfo` | - | `StoredPlayers`, nested, `public` as today |
+
+What `MatchHistory` holds today is not moved and its SQL not touched: the
+table `duel_matches` with its four added columns and two indexes, `PRAGMA
+user_version`, the recount, the no-contest row, the history read.
+
+**The lines of the moved text that change - the whole list.** Everything
+else arrives unchanged, `Extinction.players.Leaderboard.Elo` and
+`Extinction.players.MatchHistory.splitUuids` written out in full included.
+
+| Lands in | Old lines | Was | Becomes |
+|---|---|---|---|
+| `PlayerDb` | 357-360 | the lock block | `lastWrites.run();` |
+| | 409 | `private void enqueue(Extinction.players.MatchHistory.Job job) {` | `void enqueue(Job job) {` |
+| | 422, 1225 | `private <T> void deliver(`, `private Connection connect()` | without `private` |
+| | 521 | `history.repairStatsIfNeeded();` | `MatchHistory.repairStatsIfNeeded(this);` |
+| | 1162 | `{@link #sessionPlaytimeSnapshot()}` | `{@link Playtime#sessionPlaytimeSnapshot()}` |
+| `Playtime` | 115, 392, 1199 | `readOnly` | `db.readOnly()` |
+| | 119, 399, 1208, 1212 | `enqueue(` | `db.enqueue(` |
+| | 548, 577, 605 | `connect()` | `db.connect()` |
+| `StoredPlayers` | 307, 329 | `enqueue(() -> deliver(` | `db.enqueue(() -> db.deliver(` |
+| | 975, 994, 1034 | `connect()` | `db.connect()` |
+| | 1067 | `private PlayerInfo playerInfo(` | `PlayerInfo playerInfo(` |
+| | 1081-1090 | the lock block | `long liveTotalMillis = playtime.liveSessionMillis(uuid);` The comment above it (1073-1080) stays |
+| `Leaderboard` | 50 | `private volatile Runnable eloChangeListener` | `volatile Runnable eloChangeListener` |
+| | 316, 946, 948 | `List<PlayerInfo>` | `List<StoredPlayers.PlayerInfo>` |
+| | 318 | `enqueue(() -> deliver(` | `db.enqueue(() -> db.deliver(` |
+| | 339 | `readOnly` | `db.readOnly()` |
+| | 340, 349 | `deliver(` | `db.deliver(` |
+| | 347, 348, 951 | `enqueue(`, `connect()` | `db.enqueue(`, `db.connect()` |
+| | 689 | `{@link Extinction.Elo#STARTING_ELO}` | `{@link Elo#STARTING_ELO}` |
+| | 692, 716 | `private int currentElo(`, `private static int writeElo(` | `static int currentElo(`, `static int writeElo(` |
+| | 960 | `playerInfo(connection, rows)` | `storedPlayers.playerInfo(connection, rows)` |
+| `MatchHistory` | 144 | `{@link Extinction.Elo}` | `{@link Leaderboard.Elo}` |
+| | 183, 223, 258, 294 | `enqueue(` | `db.enqueue(` |
+| | 197 | `eloChangeListener.run();` | `leaderboard.eloChangeListener.run();` |
+| | 627, 669, 789, 847 | `connect()` | `db.connect()` |
+| | 631, 632, 637, 638 | `currentElo(`, `writeElo(` | `Leaderboard.currentElo(`, `Leaderboard.writeElo(` |
+
+Not in the list on purpose: line 193, `deliver(outcome, elo);`, and line
+353, the second `eloChangeListener.run();`. The first lands beside
+`MatchHistory`'s own `deliver`, the same eight lines; the second lands in
+`Leaderboard`, where the field is.
+
+### The five files afterwards
+
+A comment that starts with `// lines` stands for those lines of the old
+file and is not typed; every other comment is typed as it stands. Moved
+pieces keep the old file's order.
+
+**`PlayerDb`** - imports: `arc.Core`, `arc.util.Log`; `java.io.File`;
+`java.sql.Connection`, `DriverManager`, `SQLException`, `Statement`;
+`java.util.concurrent.ExecutorService`, `Executors`, `TimeUnit`;
+`java.util.function.Consumer`.
+
+```java
+// The player database config/evict-players.db: the file, its one writer thread, and the tables players and player_names.
+package Extinction.players;
+
+// Every read and write is a job on the one thread, run in the order it was queued; each job opens its own
+// connection and closes it. Only the files of this folder can queue one.
+public final class PlayerDb {
+
+    // One job of the writer thread.
+    interface Job { void run() throws Exception; }
+
+    // lines 30-47: DATABASE_FILE, DEFAULT_ELO, readDatabaseFile, readOnly
+
+    // What still has to be written when the server stops: Playtime hands in its open sessions.
+    private volatile Runnable lastWrites = () -> {
+    };
+
+    // lines 53-58: databaseExecutor
+
+    // lines 74-82: start(), unchanged
+
+    void beforeShutdown(Runnable lastWrites) {
+        this.lastWrites = lastWrites;
+    }
+
+    // The last writes first, then everything still queued; after five seconds the rest is dropped.
+    private void shutdown() {
+        lastWrites.run();
+
+        // lines 362-371
+    }
+
+    // lines 409-540: enqueue, deliver, createSchema, addColumnIfMissing
+    // lines 1158-1169: useHubDatabase
+
+    // True on a match server: the hub is the only writer.
+    boolean readOnly() {
+        return readOnly;
+    }
+
+    // lines 1225-1227: connect()
+
+    // For a write a match server must never make: null there.
+    Connection connectForWrite() throws SQLException {
+        return readOnly ? null : connect();
+    }
+
+    // lines 1229-1252: connect(File), ensureSqliteDriver
+}
+```
+
+`Job` comes from `MatchHistory` (its line 15), without `public`.
+`connectForWrite()` is the third lambda of old line 61 as a method.
+
+**`Playtime`** - imports: `mindustry.gen.Player`; `java.sql.Connection`,
+`PreparedStatement`, `SQLException`; `java.util.HashMap`, `Map`.
+
+```java
+// Sessions and playtime: who is connected since when, and what a session writes into a player's row.
+package Extinction.players;
+
+public final class Playtime {
+
+    private final PlayerDb db;
+
+    // lines 64-72: activeSessionsByUuid, processPlaytimeByUuid
+
+    public Playtime(PlayerDb db) {
+        this.db = db;
+
+        // At shutdown the open sessions are written before the queue is closed.
+        db.beforeShutdown(this::endAllSessions);
+    }
+
+    // lines 84-139: beginRound, handlePlayerJoin, handlePlayerLeave
+
+    // Shutdown: every open session is written and closed.
+    private void endAllSessions() {
+        // lines 357-360
+    }
+
+    // lines 374-407: flushActiveSessions, persistSession
+    // lines 542-618: upsertPlayer, addPlaytime, addPlaytimeOnly
+
+    // What a connected player has played since the last write; 0 for anyone else. Asked by the writer thread.
+    long liveSessionMillis(String uuid) {
+        // lines 1081-1090
+
+        return liveTotalMillis;
+    }
+
+    // lines 1110-1131: upsertPlayerName
+    // lines 1171-1213: sessionPlaytimeSnapshot, addExternalPlaytime
+    // lines 1254-1262: ActiveSession
+}
+```
+
+**`StoredPlayers`** - imports: `java.sql.Connection`, `PreparedStatement`,
+`ResultSet`, `SQLException`; `java.util.ArrayList`, `List`;
+`java.util.function.Consumer`.
+
+```java
+// A stored player, found by name or UUID: playtime, results and rating as one PlayerInfo.
+package Extinction.players;
+
+public final class StoredPlayers {
+
+    private final PlayerDb db;
+    private final Playtime playtime;
+
+    public StoredPlayers(PlayerDb db, Playtime playtime) {
+        this.db = db;
+        this.playtime = playtime;
+    }
+
+    // lines 303-308, 321-330: searchPlayerInfo(query, callback), findPlayerInfoByUuid
+    // lines 968-1108: searchPlayerInfo(query), loadPlayerInfoByUuid, searchRows, playerInfo
+    // lines 1133-1156: playerNames
+    // lines 1264-1280: PlayerInfo
+}
+```
+
+**`Leaderboard`** - new imports: the seven of `StoredPlayers`. The import of
+`PlayerDataManager` goes.
+
+| Line of `Leaderboard` | Today | Afterwards |
+|---|---|---|
+| 1 | `// /top: the ranked ELO ladder, read from the player DB.` | `// The ranked ladder: the rating math, the stored ratings, and /top.` |
+| 14, 16-18 | the field `playerData`, the constructor | the fields `db` and `storedPlayers`; `public Leaderboard(PlayerDb db, StoredPlayers storedPlayers)`; between them old lines 49-51 |
+| 24 | `playerData.topRankedByElo(limit, rows -> {` | `topRankedByElo(limit, rows -> {` |
+| 32 | `PlayerDataManager.PlayerInfo` | `StoredPlayers.PlayerInfo` |
+| between `medal` and `Elo` | - | old lines 310-319, 332-354, 688-734, 946-966, 1215-1223 |
+| 57 | `...; PlayerDataManager stores the results.` | `...; MatchHistory stores the results.` |
+
+**`MatchHistory`** - no new import.
+
+| Line of `MatchHistory` | Today | Afterwards |
+|---|---|---|
+| 1 | `// Match history schema, reads and ...` | `// Every finished match: recorded with its counters and ratings, read back for /history, recounted once.` |
+| 15-16 | `Job`, `ConnectionSource` | deleted; `Job` stands in `PlayerDb` |
+| 17-25 | the fields `queue`, `reader`, `writer`, the constructor | `private final PlayerDb db;`, `private final Leaderboard leaderboard;`, `public MatchHistory(PlayerDb db, Leaderboard leaderboard)` storing both |
+| 77 | `public void repairStatsIfNeeded() throws SQLException {` | `public static void repairStatsIfNeeded(PlayerDb db) throws SQLException {` |
+| 79 | `Connection connection = writer.open();` | `Connection connection = db.connectForWrite();` |
+| 106 | `private void recountStatsFromHistory(` | `private static void recountStatsFromHistory(` |
+| between 294 and 296 | - | old lines 141-301, 620-686, 736-944 |
+| 296 | the comment over `recordNoContest` | `// No contest writes history only; on a match server connectForWrite() is null and nothing is opened.` |
+| 301, 322 | `queue.accept(` | `db.enqueue(` |
+| 302 | `writer.open()` | `db.connectForWrite()` |
+| 330 | `reader.open()` | `db.connect()` |
+
+Two rewrites in it, and why they change nothing:
+
+- **`reader.open()` becomes `db.connect()`.** The reader was
+  `connect(readDatabaseFile)`; `connect()` opens `readOnly ?
+  readDatabaseFile : DATABASE_FILE`. `useHubDatabase` is the only place
+  that sets either field and it sets both, so the two always name the same
+  file.
+- **The repair becomes `static`,** beside `MatchHistory.createSchema`, which
+  is static already: `PlayerDb` creates the tables before any
+  `MatchHistory` object has to exist. It reads no field of the object; its
+  one connection still comes from the writer source.
+
+**`PlayerStats`** and **`History`** change in their callers' lines only; see
+"Every caller".
+
+### One writer
+
+`PlayerDb` owns the thread and the queue, nothing else does. A job is
+handed over with `db.enqueue(job)`; an answer comes back through
+`db.deliver(callback, value)` - `Core.app.post`, or a direct call where
+there is no `Core.app` (the tests). No connection is kept open: a job
+opens its own, some two, one after the other. All of that is old lines
+409-429 and 1225-1252, unchanged.
+
+| Sequence | Queued by | The job on the writer thread | Touched by the cut |
+|---|---|---|---|
+| Start-up, hub | `bootstrap()`: `playerDb.start()` queues `createSchema`. Nothing queues before it | connection 1: `players`, its eight columns, `player_names`, `MatchHistory.createSchema` (`duel_matches`, four columns, two indexes); closed; line `Player data storage ready: @`. Connection 2: `PRAGMA user_version`; below 1: the recount in one transaction, `PRAGMA user_version = 1`, line `One-time stats repair done: ...` | how the repair is called (old line 521) |
+| Start-up, match server | nothing is queued. The hook is registered in both roles | - | - |
+| Join | main thread: the session is noted under the lock; outside it the job is queued. Match server: no job | `upsertPlayer`: one connection - the player's row, then the name | `db.` |
+| Leave | main thread, under the lock: session removed, job queued. Match server: the time goes into `processPlaytimeByUuid` | `addPlaytime`: `upsertPlayer` on its own connection, then the playtime on a second | `db.` |
+| Round start | main thread, under the lock: one `addPlaytime` job for each connected player, in the order of the `HashMap`; every session restarts at the same instant | as a leave | `db.` |
+| Ranked result | main thread, `WorkerReports.logResult`: the job is queued, **then** `eloChangeListener` runs, on the main thread | one connection: `SELECT elo` of the winner, of the loser; `Elo.apply`; counters of the winner, of the loser; ELO of the winner, of the loser; the row. No transaction. Then the answer is posted to the main thread | `Leaderboard.currentElo`, `Leaderboard.writeElo`, `leaderboard.eloChangeListener` |
+| 1v1, FFA, Teams result | main thread: one job | one connection: the counters, then the row | `db.` |
+| No contest | main thread: one job | `connectForWrite()`; null: nothing; else the row | `db.` |
+| Lookup, top list, history | one job each | the read; the answer posted to the main thread | `db.` |
+| Console `elo` | a search job; its answer, on the main thread, queues the write job, then the listener | `UPDATE ... elo`; the answer posted | `PlayerStats` asks `storedPlayers`, then `leaderboard` |
+| Playtime from a match server | main thread: one job for each player with new time | `addPlaytime`; without a name `addPlaytimeOnly` | `db.` |
+| Shutdown | the hook thread: under the lock one `addPlaytime` job for each open session, the sessions cleared; **then** the queue is closed | everything queued runs in its order, the session jobs last; after 5 seconds the rest is dropped | `lastWrites.run()` where the lock block stood |
+
+Jobs are queued from the same lines in the same order, onto the same
+executor: `enqueue` is not rewritten, and every call to it keeps its place
+in its method.
+
+### The lock
+
+| | |
+|---|---|
+| The lock | the `Playtime` object. The text stays `synchronized (this)`; `this` was the `PlayerDataManager` |
+| Guards | `activeSessionsByUuid` - the map and every session's `startedAtMillis` - and `processPlaytimeByUuid` |
+| Takes it | `beginRound`, `handlePlayerJoin`, `handlePlayerLeave`, `sessionPlaytimeSnapshot` (main thread); `endAllSessions` (hook thread); `liveSessionMillis` (writer thread) |
+| Runs under it, called by those | `flushActiveSessions`, `persistSession` - which queues its job while the lock is held |
+| Outside `Playtime` | nothing takes it. The two blocks that stood in `shutdown` and `playerInfo` are the two new methods |
+
+The old file has `synchronized` six times; `Playtime` has it six times and
+no other file of `players/` has it.
+
+### A match server never writes
+
+A match server opens the hub's file with ordinary connections and only
+ever runs `SELECT` on them. What keeps it from writing is these tests, not
+the connection:
+
+| | Today | Afterwards |
+|---|---|---|
+| The switch | `bootstrap()`: `if (duelWorker) playerDataManager.useHubDatabase(new File("../../config/evict-players.db"))`, before `start()`. It sets `readOnly` and the file every read goes to | the same lines, on `playerDb` |
+| No tables, no repair | `start()`: `if (!readOnly)` | `PlayerDb.start()`, unchanged |
+| No row at a join | `handlePlayerJoin`: `if (readOnly) return;` | `Playtime`, `db.readOnly()` |
+| No playtime written | `persistSession`: `if (readOnly)` - the time stays in memory for the status file | `Playtime`, `db.readOnly()` |
+| No playtime credited | `addExternalPlaytime` starts with the test | `Playtime`, `db.readOnly()` |
+| No ELO set | `setElo` starts with the test and answers `false` | `Leaderboard`, `db.readOnly()` |
+| No no-contest row | the writer lambda `() -> readOnly ? null : connect()`; `recordNoContest` returns on null | `PlayerDb.connectForWrite()`; the same test in `recordNoContest` |
+| Ranked, 1v1, FFA, Teams results | **no test of their own.** Only `WorkerReports.logResult` calls them, and a match server's pool never has a slot: its copy of the settings has an empty `duel.server.ip` | the same. Not given a test in this step |
+
+### Every caller
+
+Nine classes take a `PlayerDataManager` in their constructor. The plugin's
+line numbers are the file as step 4b staged it; if they have shifted, the
+quoted text decides.
+
+| Class | Gets instead | Uses it for |
+|---|---|---|
+| `matches/Matches` | `Playtime playtime, MatchHistory matchHistory` | hands both to `WorkerReports` |
+| `matches/WorkerReports` | `Playtime playtime, MatchHistory matchHistory` | playtime from a match server; the five kinds of result |
+| `players/History` | `MatchHistory matchHistory` | `findDuelHistory` |
+| `players/Leaderboard` | `PlayerDb db, StoredPlayers storedPlayers` | its own jobs; reading a row |
+| `players/PlayerStats` | `StoredPlayers storedPlayers, Leaderboard leaderboard`, then `mutes, warnings` as today | the searches; console `elo` |
+| `bans/BanMenu` | `StoredPlayers storedPlayers` | `/ban <name>` |
+| `discord/DiscordStatus` | `Leaderboard leaderboard` | the ladder |
+| `moderation/Mutes` | `StoredPlayers data` - the field keeps its name | `/mute <name>` |
+| `moderation/Warnings` | `StoredPlayers data` - the field keeps its name | `/warn <name>` |
+
+Everywhere outside `players/` the line `import
+Extinction.players.PlayerDataManager;` becomes the import of what the file
+now names, in its place; inside `players/` it goes. Every
+`PlayerDataManager.PlayerInfo` becomes `StoredPlayers.PlayerInfo`.
+
+| File, line | Today | Afterwards |
+|---|---|---|
+| `EvictMapPlugin` 29 | the import | `MatchHistory`, `PlayerDb`, `Playtime`, `StoredPlayers`, four lines in its place |
+| 86-87 | the field `playerDataManager` | the five fields of "Who holds what" |
+| 136 | `new Matches(playerDataManager, this::seedBan, chatLogReporter)` | `new Matches(playtime, matchHistory, this::seedBan, chatLogReporter)` |
+| 143 | `new History(playerDataManager)` | `new History(matchHistory)` |
+| 144 | the field `leaderboard` | deleted here; it stands at the top |
+| 151 | `new BanMenu(playerDataManager, ...` | `new BanMenu(storedPlayers, ...` |
+| 160 | `new DiscordStatus(playerDataManager, ...` | `new DiscordStatus(leaderboard, ...` |
+| 165, 166 | `new Mutes(!duelWorker, playerDataManager, ...`, `new Warnings(...` | `storedPlayers` in its place |
+| 167 | `new PlayerStats(playerDataManager, mutes, warnings)` | `new PlayerStats(storedPlayers, leaderboard, mutes, warnings)` |
+| 179 | `playerDataManager::findPlayerInfoByUuid` | `storedPlayers::findPlayerInfoByUuid` |
+| 476, 497 | `playerDataManager.handlePlayerJoin(`, `.handlePlayerLeave(` | `playtime.` The stage texts `"playerData join"` and `"playerData leave"` are log text and stay |
+| 618, 623 | `playerDataManager.useHubDatabase(`, `playerDataManager.start();` | `playerDb.` |
+| 640 | `playerDataManager::sessionPlaytimeSnapshot` | `playtime::sessionPlaytimeSnapshot` |
+| 649 | `playerDataManager.setEloChangeListener(` | `leaderboard.setEloChangeListener(` |
+| 767 | the argument `playerDataManager` of `Console.register` | `storedPlayers`, same place |
+| 786 | `playerDataManager.beginRound();` | `playtime.beginRound();` |
+| `commands/Console` 22, 41 | the import; the parameter `PlayerDataManager playerDataManager` | `StoredPlayers storedPlayers`; the other seventeen keep their order |
+| 426 | `playerDataManager.searchPlayerInfo(` | `storedPlayers.searchPlayerInfo(` |
+| 435, 442 | the type | `StoredPlayers.PlayerInfo` |
+| `matches/Matches` 7, 59, 64 | the import; the parameter; the argument | two imports; `Playtime playtime,` and `MatchHistory matchHistory,`; `playtime,` and `matchHistory,` |
+| `matches/WorkerReports` 6, 32, 61, 67 | the import; the field; the parameter; the assignment | two of each |
+| 245 | `playerDataManager.addExternalPlaytime(` | `playtime.addExternalPlaytime(` |
+| 336 | `playerDataManager.history.recordNoContest(` | `matchHistory.recordNoContest(` |
+| 343, 360, 375, 385 | `playerDataManager.recordRankedResult(`, `.recordCasualDuelResult(`, `.recordFfaMatch(`, `.recordTeamsMatch(` | `matchHistory.` |
+| `players/History` 5, 49, 59-60 | the import; the field `playerData`; the constructor | no import; `private final MatchHistory matchHistory;`; `History(MatchHistory matchHistory)` |
+| 130 | `playerData.history.findDuelHistory(` | `matchHistory.findDuelHistory(` |
+| `players/PlayerStats` 8, 36, 44-45 | the import; the field `playerData`; the constructor | no import; the fields `storedPlayers` and `leaderboard`; the constructor of the table above |
+| 68, 262, 302; 168 | `playerData.searchPlayerInfo(`; `playerData.findPlayerInfoByUuid(` | `storedPlayers.` |
+| 319 | `playerData.setElo(` | `leaderboard.setElo(` |
+| 103, 179, 202, 274, 310, 316, 330, 337 | the type | `StoredPlayers.PlayerInfo` |
+| `bans/BanMenu` 4, 41, 63, 67 | the import; the field `playerDataManager`; the parameter; the assignment | `StoredPlayers storedPlayers` |
+| 132; 180 | `playerDataManager.searchPlayerInfo(`; the type | `storedPlayers.`; `StoredPlayers.PlayerInfo` |
+| `discord/DiscordStatus` 9, 52, 67-68 | the import; the field; the parameter and the assignment | imports of `Leaderboard` and `StoredPlayers`; `Leaderboard leaderboard` |
+| 265; 269 | `playerDataManager.topRankedByElo(`; the type | `leaderboard.`; `StoredPlayers.PlayerInfo` |
+| `moderation/Mutes` 7, 39, 49, 53 | the import; the type of `data`, three times | `StoredPlayers`. Line 233 is not touched |
+| `moderation/Warnings` 8, 49, 63, 67, 184 | the import; the type of `data`, three times; the type in the `Consumer` | `StoredPlayers`, `StoredPlayers.PlayerInfo`. Line 200 is not touched |
+| `vpn/VpnScan` 7, 56, 82, 505 | the import; the type, three times | `StoredPlayers`, `StoredPlayers.PlayerInfo` |
+
+### Tests
+
+Set-up lines only. No `require` line changes.
+
+| File, line | Today | Afterwards |
+|---|---|---|
+| `tests/MatchHistoryTest.java` 9 | the import | deleted |
+| 25-26 | `PlayerDataManager data = new PlayerDataManager();`, `data.start();` | `PlayerDb db = new PlayerDb();`, `Playtime playtime = new Playtime(db);`, `Leaderboard leaderboard = new Leaderboard(db, new StoredPlayers(db, playtime));`, `MatchHistory data = new MatchHistory(db, leaderboard);`, `db.start();` |
+| 27 | `data.handlePlayerJoin(` | `playtime.handlePlayerJoin(` |
+| 59 | `data.history.repairStatsIfNeeded();` | `MatchHistory.repairStatsIfNeeded(db);` |
+| 62-64 | `PlayerDataManager worker = new PlayerDataManager();`, `worker.useHubDatabase(...)`, `worker.history.recordNoContest(...)` | `PlayerDb workerDb = new PlayerDb();`, `workerDb.useHubDatabase(...)`, `MatchHistory worker = new MatchHistory(workerDb, null);`, `worker.recordNoContest(...)`, same arguments |
+| 69, 98 | the parameter `PlayerDataManager data` | `MatchHistory data` |
+| 84 | `new WorkerReports(data, r -> {}, chat, null, port -> slot)` | `new WorkerReports(null, data, r -> {}, chat, null, port -> slot)` |
+| 100 | `data.history.findDuelHistory(` | `data.findDuelHistory(` |
+| `tests/PlayerModerationInfoTest.java` 4 | the import | imports of `Leaderboard`, `PlayerDb`, `Playtime`, `StoredPlayers` |
+| 49-50 | `PlayerDataManager data = new PlayerDataManager();`, `data.start();` | `PlayerDb db = new PlayerDb();`, `Playtime playtime = new Playtime(db);`, `StoredPlayers data = new StoredPlayers(db, playtime);`, `db.start();` |
+| 52-53 | `data.handlePlayerJoin(player);`, `data.handlePlayerLeave(player);` | `playtime.` |
+| 67 | `new PlayerStats(data, mutes, warnings)` | `new PlayerStats(data, new Leaderboard(db, data), mutes, warnings)` |
+| 55, 111, 130, 131, 136, 144 | the type | `StoredPlayers.PlayerInfo` |
+| `tests/PlayMenuTest.java` 49 | `new Matches(null, ignored -> {}, new ChatLogReporter())` | `new Matches(null, null, ignored -> {}, new ChatLogReporter())` |
+
+In `MatchHistoryTest` the name `data` now holds the `MatchHistory`, so its
+lines 31-35, 42-49, 61 and 65 stand as they are. `BanFreezeTest`,
+`MutesTest` and `WarningsTest` pass `null` where the stored players go and
+are not touched. The nine `test-*.ps1` stay nine. No doc changes.
+
+### Expected differences
+
+None, in both lists. `restructure/verify.sh` ends with VERIFIED and
+`./check.sh` with GREEN.
+
+- `inventory-before.txt`: every SQL text, log text, thread name and number
+  of the old file arrives once. The new lines hold no text and no number.
+  Nothing is merged: `MatchHistory` keeps its own `deliver`,
+  `addColumnIfMissing` and `DEFAULT_ELO`, so those texts stay twice.
+- `smoke-before.txt`: no command is touched; the same 88 in the same order,
+  the same five map lines.
+- **Not in any list:** the one ERR line that carries an exception, `Player
+  data write failed.`, prints a stack trace. Its first line is the same;
+  the `at ...` lines below name the new classes, as after every move.
+
+### Proving the data contract
+
+New in this step: `tests/data-file/`, built by the Coder first, rerun by
+the Reviewer. It drives two jars through the same script on the same
+prepared database and compares what is in the file afterwards, what was
+answered and what was logged. It builds on `tests/MatchHistoryTest.java`
+(results through `WorkerReports.logResult`, no `Core.app`, so answers come
+back at once) and `tests/PlayerModerationInfoTest.java` (join, leave,
+lookup). `verify.sh` does not run it: its script is not called
+`test-*.ps1`, and it needs a second jar. It goes when `restructure/` goes.
+
+**`tests/data-file/Drive.java`** - one file, no package. It names only what
+both jars have in the same shape (`MatchSlot`, `MatchResult`, `MatchMode`,
+`WorkerFolder`, `ChatLogReporter`, the game's `Player`, `arc.util.Log`).
+What this step reshapes it reaches by reflection:
+
+| It needs | How |
+|---|---|
+| the data objects | the class `Extinction.players.PlayerDataManager` exists: one object and its field `history`. Else the five, built as the plugin builds them |
+| a call | the one public method of that name and argument count among the data objects. This is why no method is renamed |
+| `WorkerReports`, `PlayerStats`, on the old jar `Leaderboard` | its public constructor, each parameter filled by type: a data object, a `Consumer` that does nothing, an `IntFunction` that gives the slot, a new `ChatLogReporter`, else null |
+| the log | `arc.util.Log.logger`, colours off: level and text; of a stack trace only the lines without a tab |
+
+`Core.app` stays null. A step is a driven call, then a lookup the probe
+waits for - the queue is first in, first out, so the call's jobs are done;
+a step of several calls waits after each. Then the three tables are read
+through a connection of the probe's own. Between two steps it sleeps 40
+ms, and no step but the last lets two calls write a moment into a row: two
+rows a search sorts by time must never come from the same step. Where the
+tool needs a detail this plan does not give, the Coder decides it and says
+so in his report.
+
+| Step | Call |
+|---|---|
+| `start` | the case's SQL, statement by statement, through plain JDBC; then the objects; `start()` |
+| `join-alice`, `-bob`, `-carol`, `-dave` | `handlePlayerJoin`; uuid `uuid-alice`, name `Alice`, and so on |
+| `round` | 300 ms later `beginRound()` |
+| `leave-carol`, `join-zed`, `leave-zed` | 300 ms later carol leaves; she joins again named `Zed`; 300 ms later she leaves |
+| `casual`, `ranked` | a result file `1v1`, then `ranked`, alice beats bob; `WorkerReports.logResult` |
+| `ranked-direct` | `recordRankedResult(bob, "Bob", alice, "Alice", answer)` - bob wins; the answer is written down |
+| `teams`, `ffa` | result files: alice and carol beat bob and dave; dave wins against the other three |
+| `void-ranked`, `void-teams`, `training` | no-contest files for `ranked` and `teams`, bob banned; a decided `training` file |
+| `credit-alice`, `-carol`, `-ghost`, `-erin`, `-erika` | `WorkerReports.creditFinalPlaytime` on a `status.properties` that gains one entry each time: alice 60000 (in the roster), carol 5000 (no name anywhere), ghost 5000 (no name, no row), erin 7000 and erika 8000 (names in `players=`) |
+| `elo-up`, `elo-down`, `elo-ghost` | `setElo(bob, 1500)`, `setElo(bob, 900)`, `setElo(ghost, 1200)`, each with its answer |
+| `answers` | `searchPlayerInfo` for the empty text, `ali`, `ALICE`, `carol`, `%`, `uuid-da`; `findPlayerInfoByUuid` for alice and ghost; `topRankedByElo(10)`; `findDuelHistory(bob)`; `sessionPlaytimeSnapshot()` |
+| `console` | `PlayerStats.log("Erin")`, `log("Eri")`, `log("nobody")`; `PlayerStats.setElo({"Alice", "1234"})`, `setElo({"Eri", "5"})`; `Leaderboard.show(viewer, 10)` |
+| `match-server` | a second set of objects, `useHubDatabase` on the same file, `start()`: `Wanda` joins, 300 ms, leaves; `Wilma` joins; `recordNoContest(RANKED, ...)`; `setElo(alice, 5)`; `addExternalPlaytime(alice, "Alice", 1000)`; `searchPlayerInfo("ali")`; `findDuelHistory(bob)`; `sessionPlaytimeSnapshot()` |
+| `burst` | ten joins, `uuid-burst-0` to `-9`, without waiting; then `main` returns with alice, bob, dave and the ten still connected |
+
+It writes three files, and a fourth in a second run after the first has
+ended (`Drive.java --dump`), when the shutdown hook has done its work:
+
+| File | Holds |
+|---|---|
+| `steps.txt` | after `start`: `PRAGMA user_version` and every line of `sqlite_master`. After every step: each row of `players` (by uuid), `player_names` (by uuid, name) and `duel_matches` (by id), as `column=value`; or `unchanged` when nothing differs from the step before |
+| `answers.txt` | every answer a call gave, under its step's name: records as `field=value`, the ratings of `ranked-direct`, `true` or `false` of each `setElo`, each snapshot as its uuids with `ok`, the viewer's message |
+| `log.txt` | every log line |
+| `final.txt` | schema and rows once more, read after the process has ended |
+
+Times cannot be equal in two runs, so they are written as what they must
+be:
+
+- **A moment** (`first_seen_ms`, `last_seen_ms`, `played_at_ms` and the
+  same fields of a record): the probe reads the clock before and after
+  each driven call. A value inside a step's two readings is written as that
+  step's name; one after the last step as `shutdown`; one from the prepared
+  file as the number it is; anything else as `?` and the number.
+- **A playtime**: the probe knows the prepared value, every credit, and for
+  every stretch between a join or the round start and the next write the
+  clock just before and just after both calls. A value inside the span
+  these allow is written `ok`; anything else as the number. As long as a
+  player has had no session in the run, the number itself is written: it
+  is exact.
+
+**`tests/data-file/cases/`** - four cases, three files of SQL. "Must show"
+was read from the code, not run: where the old jar shows something else,
+the old jar is right and the Coder reports the line.
+
+| Case | Prepared file | Must show |
+|---|---|---|
+| `missing` | none | `log.txt` starts with `Player data storage ready: config\evict-players.db` and `One-time stats repair done: ...` and nowhere holds `Player data write failed`. `ranked-direct` answers 984 to 1001 for bob, 1016 to 999 for alice. After `training`: seven match rows - `1v1`, `ranked`, `ranked`, `teams`, `ffa`, two `no-contest` -; alice normal 2 wins, 1 loss, 3 played and ranked 1, 1, 2; bob normal 0, 3, 3 and ranked 1, 1, 2; carol and dave normal 1, 1, 2. carol's row is named `Zed` with the names `Carol` and `Zed`, also after her credit. No row for ghost; erin 7000, erika 8000. bob ends at ELO 900, peak 1500. `Set Alice's ELO to 1234 (was 999).` `match-server` is `unchanged`, its `setElo` answers `false`, its snapshot holds Wanda and Wilma. `final.txt`: 16 players, every playtime `ok` or exact, alice, bob, dave and the ten last seen at `shutdown` |
+| `legacy` | `legacy.sql`: `players` with `uuid`, `last_name`, `first_seen_ms`, `last_seen_ms`, `total_playtime_ms` and the four old columns `ffa_playtime_ms`, `ffa_played`, `ffa_won`, `ranked_playtime_ms` (alice: 3600000 ms played, old columns 5, 6, 7, 8; bob); `duel_matches` with the ten columns `MatchHistoryTest` creates and three rows, alice beats bob twice, bob beats alice once; no `player_names`; `user_version` 0 | after `start`: `players` ends with the eight added columns in the order of `createSchema`, `duel_matches` with `outcome`, `mode`, `participant_uuids`, `participant_names`; `player_names` is there; the old columns still hold 5, 6, 7, 8. The three rows read as `1v1`: alice normal 2, 1, 3; bob 1, 2, 3; ELO 1000 for both. The repair line. alice's playtime reads 3600000 after `start` and `ok` at the end |
+| `repair` | `repair.sql`: today's tables, as `sqlite_master` of `missing` shows them; `user_version` 0; alice, bob, carol, dave, erin with every counter 9, ELO 1777, peak 1888; rows in this order: ranked alice beats bob, ranked bob beats alice, ranked alice beats bob, `1v1` carol beats dave, `teams` alice and carol beat bob and dave, `ffa` dave wins among the four, a `no-contest` ranked row, a row with the mode `mystery` | after `start`: ranked alice 2, 1, 3 with ELO 1015, peak 1016; bob 1, 2, 3 with ELO 985, peak 1001. Normal: alice 1, 1, 2; bob 0, 2, 2; carol 2, 1, 3; dave 1, 2, 3. erin all 0, ELO and peak 1000. The three ranked rows hold 1000 to 1016 and 1000 to 984, 984 to 1001 and 1016 to 999, 999 to 1015 and 1001 to 985. The `no-contest` and the `mystery` row as prepared. `user_version` 1; the repair line |
+| `current` | `current.sql`: `repair.sql` with `user_version` 1 | no repair line. After `start` every counter is still 9, every ELO 1777. `ranked` then answers from there: alice 1793, bob 1761 |
+
+The prepared rows carry the script's uuids (`uuid-alice` and so on), the
+names `Alice`, `Bob`, `Carol`, `Dave`, `Erin`, and moments below 10000,
+each another number.
+
+**`tests/data-file/compare.ps1`** - the frame of
+`tests/config-file/compare.ps1` with its three parameters. `-OldCommit` is
+the commit of step 4b, the hash `git rev-parse HEAD` gives before the
+first edit; the old jar is built from it once and kept in
+`build/data-file/before-<hash>/`. For each case and each jar: a fresh
+folder under `build/data-file/<guid>/`, the probe run there with `java -cp
+"<jar>;<the Mindustry jar from the Gradle cache>" Drive.java <case>`, then
+`Drive.java --dump`. It compares the four files, old against new, byte for
+byte, prints every file that differs with its first differing line, or
+`PASS: 4 cases, both jars keep the player database alike`, and ends with 1
+on a difference.
+
+```bash
+pwsh -NoProfile -File tests/data-file/compare.ps1
+```
+
+Before any source file is edited, the Coder runs it three times with the
+old jar on both sides (`-Old <jar> -New <jar>`): it must pass each time,
+which shows that the files do not depend on the clock, and the "must show"
+column must be true in its output. The Reviewer checks that column in the
+new jar's output too - a probe that sees nothing passes as well.
+
+**What the probe cannot see** is the plugin's own wiring. Two things show
+it, on the folders the last `restructure/verify.sh` left:
+
+```bash
+S=$(dirname "$(ls -td build/smoke/*/hub | head -1)")
+ls "$S/hub/config/evict-players.db" && grep -c "Player data storage ready\|One-time stats repair done" "$S/hub/smoke.log"
+ls "$S/match-server/config/evict-players.db" build/smoke/config/evict-players.db 2>&1; grep -c "Player data\|stats repair" "$S/match-server/smoke.log"
+```
+
+The hub: the file is there and the count is 2. The match server: `ls`
+finds neither file and the count is 0 - it made no database of its own
+and queued no table job. Today's jar gives exactly this; it was tried.
+
+### What the Reviewer compares
+
+The lines that did not arrive, and the lines that came from nowhere.
+Access words are left out, because pieces lose `private` or gain `static`:
+
+```bash
+mkdir -p build/verify
+flat() { tr -d '\r' | sed -E 's/^[ \t]+//; s/\b(public|private|static|final) //g' | grep -vE '^$|^import |^package ' | LC_ALL=C sort; }
+for f in PlayerDataManager MatchHistory Leaderboard; do git show HEAD:src/Extinction/players/$f.java; done | flat > build/verify/4c-old.txt
+cat src/Extinction/players/{PlayerDb,Playtime,StoredPlayers,Leaderboard,MatchHistory}.java | flat > build/verify/4c-new.txt
+LC_ALL=C comm -23 build/verify/4c-old.txt build/verify/4c-new.txt
+LC_ALL=C comm -13 build/verify/4c-old.txt build/verify/4c-new.txt
+```
+
+The first prints only what this plan names as deleted or changed: the
+class comment and class line of the old file; the three lines of the field
+`history`; the old form of every line in "The lines of the moved text that
+change" (lines that only lost `private` or gained `static` do not show);
+of `MatchHistory` its first line, lines 15-25 and the old forms of 77, 79,
+296, 301, 302, 322, 330; of `Leaderboard` its first line, its field, its
+constructor and the old forms of 24, 32, 57.
+
+The second prints only: the first lines and class comments of this plan;
+the fields `db`, `playtime`, `storedPlayers`, `leaderboard` and the four
+constructors; in `PlayerDb` `Job`, `lastWrites`, `beforeShutdown`,
+`readOnly()`, `connectForWrite()` and the comment over `shutdown`; in
+`Playtime` the heads and comments of `endAllSessions` and
+`liveSessionMillis` and `return liveTotalMillis;`; the new form of every
+changed line.
+
+Then the searches:
+
+| Search | Finds |
+|---|---|
+| `grep -rn "PlayerDataManager\|playerDataManager" src tests` | nothing |
+| `grep -rn "synchronized" src/Extinction/players` | six lines, all in `Playtime` |
+| `grep -rn "addShutdownHook\|Executors\.\|DriverManager" src/Extinction/players` | lines of `PlayerDb` only |
+| `grep -rn "readOnly" src/Extinction` | `PlayerDb`; `Playtime` three times; `Leaderboard` once |
+| `grep -rn "connectForWrite" src` | `PlayerDb`; in `MatchHistory` two calls and the comment over `recordNoContest` |
+
+Then by eye: `git diff` of the plugin against "Every caller", and the
+risks below. Files in the step: three new and one deleted in `players/`;
+thirteen source files changed (`MatchHistory`, `Leaderboard`,
+`PlayerStats`, `History`, the plugin, `Console`, `Matches`,
+`WorkerReports`, `BanMenu`, `DiscordStatus`, `Mutes`, `Warnings`,
+`VpnScan`); three tests changed; `tests/data-file/` new. No other file.
+
+### Where it could go wrong without anyone noticing
+
+1. **Shutdown: one hook, the sessions first.** `lastWrites.run()` is the
+   first statement of `PlayerDb.shutdown()`, on the hook's thread. A second
+   hook, or the flush behind `databaseExecutor.shutdown()`, and the session
+   jobs are refused: every connected player loses the playtime since the
+   last round start at every restart, with one stack trace from a JVM that
+   is already going down. `final.txt` shows it: last seen at `shutdown`.
+2. **The lock.** A `synchronized (this)` typed into `StoredPlayers` or
+   `PlayerDb` compiles and locks another object. `liveSessionMillis` reads
+   the clock before it takes the lock, as line 1081 does.
+3. **A lost test for the match server.** Five places ask `readOnly`. Without
+   the one in `handlePlayerJoin` or `persistSession` a match server writes
+   into the hub's live file from a second process, and the hub credits the
+   same time again from the status file. The `match-server` step must say
+   `unchanged`.
+4. **`connect()` or `connectForWrite()`.** Only `recordNoContest` and the
+   repair use the second. On the hub both are the same, so a mix-up shows
+   nowhere but in `MatchHistoryTest`'s last check and the `match-server`
+   step.
+5. **The listener after the queueing.** `leaderboard.eloChangeListener.run()`
+   stays the last statement of `recordRankedResult`, behind `db.enqueue`:
+   the ladder's next read must be queued behind the write.
+6. **A Ranked result on one connection.** Both `SELECT elo` before the first
+   `UPDATE`, all seven statements on the connection `applyRankedResult`
+   opens. No transaction is added.
+7. **`createSchema`.** The repair stays its last statement, after the first
+   connection is closed and after the line `Player data storage ready`.
+8. **`Log` or `PluginLog`.** Two calls move (old lines 414 and 516) and stay
+   `Log.` with the prefix typed out.
+9. **The stage texts** `"playerData join"` and `"playerData leave"` in the
+   plugin are parts of a log line. They are not renamed with the object.
+10. **The plugin's fields.** Only `leaderboard` changes its place. `History`,
+    `BanMenu`, `Mutes`, `Warnings`, `PlayerStats` keep theirs, and with them
+    every menu its number.
+11. **`HashMap`.** The sessions stay in one: its order is the order of the
+    flush jobs at a round start and at shutdown.
+12. **A match server reads the hub's file,** two folders up. `useHubDatabase`
+    stays before `start()` in `bootstrap()`; the other way round the match
+    server creates a database of its own.
+
+### Left as it is, on purpose
+
+- **The four result methods have no match-server test** (last row of "A
+  match server never writes"). Safe through the wiring, as today. One line
+  each would close it; that is a change of its own.
+- **Doubles in `MatchHistory`:** its own `deliver`, `addColumnIfMissing` and
+  `DEFAULT_ELO`, each the same as `PlayerDb`'s. Joining them is step 5.
+- **Names.** Methods keep theirs (`searchPlayerInfo` and
+  `findPlayerInfoByUuid` on `StoredPlayers`, `findDuelHistory`); `Mutes`
+  and `Warnings` still call their field `data`; names are still written
+  out in full inside `players/`. Step 5.
+- **Comment blocks** move as they are, longer than rule 6 wants. Step 5.
+- **`MatchHistory` has about 830 lines.** One topic: a finished match,
+  written, read and recounted.
+- **`docs/GAMEPLAY.md`** says nothing that becomes wrong; its sentence on
+  `MatchHistory` is collected for step 6.
+
 ## Target tree
 
-Written by the Chef in step 1, brought up to date for step 1b. After step 1b:
-115 files, 70 of them loose at the top. At the end: 100 files in 14 folders,
-two files at the top.
+Written by the Chef in step 1, brought up to date for step 1b and for the
+plan of step 4c. After step 1b: 115 files, 70 of them loose at the top. At
+the end: 101 files in 14 folders, two files at the top.
 
 ### 1. The tree at the end
 
@@ -1274,7 +2643,8 @@ src/Extinction/
   players/              what the server remembers about players, and the commands that show it
     PlayerDb            the database file, its one writer, its tables
     Playtime            sessions and playtime
-    PlayerStats         a stored player: lookup, /info, console playerinfo and elo
+    StoredPlayers       a stored player: found by name or UUID
+    PlayerStats         a stored player's numbers shown: /info, console playerinfo and elo
     Leaderboard         ranked ELO: the rating math, the stored ratings, /top
     MatchHistory        every finished match: written, read, recounted
     HistoryMenu         /history
@@ -1295,7 +2665,8 @@ src/Extinction/
 ```
 
 File count: 121 before step 1b, 115 after it, 115 after step 2, 97 after
-step 3, 100 after step 4.
+step 3, 101 after step 4 (the outline said 100; step 4c adds
+`StoredPlayers`).
 
 ### 2. Step 2 - the move
 
@@ -1471,7 +2842,7 @@ imports, and the name its `.ps1` runs (`Extinction.<Test>` becomes
 | `MutesTest` | `Extinction.moderation` | `Mutes`' test constructor, `MuteFiles` | - |
 | `WarningsTest` | `Extinction.moderation` | `WarningList`, `Warnings`' test constructor | 3 (`PlayerNames`) |
 | `PlayerModerationInfoTest` | `Extinction.moderation` | the same three | 3 (`PlayerNames`), 4c (set-up) |
-| `MatchHistoryTest` | `Extinction.players` | its subject | 3 (`Elo`), 4c (set-up), 5 (`History`, `DuelMatch`) |
+| `MatchHistoryTest` | `Extinction.players` | its subject | 3 (`Elo`), 4b (`new ChatLogReporter(null)`), 4c (set-up), 5 (`History`, `DuelMatch`) |
 | `ModerationDiscordTest` | `Extinction.discord` | `DiscordApi` is not public | 5 (`DiscordModeration`) |
 | `NoContestTest` | `Extinction.matches.worker` | `Referee` | - |
 | `WorkerSurrenderTest` | `Extinction.matches.worker` | `Referee`, `StartGate` | - |
@@ -1545,43 +2916,54 @@ where the outline below is shorter.
   commands are null. `oregen gen` calls back into the plugin's
   `generate(seed, true)`.
 
-**4b `map/EvictSettings` (889 lines, deleted).** Topics: wall percentages;
-water (with keys from older versions); ores (6 kinds x 4 numbers); the chat
-mirror's channels (hub, plus one key per port); two values nothing reads
-(unit build speed, banned blocks); load, validation, save; the start-up
-summary line.
+**4b `map/EvictSettings` (889 lines, deleted).** Planned piece by piece in
+"Step 4b - EvictSettings"; that section wins where the outline below is
+shorter, and it corrects the outline in the three places marked. Topics:
+wall percentages; water (with keys from older versions); ores (6 kinds x 4
+numbers); the chat mirror's channels (hub, plus one key per port); two
+values nothing reads (unit build speed, banned blocks); load, validation,
+save; the start-up summary line.
 
-- Every value becomes a field of `Config`, with one load and one save. The
-  value types (`OreKind`, `OreSettings`, `WaterSettings`) and the status
-  texts (`compact...`) move with their fields.
-- `ChatLogReporter` reads and writes the channel fields itself; its
-  constructor loses the parameter (`PlayMenuTest` and `MatchHistoryTest`
-  follow: both build one with `null`).
+- Every value becomes a field of `Config`. The value types (`OreKind`,
+  `OreSettings`, `WaterSettings`) and the status texts (`compact...`) move
+  with their fields.
+- *Corrected:* not "one load and one save". `Config` keeps today's two
+  halves - its own 20 keys, read key by key, and the old `EvictSettings`
+  keys, read in one go - each with its own write. One write for all would
+  change the file on disk after a bad value (open point 7).
+- `ChatLogReporter`'s constructor loses the parameter (`PlayMenuTest` and
+  `MatchHistoryTest` follow: both build one with `null`). *Corrected:* it
+  reads the channel fields, and writes through three methods that stay.
 - `Console.register` and `EvictRuntimeState.showStatus` lose the `settings`
   parameter step 4a gave them.
 - Risky: **the properties file** - every key and default; the old keys still
   read as a fallback (`water.patchAttemptsPercentPerHex`,
   `water.patchAttemptsPercent`, `water.largePatchWeight` with
   `smallPatchWeight` and `mediumPatchWeight`); the per-port keys, found by
-  prefix. `EvictSettings.load` is all or nothing: the first bad value logs
-  "Keeping defaults", leaves the rest untouched and writes nothing back;
-  `Config.load` falls back field by field. Both must survive side by side.
-  Today the file is loaded and saved twice in a fixed order, afterwards
-  once: same file, same start-up lines. This is the one step expected to
-  change `inventory-before.txt`: four public setters nobody calls, and the
-  "Created persistent settings file" branch that cannot be reached because
-  `Config` writes the file first. Its plan names the lines.
+  prefix. `EvictSettings.load` stops at the first bad value: it logs
+  "Keeping defaults", keeps what it read before, leaves the rest at the
+  defaults and writes nothing back; `Config.load` falls back field by
+  field. Both survive side by side, in the same order.
+- *Corrected:* the "Created persistent settings file" branch can be
+  reached - no file, and the folder cannot be written - and stays. The four
+  public setters nobody calls go, but hold no text. `inventory-before.txt`
+  changes in two other lines: the file's path and its comment line, each
+  typed once instead of twice.
 
-**4c `players/PlayerDataManager` (1283 lines, deleted).**
+**4c `players/PlayerDataManager` (1283 lines, deleted).** Planned piece by
+piece in "Step 4c - PlayerDataManager"; that section wins where the outline
+below is shorter, and it corrects the outline in the place marked.
 
 | Topic | Goes to |
 |---|---|
 | the database file, the one writer thread, the tables, reading the hub's file on a match server, shutdown | new `players/PlayerDb` |
 | sessions and playtime | new `players/Playtime` |
 | recording a finished match (Ranked with ELO, 1v1, FFA, Teams) and its SQL | `players/MatchHistory` |
-| finding a stored player by name or UUID, the `PlayerInfo` record | `players/PlayerStats` |
+| finding a stored player by name or UUID, the `PlayerInfo` record | *Corrected:* new `players/StoredPlayers`, not `players/PlayerStats`. `BanMenu`, `Mutes`, `Warnings` and the top list need the lookup before `PlayerStats` can be built, and `PlayerStats` cannot be built earlier without moving menu numbers |
 | the top list by ELO, setting an ELO, "a rating changed" | `players/Leaderboard` |
 
+- Found while planning: no connection is kept open. Every job opens its
+  own and closes it; the one thread only puts the jobs in a row.
 - Risky: **database writes** - one writer thread, jobs in the order they
   were queued, the tables created by the first job; table and column text
   moves untouched. A match server never opens the database for writing. The
@@ -1701,7 +3083,8 @@ step 5.
   `ConsoleCommands.register()`", a class step 4a deletes); the first line
   of `server/Restart` (`docs/RESTART_LOOP.md`, see above); the first line
   of `commands/Console` ("Registered by EvictMapPlugin") once the plugin is
-  renamed.
+  renamed - and its "one entry each, nothing else", which five helper
+  methods under `register` make a little less true (Reviewer of step 4a).
 - **Imports and written-out names:** about 40 imports that name a class of
   the file's own folder; a file importing its own nested type (`CoreCapture`,
   `HexGrid`); `Restart` importing `Ticks`, which now stands in the same
@@ -1727,14 +3110,71 @@ step 5.
   through `PluginLog`). Making them one changes no output but many lines of
   `inventory-before.txt`; if it is done, it is a step of its own with the
   lines named, not part of "names and comments".
+- **First sentences that are no longer true or complete after the joins**
+  (Reviewer of step 3): `discord/chatlog/ChatLogFile.java` says "A worker's
+  side of the chat mirror" and now also holds the hub's side - this one is
+  untrue; `players/Leaderboard.java` (the rating math is in there now);
+  `players/Players.java` ("Player-lookup helpers" - now also how a name is
+  shown); `commands/Commands.java` (describes the class; the file is the
+  whole command framework); `matches/WorkerFolder.java` (describes the hub
+  side; `AdminSync` runs on the match server); `shared/Text.java`;
+  `matches/worker/Referee.java` (does not mention bans).
+- **Access left over from the joins** (Reviewer of step 3):
+  `Commands.command()` and `Commands.all()` are public methods over the now
+  package-private `Command`; `Secrets.file()` returns the package-private
+  `EnvFile` and nobody calls it; `CoreCapture` imports its own nested
+  `CoreMarkerFloor` (also in the imports line above).
+- **From step 4b, in `Config`:** the moved fields keep `EvictSettings`'
+  names instead of mirroring their keys like the others (`fullWallPercent`,
+  `smallWallPercent`, `openPercent`, `passagePercent` for `wall.*`;
+  `waterSettings`; `bannedBlockNames`); five checkers are still called
+  `...WithoutSaving` although their saving twins are gone;
+  `setOreSettingsWithoutSaving` still refuses a missing ore kind nobody can
+  pass; `Extinction.Config.` and `Extinction.round.Attrition.` are written
+  out in full; the comment blocks above the three chat-mirror methods and
+  `readChatLogSettings` are longer than rule 6 wants. `tests/config-file/`
+  compares two jars, so it is a tool of the restructure: it goes when
+  `restructure/` goes.
+- **From step 4a** (its Reviewer; the Chef agrees with all four):
+  `EvictRuntimeState.generateTerrain` reads like the generator itself; it
+  is console `oregen gen`, picks the seed and calls back into the plugin.
+  It stays in the file and gets a name that says so when the file becomes
+  `Seeds`. `chatlog` is the largest entry of `commands/Console` (110
+  lines) and the only one that goes on outside `register`
+  (`handleChatLogPort`, about 420 lines further down). Two parts of it are
+  work, not console text, and by rule 3 belong in `discord/chatlog`: its
+  `setup` arm also wires the Discord slash commands, and
+  `handleChatLogPort` works out the pool's port range. That is a move, not
+  a name: if it is done, a small step of its own after 4f, with no text
+  changed; the entry then shrinks to its texts and the helper goes.
+- **From step 4c:** `MatchHistory` carries its own `deliver`,
+  `addColumnIfMissing` and `DEFAULT_ELO`, each a double of `PlayerDb`'s;
+  joining them changes counts in `inventory-before.txt`, so the lines are
+  named when it is done. Names that no longer fit: `searchPlayerInfo`,
+  `findPlayerInfoByUuid` and `PlayerInfo` on `StoredPlayers` (the class
+  says "stored player" already); the field `data` in `Mutes` and
+  `Warnings`; `Extinction.players.` written out in full inside `players/`.
+  The four result methods of `MatchHistory` have no match-server test of
+  their own - not a name: one line each, a change for the owner to order.
+  `tests/data-file/` goes when `restructure/` goes.
 
 **Collected for step 6 (docs).**
+
+- `docs/GAMEPLAY.md`, "Player data": its first sentence says what
+  `MatchHistory` owns "(move-only, 1.15.25)". After step 4c it also records
+  every result; the section names no other class and stays true.
 
 - `docs/GAMEPLAY.md` still names paths from before step 2:
   `src/Extinction/BannedWords.java` (line 143), `core/util/MessageIdFilter`
   (173 and 197), `core/io/EnvFile` and `core/io/Secrets` (180). It also
   names classes step 5 renames (`WorkerFolder`, `WorkerReports`,
   `DiscordGuildSetup`, ...): step 6 follows the names step 5 ends with.
+- `docs/GAMEPLAY.md`, "Properties-only settings": after step 4b every key
+  is a field of `Config`, the text says so for some of them only. It does
+  not say what a bad value does - the default for that key in one half of
+  the file, the end of the load in the other (step 4b, "Two halves"). Its
+  line on `rules.unitBuildSpeedMultiplier` says the value applies; nothing
+  reads it (open point 3).
 - `CLAUDE.md`, the owner's session, not the Coder: it says there is no
   system Java and names a bundled JDK 21; in fact a system JDK 17 is
   installed and the bundled one is 25. It names `WorkerFolder.refreshJars()`
@@ -1779,6 +3219,21 @@ step 5.
    project's instruction file: the Chef plans no change to it and the Coder
    makes none. The session the owner talks to removes the sentence with the
    owner's word - in the step 1b commit, or in step 6 with the other docs.
+7. **`Config` reads and writes its file in two halves** (kept by step 4b,
+   see "Two halves, and why both stay"). The strict half - walls, water,
+   ores, unit build speed, the chat mirror's channels, banned blocks - does
+   not do what its log line says. After "Keeping defaults" it holds what it
+   read before the bad value and defaults for the rest. The chat mirror's
+   channels are read last, so one mistyped ore number leaves the mirror
+   without channels for that run. Nothing is written at that start, but the
+   next `chatlog` command writes the defaults over everything that was not
+   read, and an empty hub channel with them. One load that falls back key
+   by key and one save for all keys would be simpler and kinder. It changes
+   what lies on disk in three cases: after a bad value; after an edit by
+   hand while the server runs (today an edited ore value survives every
+   save but a `chatlog` command); and, on Java 17, possibly the order of
+   the lines when a key is new. The restructure keeps the two halves. A
+   change of its own afterwards, if the owner wants it.
 
 ## Cleanup the owner raised
 

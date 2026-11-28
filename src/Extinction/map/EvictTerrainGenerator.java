@@ -5,7 +5,7 @@ import Extinction.round.HexGrid;
 import Extinction.round.TeamManager;
 import Extinction.round.HexGrid.HexSlot;
 
-import Extinction.map.EvictSettings;
+import Extinction.Config;
 
 import arc.util.Log;
 import mindustry.Vars;
@@ -35,12 +35,6 @@ import java.util.Set;
  * placement. It deliberately does not manage players, captures or round resets.
  */
 public final class EvictTerrainGenerator {
-
-    private final EvictSettings settings;
-
-    public EvictTerrainGenerator(EvictSettings settings) {
-        this.settings = settings;
-    }
 
     // ---------------------------------------------------------------------
     // Geometry measured from the editor reference map
@@ -202,8 +196,7 @@ public final class EvictTerrainGenerator {
         ResourceGenerator.Summary resourceSummary =
                 ResourceGenerator.generate(
                         seed,
-                        resourceCenters(centers, normalCells),
-                        settings
+                        resourceCenters(centers, normalCells)
                 );
 
         placeNucleusCores(centers, normalCells);
@@ -265,12 +258,12 @@ public final class EvictTerrainGenerator {
 
         Log.info(
                 "[EvictMapGenerator] resources: @",
-                ResourceGenerator.presetDescription(settings)
+                ResourceGenerator.presetDescription()
         );
 
         Log.info(
                 "[EvictMapGenerator] edge weights: @",
-                settings.compactWallSettings()
+                Config.compactWallSettings()
         );
     }
 
@@ -1196,8 +1189,8 @@ public final class EvictTerrainGenerator {
     }
 
     private EdgeType chooseTraversableEdgeType(Random random) {
-        double open = settings.openChance();
-        double passage = settings.passageChance();
+        double open = openChance();
+        double passage = passageChance();
         double total = open + passage;
 
         /*
@@ -1217,23 +1210,40 @@ public final class EvictTerrainGenerator {
     private EdgeType chooseEdgeType(Random random) {
         double value = random.nextDouble();
 
-        if (value < settings.fullWallChance()) {
+        if (value < fullWallChance()) {
             return EdgeType.FULL;
         }
 
-        value -= settings.fullWallChance();
+        value -= fullWallChance();
 
-        if (value < settings.smallWallChance()) {
+        if (value < smallWallChance()) {
             return EdgeType.THIN;
         }
 
-        value -= settings.smallWallChance();
+        value -= smallWallChance();
 
-        if (value < settings.openChance()) {
+        if (value < openChance()) {
             return EdgeType.OPEN;
         }
 
         return EdgeType.PASSAGE;
+    }
+
+    // The four wall settings as chances between 0 and 1.
+    private static double fullWallChance() {
+        return Config.fullWallPercent / 100d;
+    }
+
+    private static double smallWallChance() {
+        return Config.smallWallPercent / 100d;
+    }
+
+    private static double openChance() {
+        return Config.openPercent / 100d;
+    }
+
+    private static double passageChance() {
+        return Config.passagePercent / 100d;
     }
 
     private Map<Cell, Point> translatedCenters(int worldWidth, int worldHeight) {

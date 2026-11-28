@@ -60,4 +60,12 @@ else
     tail -15 "$OUT/smoke.log"
 fi
 
+echo "Settings file (the jar from before step 4b and the jar now read and write it alike, eleven cases):"
+if pwsh -NoProfile -File tests/config-file/compare.ps1 > "$OUT/config-file.log" 2>&1; then
+    ok "identical"
+else
+    bad "the two jars treat the settings file differently - see $OUT/config-file.log"
+    tail -15 "$OUT/config-file.log"
+fi
+
 finish

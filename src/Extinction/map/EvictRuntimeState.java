@@ -1,5 +1,7 @@
 package Extinction.map;
 
+import Extinction.Config;
+
 import arc.util.Log;
 
 import java.util.Random;
@@ -78,11 +80,11 @@ public final class EvictRuntimeState {
     }
 
     // Console 'oregen': the generator's status.
-    public void showStatus(EvictSettings settings, EvictTerrainGenerator terrain) {
+    public void showStatus(EvictTerrainGenerator terrain) {
         Log.info("[EvictMapGenerator] autoGenerate: @", autoGenerate);
         Log.info("[EvictMapGenerator] nextSeed: @", nextSeed == null ? "random" : nextSeed);
         Log.info("[EvictMapGenerator] lastSeed: @", lastSeed == null ? "none" : lastSeed);
-        Log.info("[EvictMapGenerator] unit build speed: @", settings.compactUnitBuildSpeedSettings());
+        Log.info("[EvictMapGenerator] unit build speed: @", Config.compactUnitBuildSpeedSettings());
         terrain.logStatus();
     }
 }

@@ -5,7 +5,7 @@ import Extinction.discord.DiscordFormat;
 import Extinction.discord.DiscordWebhook;
 import Extinction.shared.Secrets;
 import Extinction.shared.PluginLog;
-import Extinction.map.EvictSettings;
+import Extinction.Config;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -117,8 +117,6 @@ public final class ChatLogReporter {
         }
     }
 
-    private final EvictSettings settings;
-
     /** One shared HTTP client; eleven single-thread clients would be silly. */
     private final HttpClient client = DiscordWebhook.newClient();
 
@@ -139,10 +137,6 @@ public final class ChatLogReporter {
 
     private boolean started;
 
-    public ChatLogReporter(EvictSettings settings) {
-        this.settings = settings;
-    }
-
     /** Hub-only startup: adopt the stored wiring and arrange the last flush. */
     public void start() {
         if (started) {
@@ -156,12 +150,12 @@ public final class ChatLogReporter {
         Secrets.reload();
         token = Secrets.get(Secrets.DISCORD_CHAT_BOT_TOKEN);
 
-        if (!settings.chatLogHubChannel().isBlank()) {
-            hub = new Channel(settings.chatLogHubChannel(), token, client);
+        if (!Config.chatLogHubChannel.isBlank()) {
+            hub = new Channel(Config.chatLogHubChannel, token, client);
         }
 
         for (Map.Entry<Integer, String> entry
-                : settings.chatLogPortChannels().entrySet()) {
+                : Config.chatLogPortChannels.entrySet()) {
             byPort.put(
                     entry.getKey(),
                     new Channel(entry.getValue(), token, client)
@@ -325,7 +319,7 @@ public final class ChatLogReporter {
             return false;
         }
 
-        settings.setChatLogHubChannel(trimmed);
+        Config.setChatLogHubChannel(trimmed);
         hub = new Channel(trimmed, token, client);
         return true;
     }
@@ -338,7 +332,7 @@ public final class ChatLogReporter {
             return false;
         }
 
-        settings.setChatLogPortChannel(port, trimmed);
+        Config.setChatLogPortChannel(port, trimmed);
         byPort.put(port, new Channel(trimmed, token, client));
         return true;
     }
@@ -350,19 +344,19 @@ public final class ChatLogReporter {
 
     /** Stops mirroring the hub channel and forgets its queue. */
     public void disableHub() {
-        settings.setChatLogHubChannel("");
+        Config.setChatLogHubChannel("");
         hub = null;
     }
 
     /** Stops mirroring one port and forgets its queue. */
     public void disablePort(int port) {
-        settings.setChatLogPortChannel(port, "");
+        Config.setChatLogPortChannel(port, "");
         byPort.remove(port);
     }
 
     /** Stops mirroring everywhere: every queue and the token are dropped. */
     public void disableAll() {
-        settings.clearChatLog();
+        Config.clearChatLog();
         hub = null;
         byPort.clear();
     }

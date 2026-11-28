@@ -1,6 +1,6 @@
 package Extinction.map;
 
-import Extinction.map.EvictSettings;
+import Extinction.Config;
 import Extinction.round.HexGrid;
 
 import arc.util.noise.Simplex;
@@ -79,19 +79,19 @@ final class ResourceGenerator {
      * Tilt, coordinate warp and richness modifiers stay disabled for the
      * editor-style comparison workflow. Water and tar presets remain fixed.
      */
-    private static NoisePreset[] createOrePresets(EvictSettings settings) {
-        EvictSettings.OreSettings copper =
-                settings.ore(EvictSettings.OreKind.COPPER);
-        EvictSettings.OreSettings lead =
-                settings.ore(EvictSettings.OreKind.LEAD);
-        EvictSettings.OreSettings coal =
-                settings.ore(EvictSettings.OreKind.COAL);
-        EvictSettings.OreSettings titanium =
-                settings.ore(EvictSettings.OreKind.TITANIUM);
-        EvictSettings.OreSettings thorium =
-                settings.ore(EvictSettings.OreKind.THORIUM);
-        EvictSettings.OreSettings scrap =
-                settings.ore(EvictSettings.OreKind.SCRAP);
+    private static NoisePreset[] createOrePresets() {
+        Config.OreSettings copper =
+                Config.ore(Config.OreKind.COPPER);
+        Config.OreSettings lead =
+                Config.ore(Config.OreKind.LEAD);
+        Config.OreSettings coal =
+                Config.ore(Config.OreKind.COAL);
+        Config.OreSettings titanium =
+                Config.ore(Config.OreKind.TITANIUM);
+        Config.OreSettings thorium =
+                Config.ore(Config.OreKind.THORIUM);
+        Config.OreSettings scrap =
+                Config.ore(Config.OreKind.SCRAP);
 
         return new NoisePreset[]{
                 orePreset(Blocks.oreCopper, 101, copper, 125.0f),
@@ -106,7 +106,7 @@ final class ResourceGenerator {
     private static NoisePreset orePreset(
             Block block,
             int seedOffset,
-            EvictSettings.OreSettings settings,
+            Config.OreSettings settings,
             float richnessScale
     ) {
         return new NoisePreset(
@@ -182,13 +182,12 @@ final class ResourceGenerator {
 
     static Summary generate(
             long mapSeed,
-            List<HexCenter> centers,
-            EvictSettings settings
+            List<HexCenter> centers
     ) {
         int seed = foldSeed(mapSeed ^ RESOURCE_SEED_XOR);
         Random correctionRandom = new Random(mapSeed ^ 0x464149522d455649L);
         CorrectionCounter corrections = new CorrectionCounter();
-        NoisePreset[] orePresets = createOrePresets(settings);
+        NoisePreset[] orePresets = createOrePresets();
 
         /*
          * Floors first: generate bounded liquid patches rather than
@@ -200,7 +199,7 @@ final class ResourceGenerator {
                 seed,
                 correctionRandom,
                 centers,
-                settings.water(),
+                Config.waterSettings,
                 corrections
         );
         generateTarPatches(seed, correctionRandom, centers, corrections);
@@ -221,11 +220,11 @@ final class ResourceGenerator {
         return summarizeWorld(corrections);
     }
 
-    static String presetDescription(EvictSettings settings) {
+    static String presetDescription() {
         return "persistent editor-style ores: "
-                + settings.compactOreSettings()
+                + Config.compactOreSettings()
                 + " + water patches: "
-                + settings.compactWaterSettings()
+                + Config.compactWaterSettings()
                 + " + bounded oil patches with 10% rare large patches"
                 + " + tiny ore-only per-hex fairness repairs";
     }
@@ -238,7 +237,7 @@ final class ResourceGenerator {
             int seed,
             Random random,
             List<HexCenter> centers,
-            EvictSettings.WaterSettings water,
+            Config.WaterSettings water,
             CorrectionCounter corrections
     ) {
         if (centers.isEmpty()) {
@@ -304,7 +303,7 @@ final class ResourceGenerator {
 
     private static int chooseWaterPatchSize(
             Random random,
-            EvictSettings.WaterSettings water
+            Config.WaterSettings water
     ) {
         return random.nextDouble() * 100d < water.largePatchChancePercent()
                 ? water.largePatchTiles()
