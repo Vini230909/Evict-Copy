@@ -1,6 +1,6 @@
 package Extinction.round;
 
-import Extinction.gen.HexGrid;
+import Extinction.round.HexGrid;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;

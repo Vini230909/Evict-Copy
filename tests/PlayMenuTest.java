@@ -1,5 +1,5 @@
 // Standalone regression checks for the /play menus: every mode reserves a match server in its mode.
-package Extinction;
+package Extinction.matches.menus;
 
 import java.lang.reflect.Field;
 import java.nio.file.Files;
@@ -10,7 +10,11 @@ import java.util.Map;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.TimeUnit;
 
-import Extinction.discord.ChatLogReporter;
+import Extinction.Config;
+import Extinction.discord.chatlog.ChatLogReporter;
+import Extinction.matches.MatchMode;
+import Extinction.matches.MatchSlot;
+import Extinction.matches.Matches;
 import arc.Core;
 import arc.Settings;
 import arc.mock.MockApplication;

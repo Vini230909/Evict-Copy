@@ -1,5 +1,14 @@
 // Exercises worker ban paths and the referee's decision boundary without launching a game server.
-package Extinction;
+package Extinction.matches.worker;
+
+import Extinction.Config;
+import Extinction.bans.BanList;
+import Extinction.bans.BanScreen;
+import Extinction.bans.Bans;
+import Extinction.bans.WorkerBans;
+import Extinction.matches.MatchMode;
+import Extinction.matches.MatchResult;
+import Extinction.moderation.WordFilter;
 
 import arc.Core;
 import arc.Events;

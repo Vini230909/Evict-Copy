@@ -1,8 +1,8 @@
 package Extinction.round;
 
-import Extinction.gen.CoreMarkerFloor;
+import Extinction.round.CoreMarkerFloor;
 
-import Extinction.gen.HexGrid;
+import Extinction.round.HexGrid;
 
 import arc.util.Log;
 import arc.util.Time;
@@ -12,7 +12,7 @@ import mindustry.game.Team;
 import mindustry.world.Block;
 import mindustry.world.Tile;
 import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
-import Extinction.Attrition;
+import Extinction.round.Attrition;
 
 import java.util.ArrayList;
 import java.util.HashMap;

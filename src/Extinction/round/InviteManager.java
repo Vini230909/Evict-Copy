@@ -1,6 +1,6 @@
 package Extinction.round;
 
-import Extinction.PlayerNames;
+import Extinction.players.PlayerNames;
 
 import mindustry.game.Team;
 import mindustry.gen.Groups;

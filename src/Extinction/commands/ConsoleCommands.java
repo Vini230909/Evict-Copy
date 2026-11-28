@@ -1,11 +1,14 @@
 package Extinction.commands;
 
-import Extinction.*;
-import Extinction.gen.*;
-import Extinction.data.*;
-import Extinction.round.*;
-import Extinction.core.cmd.Commands;
-import Extinction.discord.ChatLogReporter;
+import Extinction.Config;
+import Extinction.discord.DiscordModeration;
+import Extinction.map.EvictRuntimeState;
+import Extinction.map.EvictSettings;
+import Extinction.map.EvictTerrainGenerator;
+import Extinction.players.PlayerDataManager;
+import Extinction.round.TeamManager;
+import Extinction.commands.Commands;
+import Extinction.discord.chatlog.ChatLogReporter;
 
 import arc.util.CommandHandler;
 import arc.util.Log;

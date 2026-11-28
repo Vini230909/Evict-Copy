@@ -1,5 +1,8 @@
 // Checks Discord mute commands, permission gates, main-thread dispatch and safe moderation log payloads without networking.
-package Extinction;
+package Extinction.discord;
+
+import Extinction.Config;
+import Extinction.bans.Bans;
 
 import arc.Core;
 import arc.mock.MockApplication;
@@ -113,7 +116,7 @@ public final class ModerationDiscordTest {
     }
 
     static void run(DiscordModeration discord, Jval payload) throws Exception {
-        Class<?> interaction = Class.forName("Extinction.DiscordModeration$Interaction");
+        Class<?> interaction = Class.forName("Extinction.discord.DiscordModeration$Interaction");
         Method parse = interaction.getDeclaredMethod("parse", Jval.class);
         parse.setAccessible(true);
         Method run = DiscordModeration.class.getDeclaredMethod("run", interaction);

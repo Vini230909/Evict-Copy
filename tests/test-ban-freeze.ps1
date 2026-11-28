@@ -15,7 +15,7 @@ $classpath = "$repo/build/classes/java/main;$dependency"
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 Push-Location $testRoot
 try {
-    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.BanFreezeTest
+    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.bans.BanFreezeTest
     if ($LASTEXITCODE -ne 0) { throw 'Ban freeze checks failed.' }
 } finally {
     Pop-Location

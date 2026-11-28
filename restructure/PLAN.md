@@ -62,7 +62,7 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 0 | Branch, rules, roles, the checks above | done |
 | 1 | Target tree: where each file goes, how the big files are cut | done |
 | 1b | Remove Pure matches and Nerf completely - the one step that changes behaviour | done |
-| 2 | Move every file into its folder — nothing but package, imports, access | open |
+| 2 | Move every file into its folder — nothing but package, imports, access | done |
 | 3 | Join small files that belong together, folder by folder | open |
 | 4 | Cut the big old files: `ConsoleCommands`, `EvictSettings`, `PlayerDataManager`, the two generators, `TeamManager` with capture and invites, `EvictMapPlugin` last | open |
 | 5 | Names and comments | open |

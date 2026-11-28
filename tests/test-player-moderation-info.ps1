@@ -15,7 +15,7 @@ $classpath = "$repo/build/classes/java/main;$repo/build/libs/EvictMapGenerator.j
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 Push-Location $testRoot
 try {
-    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.PlayerModerationInfoTest
+    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.moderation.PlayerModerationInfoTest
     if ($LASTEXITCODE -ne 0) { throw 'Player moderation info checks failed.' }
 } finally {
     Pop-Location

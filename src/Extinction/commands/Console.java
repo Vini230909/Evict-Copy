@@ -1,25 +1,25 @@
 // Console commands: one entry each, nothing else. Registered by EvictMapPlugin.
 package Extinction.commands;
 
-import Extinction.BanLog;
-import Extinction.Bans;
+import Extinction.discord.BanLog;
+import Extinction.bans.Bans;
 import Extinction.Config;
-import Extinction.DiscordModeration;
-import Extinction.DiscordStatus;
-import Extinction.LockList;
-import Extinction.Matches;
-import Extinction.Mutes;
-import Extinction.PlayerLock;
-import Extinction.PlayerStats;
-import Extinction.Restart;
-import Extinction.RoundTime;
-import Extinction.VpnScan;
-import Extinction.WordFilter;
-import Extinction.Warnings;
-import Extinction.core.cmd.Commands;
-import Extinction.core.io.Secrets;
-import Extinction.core.util.PluginLog;
-import Extinction.data.PlayerDataManager;
+import Extinction.discord.DiscordModeration;
+import Extinction.discord.DiscordStatus;
+import Extinction.vpn.LockList;
+import Extinction.matches.Matches;
+import Extinction.moderation.Mutes;
+import Extinction.vpn.PlayerLock;
+import Extinction.players.PlayerStats;
+import Extinction.server.Restart;
+import Extinction.round.RoundTime;
+import Extinction.vpn.VpnScan;
+import Extinction.moderation.WordFilter;
+import Extinction.moderation.Warnings;
+import Extinction.commands.Commands;
+import Extinction.shared.Secrets;
+import Extinction.shared.PluginLog;
+import Extinction.players.PlayerDataManager;
 
 import arc.util.CommandHandler;
 import arc.util.Strings;

@@ -1,8 +1,49 @@
 package Extinction;
 
-import Extinction.gen.*;
-import Extinction.data.*;
-import Extinction.round.*;
+import Extinction.bans.BanMenu;
+import Extinction.bans.BanScreen;
+import Extinction.bans.Bans;
+import Extinction.bans.Evasion;
+import Extinction.bans.RemoteBan;
+import Extinction.bans.WorkerBans;
+import Extinction.discord.BanLog;
+import Extinction.discord.DiscordModeration;
+import Extinction.discord.DiscordStatus;
+import Extinction.discord.chatlog.ChatLogCapture;
+import Extinction.map.EvictRuntimeState;
+import Extinction.map.EvictSettings;
+import Extinction.map.EvictTerrainGenerator;
+import Extinction.matches.AdminSync;
+import Extinction.matches.MatchMode;
+import Extinction.matches.Matches;
+import Extinction.matches.WorkerFolder;
+import Extinction.matches.menus.Matchmaking;
+import Extinction.matches.menus.SpectateMenu;
+import Extinction.matches.worker.MatchChat;
+import Extinction.matches.worker.Referee;
+import Extinction.matches.worker.TrainingRestart;
+import Extinction.moderation.Mutes;
+import Extinction.moderation.Warnings;
+import Extinction.moderation.WordFilter;
+import Extinction.players.History;
+import Extinction.players.Leaderboard;
+import Extinction.players.PlayerDataManager;
+import Extinction.players.PlayerNames;
+import Extinction.players.PlayerStats;
+import Extinction.round.Attrition;
+import Extinction.round.ExtinctionWave;
+import Extinction.round.FullAssault;
+import Extinction.round.InviteManager;
+import Extinction.round.RoundEnd;
+import Extinction.round.RoundTime;
+import Extinction.round.Rules;
+import Extinction.round.TeamManager;
+import Extinction.server.Metrics;
+import Extinction.server.Restart;
+import Extinction.vpn.FreeMenu;
+import Extinction.vpn.LockGate;
+import Extinction.vpn.PlayerLock;
+import Extinction.vpn.VpnScan;
 
 import arc.Core;
 import arc.Events;
@@ -24,8 +65,8 @@ import mindustry.gen.Player;
 import mindustry.mod.Plugin;
 import mindustry.world.blocks.storage.CoreBlock;
 import Extinction.commands.*;
-import Extinction.core.util.MessageIdFilter;
-import Extinction.core.util.PluginLog;
+import Extinction.shared.MessageIdFilter;
+import Extinction.shared.PluginLog;
 
 import java.util.HashMap;
 
@@ -75,12 +116,12 @@ public class EvictMapPlugin extends Plugin {
      * port). Constructed on a worker too, but never started there - a worker
      * reports its chat through its chat.log file instead.
      */
-    private final Extinction.discord.ChatLogReporter chatLogReporter =
-            new Extinction.discord.ChatLogReporter(settings);
+    private final Extinction.discord.chatlog.ChatLogReporter chatLogReporter =
+            new Extinction.discord.chatlog.ChatLogReporter(settings);
 
     /** Worker only: where captured chat lines go for the hub to relay. */
-    private final Extinction.discord.ChatLogFile chatLogFile =
-            new Extinction.discord.ChatLogFile();
+    private final Extinction.discord.chatlog.ChatLogFile chatLogFile =
+            new Extinction.discord.chatlog.ChatLogFile();
 
     /**
      * Captures chat, commands, joins and leaves for the chat mirror. The sink
@@ -672,7 +713,7 @@ public class EvictMapPlugin extends Plugin {
         for (String uuid : teamManager.playerUuidsForTeam(team)) {
             duelWorkerReferee.demoteToSpectator(uuid);
 
-            Player member = Extinction.core.util.Players.byUuid(uuid);
+            Player member = Extinction.players.Players.byUuid(uuid);
 
             if (member != null) {
                 teamManager.assignSpectator(member);
@@ -901,7 +942,7 @@ public class EvictMapPlugin extends Plugin {
      * connected, the admin store's last name otherwise.
      */
     private static String storedPlayerName(String uuid) {
-        Player online = Extinction.core.util.Players.byUuid(uuid);
+        Player online = Extinction.players.Players.byUuid(uuid);
 
         if (online != null) {
             return online.name;

@@ -1,8 +1,8 @@
 // The one config: every setting is a field here, read from and written to the properties file.
 package Extinction;
 
-import Extinction.core.io.PropertiesFile;
-import Extinction.core.util.PluginLog;
+import Extinction.shared.PropertiesFile;
+import Extinction.shared.PluginLog;
 
 import java.io.File;
 import java.util.Properties;

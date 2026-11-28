@@ -1,17 +1,17 @@
 // Player commands: one entry each, nothing else. Registered by EvictMapPlugin.
 package Extinction.commands;
 
-import Extinction.FullAssault;
-import Extinction.Help;
-import Extinction.History;
-import Extinction.Leaderboard;
-import Extinction.Matchmaking;
-import Extinction.PlayerStats;
-import Extinction.RoundEnd;
-import Extinction.RoundTime;
-import Extinction.SpectateMenu;
-import Extinction.TrainingRestart;
-import Extinction.core.cmd.Commands;
+import Extinction.round.FullAssault;
+import Extinction.commands.Help;
+import Extinction.players.History;
+import Extinction.players.Leaderboard;
+import Extinction.matches.menus.Matchmaking;
+import Extinction.players.PlayerStats;
+import Extinction.round.RoundEnd;
+import Extinction.round.RoundTime;
+import Extinction.matches.menus.SpectateMenu;
+import Extinction.matches.worker.TrainingRestart;
+import Extinction.commands.Commands;
 import Extinction.round.InviteManager;
 
 import arc.util.CommandHandler;

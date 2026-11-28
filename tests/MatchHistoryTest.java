@@ -1,7 +1,12 @@
 // Checks SQLite history reads, existing result writes and the one-time stats replay after the move.
-package Extinction;
+package Extinction.players;
 
-import Extinction.data.PlayerDataManager;
+import Extinction.matches.MatchMode;
+import Extinction.matches.MatchResult;
+import Extinction.matches.MatchSlot;
+import Extinction.matches.WorkerFolder;
+import Extinction.matches.WorkerReports;
+import Extinction.players.PlayerDataManager;
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -65,8 +70,8 @@ public final class MatchHistoryTest {
         slot.mode = mode;
         slot.participants.add(new MatchSlot.Participant("alice", "Alice", "Alice", 0));
         slot.participants.add(new MatchSlot.Participant("bob", "Bob", "Bob", 1));
-        var chat = new Extinction.discord.ChatLogReporter(null);
-        Class<?> channelType = Class.forName("Extinction.discord.ChatLogReporter$Channel");
+        var chat = new Extinction.discord.chatlog.ChatLogReporter(null);
+        Class<?> channelType = Class.forName("Extinction.discord.chatlog.ChatLogReporter$Channel");
         var constructor = channelType.getDeclaredConstructor(String.class, String.class, java.net.http.HttpClient.class);
         constructor.setAccessible(true);
         Object channel = constructor.newInstance("test", "", null);

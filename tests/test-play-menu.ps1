@@ -15,7 +15,7 @@ $classpath = "$repo/build/classes/java/main;$dependency"
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 Push-Location $testRoot
 try {
-    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.PlayMenuTest
+    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.matches.menus.PlayMenuTest
     if ($LASTEXITCODE -ne 0) { throw 'Play menu checks failed.' }
 } finally {
     Pop-Location

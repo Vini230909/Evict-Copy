@@ -1,7 +1,7 @@
 package Extinction.discord;
 
 import arc.util.serialization.Jval;
-import Extinction.core.util.PluginLog;
+import Extinction.shared.PluginLog;
 
 import java.net.URI;
 import java.net.http.HttpClient;

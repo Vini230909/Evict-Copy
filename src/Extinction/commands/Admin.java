@@ -1,13 +1,13 @@
 // Admin commands: one entry each, nothing else. Registered by EvictMapPlugin.
 package Extinction.commands;
 
-import Extinction.BanMenu;
-import Extinction.FreeMenu;
-import Extinction.Js;
-import Extinction.Mutes;
-import Extinction.Warnings;
-import Extinction.core.cmd.Commands;
-import Extinction.core.text.Text;
+import Extinction.bans.BanMenu;
+import Extinction.vpn.FreeMenu;
+import Extinction.server.Js;
+import Extinction.moderation.Mutes;
+import Extinction.moderation.Warnings;
+import Extinction.commands.Commands;
+import Extinction.shared.Text;
 
 import arc.util.CommandHandler;
 

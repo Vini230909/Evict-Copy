@@ -1,7 +1,10 @@
 // Checks that moderation metadata in /info reaches current admins only, including delayed queries and player pickers.
-package Extinction;
+package Extinction.moderation;
 
-import Extinction.data.PlayerDataManager;
+import Extinction.players.PlayerDataManager;
+import Extinction.players.PlayerNames;
+import Extinction.players.PlayerStats;
+import Extinction.shared.Dialogs;
 import arc.Core;
 import arc.Settings;
 import arc.mock.MockApplication;

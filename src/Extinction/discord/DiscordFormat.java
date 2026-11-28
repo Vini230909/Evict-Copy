@@ -2,7 +2,7 @@ package Extinction.discord;
 
 import arc.util.Strings;
 
-import Extinction.core.util.MessageIdFilter;
+import Extinction.shared.MessageIdFilter;
 
 /**
  * Turns server-side values into text that is safe to put in a Discord message.

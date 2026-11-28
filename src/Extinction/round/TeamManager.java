@@ -1,10 +1,10 @@
 package Extinction.round;
 
-import Extinction.gen.StartLoadout;
+import Extinction.round.StartLoadout;
 
-import Extinction.PlayerNames;
+import Extinction.players.PlayerNames;
 
-import Extinction.gen.HexGrid;
+import Extinction.round.HexGrid;
 
 import arc.func.Cons;
 import arc.graphics.Color;

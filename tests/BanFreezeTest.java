@@ -1,5 +1,8 @@
 // Exercises reason prompts, independent holds, reconnections, timeout, filters and command mirroring.
-package Extinction;
+package Extinction.bans;
+
+import Extinction.discord.chatlog.ChatLogCapture;
+import Extinction.players.PlayerNames;
 
 import arc.Core;
 import arc.Settings;

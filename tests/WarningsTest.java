@@ -1,5 +1,8 @@
 // Exercises required warning reasons, serial dialogs, reading time, reconnects and durable worker acknowledgements.
-package Extinction;
+package Extinction.moderation;
+
+import Extinction.players.PlayerNames;
+import Extinction.shared.Dialogs;
 
 import arc.Core;
 import arc.Settings;
