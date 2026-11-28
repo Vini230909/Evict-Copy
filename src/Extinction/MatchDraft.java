@@ -9,10 +9,6 @@ import java.util.Set;
 public final class MatchDraft {
     final MatchMode mode;
     final String challengerUuid;
-    final boolean nerf;
-
-    // Pure matches: the map the worker hosts; null for the generated Extinction map.
-    String map;
 
     // Random Teams only: how many teams the accepted pool is shuffled into. 0 otherwise.
     final int teamCount;
@@ -30,33 +26,18 @@ public final class MatchDraft {
     final Set<String> pendingInviteeUuids = new HashSet<>();
 
     MatchDraft(MatchMode mode, String challengerUuid, int teamCount) {
-        this(mode, challengerUuid, teamCount, null);
-    }
-
-    // A Pure team draft starts with every column in place: the challenger in the first, the rest empty.
-    MatchDraft(MatchMode mode, String challengerUuid, int teamCount, String map) {
-        this(mode, challengerUuid, teamCount, map, false);
-    }
-
-    MatchDraft(MatchMode mode, String challengerUuid, int teamCount, String map, boolean nerf) {
         this.mode = mode;
         this.challengerUuid = challengerUuid;
         this.teamCount = teamCount;
-        this.map = map;
-        this.nerf = nerf;
 
         List<String> firstTeam = new ArrayList<>();
         firstTeam.add(challengerUuid);
         teams.add(firstTeam);
-
-        for (int column = 1; column < mode.mapTeams(); column++) {
-            teams.add(new ArrayList<>());
-        }
     }
 
-    // Rosters listed one team per line (Teams and Pure), or one line of players (Random Teams, FFA).
+    // Rosters listed one team per line (Teams), or one line of players (Random Teams, FFA).
     String summary() {
-        if (mode == MatchMode.TEAMS || mode.pure()) {
+        if (mode == MatchMode.TEAMS) {
             StringBuilder text = new StringBuilder();
 
             for (int index = 0; index < teams.size(); index++) {

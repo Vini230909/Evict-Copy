@@ -292,7 +292,7 @@ public final class MatchHistory {
 
     // No contest writes history only; a worker's writer source returns null and never opens SQLite for writing.
     public void recordNoContest(MatchMode mode, List<String> uuids, List<String> names) {
-        if (mode.solo() || mode.pure() || uuids.isEmpty()) return;
+        if (mode.solo() || uuids.isEmpty()) return;
         long playedAt = System.currentTimeMillis();
         String packedUuids = String.join(",", uuids), packedNames = String.join("\n", names);
         queue.accept(() -> {

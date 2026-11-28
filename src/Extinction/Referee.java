@@ -53,11 +53,9 @@ public final class Referee {
     public final WorkerExit exit = new WorkerExit(this, scheduler);
     public final WorkerStatus status = new WorkerStatus(this);
     public final MatchBans bans = new MatchBans(this);
-    public final PureMatch pure = new PureMatch(this);
 
     // The mode: its rules (gated, solo, ...) are asked of it, never compared by constant.
     private MatchMode mode = MatchMode.ONE_VS_ONE;
-    private boolean nerf;
 
     // Each inner list is one match team; FFA is N teams of one, Training/Sandbox a single team.
     private final List<List<String>> rosterTeams = new ArrayList<>();
@@ -177,10 +175,6 @@ public final class Referee {
         loadHandshake();
         exit.scheduleShutdownIfEmpty(WorkerExit.STARTUP_GRACE_SECONDS);
 
-        if (mode.pure()) {
-            pure.begin();
-        }
-
         if (!mode.gated()) {
             gate.startUngated();
         }
@@ -204,13 +198,6 @@ public final class Referee {
                         && !isParticipant(player.uuid())
         ) {
             welcomeSpectator(player);
-        }
-
-        if (player != null && nerf) player.sendMessage(Matchmaking.nerfWarning(true).strip());
-
-        // Vanilla assigns a joiner to any team; a Pure participant belongs to their roster's team.
-        if (mode.pure() && player != null && isParticipant(player.uuid())) {
-            pure.place(player);
         }
 
         if (gate.started()) {
@@ -298,15 +285,8 @@ public final class Referee {
     }
 
     // Wired in place of the hub's round-victory handler: records the result, returns everyone.
-    // Pure core counts (or an explicit game over) call this with the winning map team.
     public void handleVictory(Team winner) {
         if (!active || resolved || bans.checkHub()) {
-            return;
-        }
-
-        // A Pure Training that ran out of enemy cores has no winner to name: it just ends.
-        if (mode.pure() && mode.solo()) {
-            endSoloSession("gameover");
             return;
         }
 
@@ -320,8 +300,7 @@ public final class Referee {
                         && isParticipant(player.uuid())
         );
 
-        List<String> winnerUuids = mode.pure() ? pure.winnerUuids(winner)
-                : winnerPlayer != null ? rosterOf(winnerPlayer.uuid()) : new ArrayList<>();
+        List<String> winnerUuids = winnerPlayer != null ? rosterOf(winnerPlayer.uuid()) : new ArrayList<>();
 
         // Losers come from the full rosters, so eliminated (demoted) FFA players still count.
         List<String> loserUuids = new ArrayList<>();
@@ -340,9 +319,7 @@ public final class Referee {
                 ? winningRosterNames(winnerUuids, winnerPlayer)
                 : "The winner";
 
-        String outcome = mode.pure() && winnerUuids.isEmpty()
-                ? "The " + mode.label() + " match ended without a surviving roster."
-                : winnerName + "[accent] won the " + mode.label() + ".";
+        String outcome = winnerName + "[accent] won the " + mode.label() + ".";
         Call.sendMessage("[accent]" + outcome + " Returning to the lobby in 5 seconds...[]");
 
         exit.scheduleReturnToHub();
@@ -394,7 +371,7 @@ public final class Referee {
                     player -> player != null && player.uuid().equals(uuid)
             );
 
-            if (member == null && !mode.pure()) {
+            if (member == null) {
                 continue;
             }
 
@@ -402,7 +379,7 @@ public final class Referee {
                 names.append("[accent], ");
             }
 
-            names.append(member == null ? pause.nameOf(uuid) : PlayerNames.displayName(member));
+            names.append(PlayerNames.displayName(member));
         }
 
         return names.isEmpty()
@@ -475,10 +452,6 @@ public final class Referee {
         }
 
         pause.update();
-
-        if (mode.pure()) {
-            pure.update();
-        }
     }
 
     public void pauseGame() {
@@ -557,7 +530,6 @@ public final class Referee {
 
         exit.setHub(handshake.hubIp, handshake.hubPort);
         mode = handshake.mode;
-        nerf = handshake.nerf;
 
         rosterTeams.clear();
         participantUuids.clear();
@@ -579,11 +551,10 @@ public final class Referee {
         }
 
         Log.info(
-                "[EvictMapGenerator] Duel worker loaded handshake: hub=@:@ mode=@ patch=@ teams=@ players=@.",
+                "[EvictMapGenerator] Duel worker loaded handshake: hub=@:@ mode=@ teams=@ players=@.",
                 handshake.hubIp,
                 handshake.hubPort,
                 mode.id(),
-                nerf ? "nerf" : "none",
                 rosterTeams.size(),
                 String.join(",", participantUuids)
         );

@@ -28,6 +28,7 @@ public final class WorkerFolder {
     private static final String WORKER_DIR_PREFIX = "duel-";
     private static final String WORKER_BASE_DIR = "duel-workers";
     private static final String WORKER_LOG_FILE = "worker.log";
+    private static final String LEFTOVER_NERF_PATCH = "extinction-nerf.hjson";
     private static final long READINESS_TIMEOUT_MILLIS = 45_000L;
     private static final long READINESS_POLL_MILLIS = 500L;
     private static final int READINESS_CONNECT_TIMEOUT_MILLIS = 1_000;
@@ -102,11 +103,11 @@ public final class WorkerFolder {
             copyFile(new File(Config.duelWorkerJar), jar);
         }
 
-        // Maps are refreshed every spawn: a Pure map added to the hub is playable at once.
+        // Maps are refreshed every spawn.
         copyDirectory(new File("config/maps"), new File(workerConfig, "maps"));
 
         copyDirectory(new File("config/mods"), new File(workerConfig, "mods"));
-        Nerf.provision(workerConfig, slot.nerf);
+        removeLeftoverNerfPatch(workerConfig);
 
         // Refreshed every spawn so the worker recognizes the hub's admins.
         writeAdminsFile(workerConfig, slot.adminUuids);
@@ -115,6 +116,15 @@ public final class WorkerFolder {
         copySettingsFile(workerConfig, slot.bannedBlocks);
 
         return workerDir;
+    }
+
+    // The removed Nerf rebalance left this file in folders whose last match was a Nerf match;
+    // the server applies whatever lies in these two folders, so it is deleted before every launch.
+    public static void removeLeftoverNerfPatch(File workerConfig) throws IOException {
+        Path legacy = workerConfig.toPath().resolve("patches").resolve(LEFTOVER_NERF_PATCH);
+        Path current = workerConfig.toPath().resolve("assets/patches").resolve(LEFTOVER_NERF_PATCH);
+        Files.deleteIfExists(legacy);
+        Files.deleteIfExists(current);
     }
 
     // The hub's settings file, with the duel target cleared (no nested duels), the live banned
@@ -209,8 +219,7 @@ public final class WorkerFolder {
     }
 
     // java -Devict.duelWorker=true -jar <jar>, then port, votekick and host over stdin.
-    // A Pure worker hosts the chosen map as it is: generation is switched off before the host.
-    public static Process launch(File workerDir, int port, String pureMap) throws IOException {
+    public static Process launch(File workerDir, int port) throws IOException {
         String javaExe = new File(
                 System.getProperty("java.home"),
                 "bin/java"
@@ -235,12 +244,7 @@ public final class WorkerFolder {
         writeCommand(stdin,
                 "config enableVotekick " + Administration.Config.enableVotekick.bool());
 
-        if (pureMap == null) {
-            writeCommand(stdin, "host " + Config.duelWorkerMap + " pvp");
-        } else {
-            writeCommand(stdin, "oregen auto off");
-            writeCommand(stdin, "host " + pureMap.replace(' ', '_') + " pvp");
-        }
+        writeCommand(stdin, "host " + Config.duelWorkerMap + " pvp");
 
         return process;
     }

@@ -71,12 +71,12 @@ public final class NoContestTest {
             require(referee.outUuids().contains("alice") == eliminated, "eliminated roster preserved");
             stop();
         }
-        setup(MatchMode.PURE_2TEAM, "paused");
+        setup(MatchMode.TEAMS, "paused");
         Vars.netServer.admins.getInfo("alice").lastIP = "10.0.0.1";
         bans = new WorkerBans(referee, new BanScreen(null));
         BanList.write(BanList.WORKER_VIEW_FILE, Set.of(), Set.of("10.0.0.1"));
         bans.update();
-        verify(MatchMode.PURE_2TEAM, "Alice");
+        verify(MatchMode.TEAMS, "Alice");
         stop();
 
         setup(MatchMode.ONE_VS_ONE, "running");

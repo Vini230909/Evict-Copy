@@ -275,8 +275,8 @@ public class EvictMapPlugin extends Plugin {
             // without deleting the folders and losing their logs.
             WorkerFolder.refreshJars();
 
-            // Hub only: the Pure map list, and the next round pinned to the Extinction map.
-            PureMaps.load();
+            // Hub only: the next round stays on the Extinction map.
+            RoundEnd.pinNextMap();
 
             // Hub only: one live status message in Discord. Workers must stay
             // out of it - they would all edit the same message.
@@ -331,8 +331,6 @@ public class EvictMapPlugin extends Plugin {
         });
 
         Events.on(PlayEvent.class, event -> {
-            // A Pure worker hosts a real map with generation off: the referee still runs, the
-            // hex rules, hex assignment and the rest below do not.
             duelWorkerReferee.begin();
 
             if (!runtime.autoGenerate) {
@@ -630,8 +628,7 @@ public class EvictMapPlugin extends Plugin {
             );
         }
 
-        // A Pure worker stays vanilla: no Extinction rules, no turret or core-unit damage tweaks.
-        if (!PureMatch.pureWorker()) Rules.apply();
+        Rules.apply();
         teamManager.setInviteManager(inviteManager);
         teamManager.setDuelMode(duelWorker);
     }
@@ -724,7 +721,7 @@ public class EvictMapPlugin extends Plugin {
         // No locked account in any /play picker (an invite is a
         // menu, which the lock's command gate cannot refuse).
         matchmaking.excludeFromPickers(player -> playerLock.isLocked(player.uuid()) || warnings.busy(player));
-        Extinction.commands.Player.register(handler, matchmaking, spectateMenu, duelWorkerReferee, roundEnd, roundTime, history, playerStats, leaderboard, fullAssault, inviteManager, trainingRestart);
+        Extinction.commands.Player.register(handler, matchmaking, spectateMenu, roundEnd, roundTime, history, playerStats, leaderboard, fullAssault, inviteManager, trainingRestart);
 
         // On a duel worker, replace vanilla /t so a ranked match can invert it
         // for casting admins. The hub keeps vanilla /t untouched. Registering

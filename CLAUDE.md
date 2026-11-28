@@ -12,8 +12,7 @@ One jar, two roles:
 - **Hub** — the normal FFA server players connect to.
 - **Worker** — an on-demand match server launched with `-Devict.duelWorker=true`;
   runs the normal game plus the `Referee` for one `/play` match and
-  self-terminates (`System.exit`) when empty. A Pure worker hosts a real map from
-  `config/maps` with generation off instead of the generated hex map.
+  self-terminates (`System.exit`) when empty.
 
 ## Read first, every session
 

@@ -1,12 +1,15 @@
-// Ending an Extinction round from chat: /die surrenders a team, /over calls a decided round early.
+// Ending an Extinction round from chat: /die surrenders a team, /over calls a decided round early; and the map the next round is hosted on.
 package Extinction;
 
+import Extinction.core.util.PluginLog;
 import Extinction.round.TeamManager;
 
 import arc.util.Time;
+import mindustry.Vars;
 import mindustry.game.Team;
 import mindustry.gen.Call;
 import mindustry.gen.Player;
+import mindustry.maps.Map;
 
 public final class RoundEnd {
 
@@ -29,7 +32,7 @@ public final class RoundEnd {
         Time.run(SURRENDER_UNLOCK_DELAY_TICKS, () -> announceOpeningPeriodEnded(scheduledRoundSerial));
     }
 
-    // /die on the hub or an Extinction worker (a Pure worker has its own, see PureMatch.surrender).
+    // /die on the hub or a match server.
     public void surrender(Player player) {
         if (!teamManager.isRoundActiveForSystems()) {
             player.sendMessage("[scarlet]No active Evict round.[]");
@@ -144,5 +147,30 @@ public final class RoundEnd {
         }
 
         Call.sendMessage("[lightgray]Playing: []" + activeMatchPlayers);
+    }
+
+    // Hub start-up pins the next round to the Extinction map; with another map in config/maps the
+    // server's shuffle would rotate onto it and the round would be generated at that map's size.
+    public static void pinNextMap() {
+        Map extinction = null;
+
+        for (Map map : Vars.maps.customMaps()) {
+            if (isExtinctionMap(map)) {
+                extinction = map;
+            }
+        }
+
+        if (extinction != null) {
+            Map pinned = extinction;
+            Vars.maps.setMapProvider((mode, previous) -> pinned);
+        } else {
+            PluginLog.warn("The Extinction map '@' is not in config/maps; the next round follows the server's map shuffle.", Config.duelWorkerMap);
+        }
+    }
+
+    // The map the hub plays and every match server hosts.
+    private static boolean isExtinctionMap(Map map) {
+        return map.plainName().replace('_', ' ')
+                .equalsIgnoreCase(Config.duelWorkerMap.replace('_', ' '));
     }
 }

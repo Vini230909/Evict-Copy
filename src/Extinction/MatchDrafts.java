@@ -72,58 +72,14 @@ public final class MatchDrafts {
     }
 
     void begin(Player challenger, MatchMode mode, int teamCount) {
-        begin(challenger, mode, teamCount, false);
-    }
-
-    void begin(Player challenger, MatchMode mode, int teamCount, boolean nerf) {
         if (matchmaking.otherOnlinePlayers(challenger).isEmpty()) {
             challenger.sendMessage("[scarlet]No other players are online.[]");
             return;
         }
 
-        MatchDraft draft = new MatchDraft(mode, challenger.uuid(), teamCount, null, nerf);
+        MatchDraft draft = new MatchDraft(mode, challenger.uuid(), teamCount);
         register(challenger, draft);
         openPickMenu(challenger, draft);
-    }
-
-    // A Pure team draft: the rosters are filled through PureRoster's grid, the rest is the same.
-    void beginPure(Player challenger, MatchMode mode) {
-        beginPure(challenger, mode, false);
-    }
-
-    void beginPure(Player challenger, MatchMode mode, boolean nerf) {
-        register(challenger, new MatchDraft(mode, challenger.uuid(), 0, null, nerf));
-    }
-
-    MatchDraft draftOf(Player challenger) {
-        MatchDraft draft = draftsByChallengerUuid.get(challenger.uuid());
-        return draft == null || draft.inviting ? null : draft;
-    }
-
-    // Cancel from a Pure grid: same words as the pick menu's Cancel.
-    void cancel(Player challenger) {
-        draftsByChallengerUuid.remove(challenger.uuid());
-        challenger.sendMessage("[lightgray]Match setup cancelled.[]");
-    }
-
-    // Done from a Pure grid: every team needs a player, then choose a map before inviting.
-    boolean done(Player challenger, MatchDraft draft) {
-        for (int index = 0; index < draft.teams.size(); index++) {
-            if (draft.teams.get(index).isEmpty()) {
-                challenger.sendMessage(
-                        "[scarlet]Pick at least one player for Team " + (index + 1) + ".[]"
-                );
-                return false;
-            }
-        }
-
-        matchmaking.pure.openMapMenu(challenger, draft.mode, draft.allPickedUuids(), map -> {
-            if (draftOf(challenger) == draft) {
-                draft.map = map;
-                sendDraftInvites(challenger, draft);
-            }
-        }, () -> draftsByChallengerUuid.remove(challenger.uuid(), draft), draft.nerf);
-        return true;
     }
 
     // A fresh draft supersedes the challenger's previous one; if its invites are already
@@ -217,7 +173,7 @@ public final class MatchDrafts {
         Extinction.Dialogs.menu(
                 challenger.con,
                 pickMenuId,
-                title + Matchmaking.nerfTitle(draft.nerf),
+                title,
                 instruction + "\n\n" + draft.summary(),
                 rows.toArray(new String[0][])
         );
@@ -333,10 +289,6 @@ public final class MatchDrafts {
     }
 
     private void sendDraftInvites(Player challenger, MatchDraft draft) {
-        if (draft.mode.pure() && matchmaking.isBusy(challenger.uuid())) {
-            cancelDraft(draft, "the challenger is already in another match setup");
-            return;
-        }
         List<String> inviteeUuids = new ArrayList<>();
 
         for (String uuid : draft.allPickedUuids()) {
@@ -383,11 +335,10 @@ public final class MatchDrafts {
             Extinction.Dialogs.menu(
                     invitee.con,
                     inviteMenuId,
-                    "[accent]" + draft.mode.label() + " invite" + Matchmaking.nerfTitle(draft.nerf),
+                    "[accent]" + draft.mode.label() + " invite",
                     PlayerNames.displayName(challenger)
                             + "[white] invited you to a "
-                            + Matchmaking.describe(draft.mode, draft.map) + " match.\n\n" + summary
-                            + Matchmaking.nerfWarning(draft.nerf),
+                            + draft.mode.label() + " match.\n\n" + summary,
                     new String[][]{
                             {"[green]Accept"},
                             {"[red]Decline"}
@@ -459,13 +410,9 @@ public final class MatchDrafts {
     }
 
     private void launchDraft(MatchDraft draft) {
-        if (draft.mode.pure() && matchmaking.mapVetoes.blocks(draft.allPickedUuids(), draft.map)) {
-            cancelDraft(draft, "the chosen map was vetoed");
-            return;
-        }
         List<List<Player>> rosters = new ArrayList<>();
 
-        if (draft.mode == MatchMode.TEAMS || draft.mode.pure()) {
+        if (draft.mode == MatchMode.TEAMS) {
             for (List<String> team : draft.teams) {
                 List<Player> roster = resolveRoster(team);
 
@@ -505,7 +452,7 @@ public final class MatchDrafts {
                 ? MatchMode.TEAMS
                 : draft.mode;
 
-        if (!matches.requestMatch(wireMode, rosters, draft.map, draft.nerf)) {
+        if (!matches.requestMatch(wireMode, rosters)) {
             for (List<Player> roster : rosters) {
                 for (Player player : roster) {
                     player.sendMessage(

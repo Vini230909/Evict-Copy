@@ -74,17 +74,9 @@ public final class Matches {
         return Config.duelServerIp != null && !Config.duelServerIp.isBlank();
     }
 
-    public boolean requestMatch(MatchMode mode, List<List<Player>> rosterTeams) {
-        return requestMatch(mode, rosterTeams, null);
-    }
-
     // Reserves a worker and, once it is hosting, redirects every rostered player to it. False at
-    // once when unconfigured or all slots are busy. A Pure match names its map; null = Extinction.
-    public boolean requestMatch(MatchMode mode, List<List<Player>> rosterTeams, String map) {
-        return requestMatch(mode, rosterTeams, map, false);
-    }
-
-    public boolean requestMatch(MatchMode mode, List<List<Player>> rosterTeams, String map, boolean nerf) {
+    // once when unconfigured or all slots are busy.
+    public boolean requestMatch(MatchMode mode, List<List<Player>> rosterTeams) {
         if (!isConfigured() || rosterTeams == null || rosterTeams.isEmpty()) {
             return false;
         }
@@ -97,8 +89,6 @@ public final class Matches {
 
         MatchSlot slot = new MatchSlot(port);
         slot.mode = mode;
-        slot.map = map;
-        slot.nerf = nerf;
 
         List<List<String>> rosterUuids = new ArrayList<>();
 
@@ -179,7 +169,7 @@ public final class Matches {
         }
 
         if (mode != MatchMode.ONE_VS_ONE) {
-            label += " [lightgray](" + slot.modeLabel() + ")[]";
+            label += " [lightgray](" + mode.label() + ")[]";
         }
 
         return label;
@@ -188,7 +178,7 @@ public final class Matches {
     // Tells the hub a match is starting; the label already names the mode for all but 1v1.
     private static void announceMatchStart(MatchSlot slot) {
         String announcement = slot.mode == MatchMode.ONE_VS_ONE
-                ? slot.label + " [lightgray](" + slot.modeLabel() + ")[]"
+                ? slot.label + " [lightgray](" + slot.mode.label() + ")[]"
                 : slot.label;
 
         Call.sendMessage("[accent]Match starting:[] " + announcement);
@@ -203,7 +193,7 @@ public final class Matches {
 
             MatchHandshake.write(workerDir, slot, rosterUuids);
 
-            Process process = WorkerFolder.launch(workerDir, slot.port, slot.map);
+            Process process = WorkerFolder.launch(workerDir, slot.port);
             slot.process = process;
 
             process.onExit().thenRun(
@@ -274,7 +264,7 @@ public final class Matches {
         for (Player player : players) {
             player.sendMessage(
                     "[accent]Connecting you to your "
-                            + slot.modeLabel() + "...[]"
+                            + slot.mode.label() + "...[]"
             );
             activeDuelByUuid.put(player.uuid(), slot.port);
             Call.connect(player.con, ip, slot.port);
@@ -378,7 +368,7 @@ public final class Matches {
 
         for (MatchSlot slot : workers.values()) {
             if (isOngoing(slot)) {
-                duels.add(new ActiveDuel(slot.port, SpectateMenu.matchLabel(slot.label, slot.mode, slot.map, slot.nerf)));
+                duels.add(new ActiveDuel(slot.port, SpectateMenu.matchLabel(slot.label, slot.mode)));
             }
         }
 
@@ -398,7 +388,7 @@ public final class Matches {
 
             statuses.add(new MatchStatus(
                     slot.port - Config.duelServerPort + 1,
-                    slot.modeLabel(),
+                    slot.mode.label(),
                     slot.rosterNames(),
                     (now - slot.spawnedAtMillis) / 1000L
             ));
@@ -422,7 +412,7 @@ public final class Matches {
         }
 
         viewer.sendMessage(
-                "[accent]Connecting you to the " + slot.modeLabel()
+                "[accent]Connecting you to the " + slot.mode.label()
                         + " as a spectator...[]"
         );
         Call.sendMessage(

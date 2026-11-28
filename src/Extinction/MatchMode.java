@@ -25,18 +25,12 @@ public enum MatchMode {
     TRAINING("training", "Training", Rule.SOLO, Rule.RESTARTABLE),
 
     // Training with infinite resources and no gate: a persistent room spectators may /invite into.
-    SANDBOX("sandbox", "Sandbox", Rule.UNGATED, Rule.SOLO, Rule.INFINITE_RESOURCES, Rule.ALLOWS_SPECTATOR_INVITES, Rule.NO_BLOCK_BANS),
-
-    // Pure: vanilla PvP on a real map from config/maps, nothing recorded. See docs/GAMEPLAY.md, Pure matches.
-    PURE_TRAINING("pure-training", "Pure Training", Rule.PURE, Rule.SOLO),
-    PURE_1V1("pure-1v1", "Pure 1v1 PvP", Rule.PURE),
-    PURE_2TEAM("pure-2team", "Pure 2 Team PvP", Rule.PURE),
-    PURE_4TEAM("pure-4team", "Pure 4 Team PvP", Rule.PURE, Rule.ELIMINATES_WIPED_TEAMS);
+    SANDBOX("sandbox", "Sandbox", Rule.UNGATED, Rule.SOLO, Rule.INFINITE_RESOURCES, Rule.ALLOWS_SPECTATOR_INVITES, Rule.NO_BLOCK_BANS);
 
     // What a mode may switch on; everything defaults to the plain competitive answer.
     private enum Rule {
         UNGATED, SOLO, RANKED, INFINITE_RESOURCES, RESTORES_FALLEN_CORES, REDUCED_START_DISTANCE,
-        ALLOWS_SPECTATOR_INVITES, ELIMINATES_WIPED_TEAMS, RESTRICTS_SPECTATOR_CHAT, NO_BLOCK_BANS, PURE, RESTARTABLE
+        ALLOWS_SPECTATOR_INVITES, ELIMINATES_WIPED_TEAMS, RESTRICTS_SPECTATOR_CHAT, NO_BLOCK_BANS, RESTARTABLE
     }
 
     // The wire format shared between hub and worker (duel.properties / result.properties): stable.
@@ -104,23 +98,9 @@ public enum MatchMode {
         return rules.contains(Rule.RESTRICTS_SPECTATOR_CHAT);
     }
 
-    // Vanilla PvP on a chosen .msav instead of the generated hex map; never recorded.
-    public boolean pure() {
-        return rules.contains(Rule.PURE);
-    }
-
     // The player may throw the world away for a fresh one with /restart (TrainingRestart).
     public boolean restartable() {
         return rules.contains(Rule.RESTARTABLE);
-    }
-
-    // Pure modes: how many core teams the map must have; 0 = any (Training).
-    public int mapTeams() {
-        return switch (this) {
-            case PURE_1V1, PURE_2TEAM -> 2;
-            case PURE_4TEAM -> 4;
-            default -> 0;
-        };
     }
 
     // Unknown ids fall back to plain 1v1.

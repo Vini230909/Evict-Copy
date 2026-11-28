@@ -12,7 +12,7 @@ $jdk = $env:JAVA_HOME
 if (-not $jdk) {
     $jdk = (Get-ChildItem "$env:USERPROFILE/.vscode/extensions/redhat.java-*/jre/*" | Select-Object -First 1).FullName
 }
-$cache = Join-Path $repo '.gradle/nerf-server-cache'
+$cache = Join-Path $repo '.gradle/server-cache'
 $testRoot = Join-Path $repo "build/smoke/$([guid]::NewGuid())"
 New-Item -ItemType Directory -Force $cache, $testRoot | Out-Null
 $plugin = Join-Path $repo 'build/libs/EvictMapGenerator.jar'
@@ -90,11 +90,49 @@ Install-Plugin $match
 @('mode=training', 'label=Smoke test', 'team.count=1', 'team.1=smoke-test-player',
     'name.smoke-test-player=Tester', 'hub.ip=127.0.0.1', 'hub.port=6567') |
     Set-Content -LiteralPath "$match/duel.properties"
+
+# A patch file the removed Nerf rebalance left behind: the hub deletes it before every launch. Left in place,
+# the game would load it and the match would be rebalanced without anyone asking.
+$leftover = "name: leftover`nblock: {`n  overdrive-dome: {`n    speedBoost: 1.5`n  }`n}`n"
+foreach ($patches in @("$match/config/patches", "$match/config/assets/patches")) {
+    New-Item -ItemType Directory -Force $patches | Out-Null
+    Set-Content -LiteralPath "$patches/extinction-nerf.hjson" -Value $leftover
+    Set-Content -LiteralPath "$patches/someone-elses.hjson" -Value '# not ours'
+}
+$helper = Join-Path $testRoot 'RemoveLeftover.java'
+@'
+import java.io.File;
+public class RemoveLeftover {
+    public static void main(String[] args) throws Exception {
+        Class<?> folder;
+        try { folder = Class.forName("Extinction.matches.WorkerFolder"); }
+        catch (ClassNotFoundException moved) { folder = Class.forName("Extinction.WorkerFolder"); }
+        folder.getMethod("removeLeftoverNerfPatch", File.class).invoke(null, new File(args[0]));
+    }
+}
+'@ | Set-Content -LiteralPath $helper
+& "$jdk/bin/java.exe" --class-path "$plugin;$server" $helper "$match/config"
+if ($LASTEXITCODE -ne 0) { throw 'The leftover-patch clean-up failed.' }
+foreach ($patches in @("$match/config/patches", "$match/config/assets/patches")) {
+    if (Test-Path "$patches/extinction-nerf.hjson") { throw "The leftover patch survived in $patches." }
+    if (-not (Test-Path "$patches/someone-elses.hjson")) { throw "The clean-up deleted a file that is not ours in $patches." }
+    Remove-Item -LiteralPath "$patches/someone-elses.hjson"
+}
+
 $transfer = 'js (function(){var p=Player.create();p.team(Team.sharded);Packages.mindustry.net.NetworkIO.writeWorld(p,new java.io.FileOutputStream("world.bin"));Log.info("__WORLD_WRITTEN__");})()'
-$matchLog = Invoke-Server $match @('config port 16583', "oregen seed $Seed", 'host integration pvp', $fingerprint, $transfer) $true
+$countPatches = 'js (function(){var n;try{n=Vars.state.patcher.patches.size;}catch(e){n=Vars.state.data.getPatches().size;}Log.info("__PATCHES__ "+n);})()'
+$matchCommands = @('config port 16583', "oregen seed $Seed", 'host integration pvp', $fingerprint, $countPatches, $transfer)
+$matchLog = Invoke-Server $match $matchCommands $true
 if ($matchLog -notmatch 'Loaded\. Code revision') { throw "The plugin did not load on the match server.`n$matchLog" }
 if ($matchLog -notmatch '__WORLD_WRITTEN__') { throw "The match server did not write its world.`n$matchLog" }
+if ($matchLog -notmatch '__PATCHES__ 0') { throw "The match server loaded a content patch.`n$matchLog" }
 $matchWorld = Read-World $match $matchLog
+
+# The same folder started again, the way the hub reuses a port's folder for the next match.
+Copy-Item -LiteralPath "$match/smoke.log" -Destination "$match/first-start.log"
+$againLog = Invoke-Server $match $matchCommands $true
+if ($againLog -notmatch '__PATCHES__ 0') { throw "The reused match server loaded a content patch.`n$againLog" }
+$againWorld = Read-World $match $againLog
 
 # --- A server without the plugin loads that world the way a joining player would. ---
 $client = Join-Path $testRoot 'client'
@@ -109,8 +147,9 @@ $report = @(
     "seed $Seed",
     "hub, console generation:        $hubWorld",
     "match server, world-load path:  $matchWorld",
+    "match server, folder reused:    $againWorld",
     "client after world transfer:    $clientWorld"
 ) + ((Get-Content "$hub/commands.txt") | Sort-Object)
 if ($Out) { $report | Set-Content -LiteralPath $Out -Encoding utf8 }
-Write-Output ($report | Select-Object -First 4)
-Write-Output "PASS: hub and match server booted, world transferred, $(($report | Measure-Object).Count - 4) commands listed. Logs: $testRoot"
+Write-Output ($report | Select-Object -First 5)
+Write-Output "PASS: hub and match server booted, leftover patch removed, world transferred, $(($report | Measure-Object).Count - 5) commands listed. Logs: $testRoot"

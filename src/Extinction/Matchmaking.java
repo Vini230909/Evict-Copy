@@ -3,9 +3,7 @@ package Extinction;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Predicate;
 
 import mindustry.gen.Call;
@@ -39,13 +37,9 @@ public final class Matchmaking {
     private final Matches matches;
     final Challenges challenges;
     final MatchDrafts drafts;
-    final PureMenus pure;
-    public final MapVetoes mapVetoes = new MapVetoes();
 
-    private final int gameMenuId;
     private final int modeMenuId;
     private final int teamCountMenuId;
-    private final Map<String, Boolean> nerfByUuid = new HashMap<>();
 
     // Players never offered in a picker: a locked account rostered in would sit there unable to play.
     private Predicate<Player> excludedFromPickers = player -> false;
@@ -54,8 +48,6 @@ public final class Matchmaking {
         this.matches = matches;
         this.challenges = new Challenges(this, matches);
         this.drafts = new MatchDrafts(this, matches);
-        this.pure = new PureMenus(this);
-        this.gameMenuId = Menus.registerMenu(this::handleGameSelection);
         this.modeMenuId = Menus.registerMenu(this::handleModeSelection);
         this.teamCountMenuId = Menus.registerMenu(this::handleTeamCountSelection);
     }
@@ -70,47 +62,11 @@ public final class Matchmaking {
             return;
         }
 
-        nerfByUuid.remove(player.uuid());
         challenges.handlePlayerLeave(player.uuid());
         drafts.handlePlayerLeave(player);
-        pure.handlePlayerLeave(player);
-        mapVetoes.handlePlayerLeave(player);
     }
 
-    // "Teams", or "Pure 1v1 PvP on Frontier": a mode as the menus and invites name it.
-    static String describe(MatchMode mode, String map) {
-        return map == null ? mode.label() : mode.label() + " on " + map;
-    }
-
-    static String describe(MatchMode mode, String map, boolean nerf) {
-        return describe(mode, map) + (nerf ? " (Nerf)" : "");
-    }
-
-    static String nerfTitle(boolean nerf) {
-        return nerf ? " [scarlet](Nerf)[]" : "";
-    }
-
-    static String nerfWarning(boolean nerf) {
-        return nerf ? "\n\n[scarlet]This match runs the Nerf rebalance:[] overdrive projectors and domes,"
-                + " T5 reconstructors, phase weavers, surge smelters, navanax, quasar and vela are changed." : "";
-    }
-
-    // /play: Extinction (the generated hex map, today's modes) or Pure (vanilla PvP on a real map).
-    public void openGameMenu(Player player) {
-        openGameMenu(player, false);
-    }
-
-    public void openGameMenu(Player player, String option) {
-        String word = option == null ? "" : option.trim();
-        if (!word.isEmpty() && !word.equalsIgnoreCase("none") && !word.equalsIgnoreCase("nerf")) {
-            if (player != null) player.sendMessage("[scarlet]'" + word
-                    + "' is not a /play option. Available: []none, nerf");
-            return;
-        }
-        openGameMenu(player, word.equalsIgnoreCase("nerf"));
-    }
-
-    public void openGameMenu(Player player, boolean nerf) {
+    public void openModeMenu(Player player) {
         if (player == null) {
             return;
         }
@@ -122,39 +78,10 @@ public final class Matchmaking {
             return;
         }
 
-        nerfByUuid.put(player.uuid(), nerf);
-        Extinction.Dialogs.menu(
-                player.con,
-                gameMenuId,
-                "[accent]Play" + nerfTitle(nerf),
-                "Extinction: the generated hex map.\nPure: plain Mindustry PvP on a real map.",
-                new String[][]{
-                        {"Extinction", "Pure"}
-                }
-        );
-    }
-
-    private void handleGameSelection(Player player, int option) {
-        if (player == null || !matches.isConfigured()) {
-            return;
-        }
-
-        if (option == 0) {
-            openModeMenu(player);
-        } else if (option == 1) {
-            pure.openModeMenu(player, currentNerf(player));
-        }
-    }
-
-    private boolean currentNerf(Player player) {
-        return nerfByUuid.getOrDefault(player.uuid(), false);
-    }
-
-    private void openModeMenu(Player player) {
         Extinction.Dialogs.menu(
                 player.con,
                 modeMenuId,
-                "[accent]Play" + nerfTitle(currentNerf(player)),
+                "[accent]Play",
                 "Select a game mode.",
                 new String[][]{
                         {"Unranked", "1v1"},
@@ -172,13 +99,12 @@ public final class Matchmaking {
         }
 
         MatchMode mode = MODE_MENU_OPTIONS[option];
-        boolean nerf = currentNerf(player);
 
         switch (mode) {
-            case ONE_VS_ONE, RANKED -> challenges.openSelectionMenu(player, mode, nerf);
-            case TEAMS, FFA -> drafts.begin(player, mode, 0, nerf);
+            case ONE_VS_ONE, RANKED -> challenges.openSelectionMenu(player, mode);
+            case TEAMS, FFA -> drafts.begin(player, mode, 0);
             case RANDOM_TEAMS -> openTeamCountMenu(player);
-            case TRAINING, SANDBOX -> startSoloMatch(player, mode, null, nerf);
+            case TRAINING, SANDBOX -> startSoloMatch(player, mode);
         }
     }
 
@@ -192,7 +118,7 @@ public final class Matchmaking {
         Extinction.Dialogs.menu(
                 player.con,
                 teamCountMenuId,
-                "[accent]Random Teams" + nerfTitle(currentNerf(player)),
+                "[accent]Random Teams",
                 "How many teams should the players be shuffled into?\n"
                         + "Teams are drawn randomly once everyone accepted.",
                 new String[][]{
@@ -220,23 +146,15 @@ public final class Matchmaking {
             return;
         }
 
-        drafts.begin(player, MatchMode.RANDOM_TEAMS, teamCount, currentNerf(player));
+        drafts.begin(player, MatchMode.RANDOM_TEAMS, teamCount);
     }
 
     // Training or Sandbox: the requester is the only rostered player, nobody to pick or invite.
     private void startSoloMatch(Player player, MatchMode mode) {
-        startSoloMatch(player, mode, null);
-    }
-
-    void startSoloMatch(Player player, MatchMode mode, String map) {
-        startSoloMatch(player, mode, map, false);
-    }
-
-    void startSoloMatch(Player player, MatchMode mode, String map, boolean nerf) {
         List<List<Player>> rosters = new ArrayList<>();
         rosters.add(List.of(player));
 
-        if (!matches.requestMatch(mode, rosters, map, nerf)) {
+        if (!matches.requestMatch(mode, rosters)) {
             player.sendMessage(
                     "[scarlet]All match servers are busy right now. Try again shortly.[]"
             );

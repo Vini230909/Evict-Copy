@@ -36,7 +36,7 @@ public final class MatchHistoryTest {
             report(data, mode);
         }
         var withNoContest = history(data, "bob");
-        require(withNoContest.size() == 8, "four recorded no contests, Pure and solo have no rows");
+        require(withNoContest.size() == 8, "four recorded no contests, solo has no rows");
         require(history(data, "alice").size() == 8, "every roster member has history");
         var format = History.class.getDeclaredMethod("formatMatch", String.class, MatchHistory.DuelMatch.class);
         format.setAccessible(true);

@@ -20,11 +20,7 @@ public final class MatchSlot {
     public final long spawnedAtMillis = System.currentTimeMillis();
     public volatile Process process;
     public MatchMode mode = MatchMode.ONE_VS_ONE;
-    public boolean nerf;
     public String label = "?";
-
-    // Pure matches: the map the worker hosts; null for the generated Extinction map.
-    public String map;
     public final List<Participant> participants = new ArrayList<>();
     public List<String> adminUuids = new ArrayList<>();
     public List<String> bannedBlocks = new ArrayList<>();
@@ -34,11 +30,6 @@ public final class MatchSlot {
 
     public MatchSlot(int port) {
         this.port = port;
-    }
-
-    // "Teams", or "Pure 2 Team PvP on Frontier" - the mode as announcements and embeds name it.
-    public String modeLabel() {
-        return Matchmaking.describe(mode, map, nerf);
     }
 
     public boolean alive() {

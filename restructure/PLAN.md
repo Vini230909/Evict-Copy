@@ -42,7 +42,7 @@ step 1b):
 | Texts and numbers | Every string and number in the code is still there, exactly as often (`inventory-before.txt`). Moved code passes; lost or doubled code does not. |
 | Tests | The scripts in `tests/`: eleven before step 1b, nine after it. |
 | Real servers | A real dedicated server boots with the plugin as the hub, and a second one as a match server from a handshake file. |
-| Commands and map | The hub lists the same commands (89 before step 1b, 88 after it) and builds the same map from a fixed seed; the match server builds that map on world load; a server without the plugin receives it intact (`smoke-before.txt`: four lines for the maps, then the commands). Game version v157.4 only. |
+| Commands and map | The hub lists the same commands (89 before step 1b, 88 after it) and builds the same map from a fixed seed; the match server builds that map on world load; a server without the plugin receives it intact (`smoke-before.txt`: five lines for the maps, then the commands). It also puts a leftover Nerf patch file into the match-server folder and checks that the clean-up deletes it and no patch is loaded. Game version v157.4 only. |
 
 A step that is meant to change one of these lists says so in its plan, names
 the lines, and the `-before` file is written anew when the Chef signs off.
@@ -61,7 +61,7 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 |---|---|---|
 | 0 | Branch, rules, roles, the checks above | done |
 | 1 | Target tree: where each file goes, how the big files are cut | done |
-| 1b | Remove Pure matches and Nerf completely - the one step that changes behaviour | open |
+| 1b | Remove Pure matches and Nerf completely - the one step that changes behaviour | done |
 | 2 | Move every file into its folder — nothing but package, imports, access | open |
 | 3 | Join small files that belong together, folder by folder | open |
 | 4 | Cut the big old files: `ConsoleCommands`, `EvictSettings`, `PlayerDataManager`, the two generators, `TeamManager` with capture and invites, `EvictMapPlugin` last | open |
@@ -70,6 +70,32 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 7 | Version, clean build, all checks, push | open |
 
 ## Step 1b - remove Pure and Nerf
+
+> **Amendment - the owner's decision after this plan was written.** The
+> `/spectate` list keeps its two lines: the names above, the mode below. Only
+> the game family goes from the second line (`Extinction • 1v1` becomes
+> `1v1`), together with the Pure map and the Nerf mark.
+>
+> - `SpectateMenu.matchLabel` stays, as one method
+>   `matchLabel(String label, MatchMode mode)`. The `map` and `nerf`
+>   parameters, the three-argument overload, the Pure arms, ` on <map>` and
+>   ` (Nerf)` go. It returns `label + "\n[lightgray]" + mode.label() + "[]"`.
+>   The part that strips the old `(mode)` suffix from the names line stays and
+>   keeps doing for these modes what it does today.
+> - Its callers (`Matches.activeDuels`, `WorkerStatus`) keep calling it, with
+>   the shorter argument list.
+> - `docs/GAMEPLAY.md`: "`/spectate` (`/s`) lists each match as one button with
+>   two lines: the player names above, the game mode below."
+> - The expected differences change with it: of the strings in `matchLabel`
+>   only the family words, the separator, ` on ` and ` (Nerf)` disappear.
+>
+> Where the text below says the `/spectate` list goes back to one line, or
+> that `matchLabel` is deleted, this amendment wins.
+>
+> **Second amendment - a piece the plan missed, found by the Coder.**
+> `Warnings.MENU_COMMANDS` lists `"maps"`. `/maps` no longer exists, so the
+> entry goes; the text comparison then shows `"maps"` two times fewer, not
+> one.
 
 The owner: "It was a stop-gap until someone else reopened a real server. Remove
 all remains, adapt the UIs." One commit, before step 2. It is the only step on

@@ -32,7 +32,7 @@ public final class Warnings {
     private static final long READING_NANOS = 3_000_000_000L;
     private static final long SYNC_NANOS = 1_000_000_000L;
     private static final Set<String> MENU_COMMANDS = Set.of("ban", "free", "mute", "unmute", "warn", "play", "p",
-            "spectate", "s", "history", "h", "info", "maps");
+            "spectate", "s", "history", "h", "info");
     private record Target(String uuid, String name) { }
     private static final class Reading {
         final WarningList.Entry entry;
