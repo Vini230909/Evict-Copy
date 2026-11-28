@@ -238,6 +238,10 @@ public final class TeamManager {
         this.duelEliminationHandler = duelEliminationHandler;
     }
 
+    public void messageTeam(Team team, String message) {
+        Groups.player.each(p -> p.team() == team, p -> p.sendMessage(message));
+    }
+
     public void beginRound(List<HexSlot> newSlots, List<HexSlot> filledHexes, long seed) {
         slots.clear();
         slots.addAll(newSlots);
