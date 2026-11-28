@@ -2,7 +2,7 @@
 # One command for every role: build, then the checks that show a step changed nothing.
 # Prints one line per check and ends with VERIFIED or NOT VERIFIED.
 #
-#   restructure/verify.sh           everything (about five minutes: it boots real servers)
+#   restructure/verify.sh           everything (about ten minutes: it boots real servers many times)
 #   restructure/verify.sh --quick   build and the text comparison only (for the Coder while working)
 
 set -u
@@ -66,6 +66,27 @@ if pwsh -NoProfile -File tests/config-file/compare.ps1 > "$OUT/config-file.log" 
 else
     bad "the two jars treat the settings file differently - see $OUT/config-file.log"
     tail -15 "$OUT/config-file.log"
+fi
+
+echo "Player database (the jar from before step 4c and the jar now keep it alike, four cases):"
+if pwsh -NoProfile -File tests/data-file/compare.ps1 > "$OUT/data-file.log" 2>&1; then
+    ok "identical"
+else
+    bad "the two jars treat the player database differently - see $OUT/data-file.log"
+    tail -15 "$OUT/data-file.log"
+fi
+
+echo "Maps (36 maps from fixed seeds, six sets of settings, two world sizes, before and now):"
+if pwsh -NoProfile -File restructure/maps.ps1 -Out "$OUT/maps-now.txt" > "$OUT/maps.log" 2>&1; then
+    if diff --strip-trailing-cr restructure/maps-before.txt "$OUT/maps-now.txt" > "$OUT/maps.diff"; then
+        ok "identical"
+    else
+        bad "a map differs - '<' before, '>' now:"
+        head -20 "$OUT/maps.diff" | cut -c1-220
+    fi
+else
+    bad "the map check did not run cleanly - see $OUT/maps.log"
+    tail -15 "$OUT/maps.log" | cut -c1-220
 fi
 
 finish

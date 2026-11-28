@@ -3,7 +3,8 @@ package Extinction.matches;
 
 import Extinction.bans.Bans;
 import Extinction.moderation.WordFilter;
-import Extinction.players.PlayerDataManager;
+import Extinction.players.MatchHistory;
+import Extinction.players.Playtime;
 import Extinction.discord.chatlog.ChatLogReporter;
 import Extinction.discord.chatlog.ChatLogFile.ChatLogTail;
 import Extinction.discord.DiscordFormat;
@@ -29,7 +30,8 @@ import arc.util.Log;
 
 public final class WorkerReports {
 
-    private final PlayerDataManager playerDataManager;
+    private final Playtime playtime;
+    private final MatchHistory matchHistory;
 
     // Hands a ban made on a match server to the hub's normal ban path, with its story.
     private final Consumer<Bans.Request> banRequestSink;
@@ -58,13 +60,15 @@ public final class WorkerReports {
     private final AtomicBoolean refreshRunning = new AtomicBoolean(false);
 
     public WorkerReports(
-            PlayerDataManager playerDataManager,
+            Playtime playtime,
+            MatchHistory matchHistory,
             Consumer<Bans.Request> banRequestSink,
             ChatLogReporter chatLog,
             ExecutorService executor,
             IntFunction<MatchSlot> slotByPort
     ) {
-        this.playerDataManager = playerDataManager;
+        this.playtime = playtime;
+        this.matchHistory = matchHistory;
         this.banRequestSink = banRequestSink;
         this.chatLog = chatLog;
         this.executor = executor;
@@ -242,7 +246,7 @@ public final class WorkerReports {
             }
 
             credited.put(uuid, reported);
-            playerDataManager.addExternalPlaytime(
+            playtime.addExternalPlaytime(
                     uuid,
                     playtimeName(port, uuid, packedPlayers),
                     delta
@@ -333,14 +337,14 @@ public final class WorkerReports {
             // Only Ranked feeds ELO; 1v1, Teams and FFA are unranked history; Training and
             // Sandbox leave no history. The hub is the only process that writes the database.
             if (result.noContest()) {
-                playerDataManager.history.recordNoContest(mode,
+                matchHistory.recordNoContest(mode,
                         slot.participants.stream().map(MatchSlot.Participant::uuid).toList(),
                         slot.participants.stream().map(MatchSlot.Participant::display).toList());
             } else if (mode.ranked()) {
                 String winnerChatName = chatName(slot, winnerUuid);
                 String loserChatName = chatName(slot, loserUuid);
 
-                playerDataManager.recordRankedResult(
+                matchHistory.recordRankedResult(
                         winnerUuid,
                         slot.displayNameFor(winnerUuid),
                         loserUuid,
@@ -357,7 +361,7 @@ public final class WorkerReports {
                         ))
                 );
             } else if (mode == MatchMode.ONE_VS_ONE) {
-                playerDataManager.recordCasualDuelResult(
+                matchHistory.recordCasualDuelResult(
                         winnerUuid,
                         slot.displayNameFor(winnerUuid),
                         loserUuid,
@@ -372,7 +376,7 @@ public final class WorkerReports {
                     participantNames.add(participant.display());
                 }
 
-                playerDataManager.recordFfaMatch(
+                matchHistory.recordFfaMatch(
                         winnerUuid,
                         slot.displayNameFor(winnerUuid),
                         participantUuids,
@@ -382,7 +386,7 @@ public final class WorkerReports {
                 List<String> winnerUuids = result.winnerUuids();
                 List<String> loserUuids = result.loserUuids();
 
-                playerDataManager.recordTeamsMatch(
+                matchHistory.recordTeamsMatch(
                         winnerUuids,
                         teamLabelFor(slot, winnerUuids),
                         loserUuids,

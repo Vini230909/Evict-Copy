@@ -4,7 +4,7 @@ package Extinction.moderation;
 import Extinction.discord.BanLog;
 import Extinction.shared.Dialogs;
 import Extinction.shared.PluginLog;
-import Extinction.players.PlayerDataManager;
+import Extinction.players.StoredPlayers;
 import Extinction.vpn.PlayerLock;
 
 import arc.func.Cons;
@@ -36,7 +36,7 @@ public final class Mutes {
     private record Target(String uuid, String name) { }
     private record Picker(boolean muted, List<Target> targets) { }
     private final boolean hub;
-    private final PlayerDataManager data;
+    private final StoredPlayers data;
     private final BanLog banLog;
     private final MuteFiles files;
     private final Map<String, String> muted = new LinkedHashMap<>();
@@ -46,11 +46,11 @@ public final class Mutes {
     private boolean installed;
     private long lastSync;
 
-    public Mutes(boolean hub, PlayerDataManager data, BanLog banLog) {
+    public Mutes(boolean hub, StoredPlayers data, BanLog banLog) {
         this(hub, data, banLog, Path.of(hub ? "config" : "../../config"));
     }
 
-    Mutes(boolean hub, PlayerDataManager data, BanLog banLog, Path config) {
+    Mutes(boolean hub, StoredPlayers data, BanLog banLog, Path config) {
         this.hub = hub;
         this.data = data;
         this.banLog = banLog;

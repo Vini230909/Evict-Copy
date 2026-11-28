@@ -5,7 +5,6 @@ import Extinction.moderation.Mutes;
 import Extinction.moderation.Warnings;
 import Extinction.round.RoundTime;
 import Extinction.shared.PluginLog;
-import Extinction.players.PlayerDataManager;
 import Extinction.players.Players.PlayerNames;
 
 import mindustry.Vars;
@@ -33,7 +32,8 @@ public final class PlayerStats {
     private static final DateTimeFormatter WARNING_TIME = DateTimeFormatter
             .ofPattern("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.ROOT).withZone(ZoneOffset.UTC);
 
-    private final PlayerDataManager playerData;
+    private final StoredPlayers storedPlayers;
+    private final Leaderboard leaderboard;
     private final Mutes mutes;
     private final Warnings warnings;
     private final int pickerMenuId;
@@ -41,8 +41,9 @@ public final class PlayerStats {
     // Viewer UUID -> ordered player UUIDs shown in their picker.
     private final Map<String, List<String>> pickerTargetsByViewerUuid = new HashMap<>();
 
-    public PlayerStats(PlayerDataManager playerData, Mutes mutes, Warnings warnings) {
-        this.playerData = playerData;
+    public PlayerStats(StoredPlayers storedPlayers, Leaderboard leaderboard, Mutes mutes, Warnings warnings) {
+        this.storedPlayers = storedPlayers;
+        this.leaderboard = leaderboard;
         this.mutes = mutes;
         this.warnings = warnings;
         this.pickerMenuId = Menus.registerMenu(this::handlePicker);
@@ -65,7 +66,7 @@ public final class PlayerStats {
             return;
         }
 
-        playerData.searchPlayerInfo(query, matches -> {
+        storedPlayers.searchPlayerInfo(query, matches -> {
             if (matches.isEmpty()) {
                 player.sendMessage("[scarlet]No player matches '" + query + "'.[]");
                 return;
@@ -100,7 +101,7 @@ public final class PlayerStats {
     }
 
     // Several stored players matched a name: the same picker, built from the matches (newest-seen first).
-    private void openMatchesPicker(Player viewer, String query, List<PlayerDataManager.PlayerInfo> matches) {
+    private void openMatchesPicker(Player viewer, String query, List<StoredPlayers.PlayerInfo> matches) {
         int shown = Math.min(matches.size(), MAX_PICKER_MATCHES);
 
         List<String> targetUuids = new ArrayList<>();
@@ -165,7 +166,7 @@ public final class PlayerStats {
         Player subject = Groups.player.find(online -> online != null && online.uuid().equals(subjectUuid));
         String subjectName = subject != null ? PlayerNames.displayName(subject) : subjectUuid;
 
-        playerData.findPlayerInfoByUuid(subjectUuid, info -> {
+        storedPlayers.findPlayerInfoByUuid(subjectUuid, info -> {
             if (info == null) {
                 player.sendMessage("[scarlet]No stored data for " + subjectName + " yet.[]");
                 return;
@@ -176,7 +177,7 @@ public final class PlayerStats {
     }
 
     // Moderation stays private to admin viewers; reasons remain in the ban log.
-    private void sendInfo(Player viewer, PlayerDataManager.PlayerInfo info) {
+    private void sendInfo(Player viewer, StoredPlayers.PlayerInfo info) {
         viewer.sendMessage(format(info, viewer.admin));
         if (!viewer.admin) return;
         List<Warnings.Summary> history = warnings.history(info.uuid());
@@ -199,7 +200,7 @@ public final class PlayerStats {
     }
 
     // The /info text; only a server admin viewer gets the UUID (IPs stay console-only).
-    private static String format(PlayerDataManager.PlayerInfo info, boolean showUuid) {
+    private static String format(StoredPlayers.PlayerInfo info, boolean showUuid) {
         StringBuilder message = new StringBuilder();
 
         message.append("[accent]Player: [white]")
@@ -259,7 +260,7 @@ public final class PlayerStats {
 
     // Console 'playerinfo [query]': one match prints everything, several print one compact line each.
     public void log(String query) {
-        playerData.searchPlayerInfo(query, matches -> {
+        storedPlayers.searchPlayerInfo(query, matches -> {
             if (matches.isEmpty()) {
                 PluginLog.err("No stored players match '@'.", query);
                 return;
@@ -271,7 +272,7 @@ public final class PlayerStats {
             }
 
             PluginLog.info("Stored player matches (@):", matches.size());
-            for (PlayerDataManager.PlayerInfo info : matches) {
+            for (StoredPlayers.PlayerInfo info : matches) {
                 PluginLog.info("@", compactLine(info));
             }
         });
@@ -299,7 +300,7 @@ public final class PlayerStats {
 
         String query = args[0].trim();
 
-        playerData.searchPlayerInfo(query, matches -> {
+        storedPlayers.searchPlayerInfo(query, matches -> {
             if (matches.isEmpty()) {
                 PluginLog.err("No stored players match '@'.", query);
                 return;
@@ -307,16 +308,16 @@ public final class PlayerStats {
 
             if (matches.size() > 1) {
                 PluginLog.err("'@' matches @ players; be more specific or use a UUID:", query, matches.size());
-                for (PlayerDataManager.PlayerInfo info : matches) {
+                for (StoredPlayers.PlayerInfo info : matches) {
                     PluginLog.info("@", compactLine(info));
                 }
                 return;
             }
 
-            PlayerDataManager.PlayerInfo target = matches.get(0);
+            StoredPlayers.PlayerInfo target = matches.get(0);
             int previousElo = target.elo();
 
-            playerData.setElo(target.uuid(), newElo, updated -> {
+            leaderboard.setElo(target.uuid(), newElo, updated -> {
                 if (updated) {
                     PluginLog.info("Set @'s ELO to @ (was @).", target.lastName(), newElo, previousElo);
                 } else {
@@ -327,14 +328,14 @@ public final class PlayerStats {
     }
 
     // One console line per candidate when a name is ambiguous (also used by banplayer).
-    public static String compactLine(PlayerDataManager.PlayerInfo info) {
+    public static String compactLine(StoredPlayers.PlayerInfo info) {
         return info.lastName()
                 + " | uuid=" + info.uuid()
                 + " | names=" + String.join(", ", info.knownNames())
                 + " | playtime=" + RoundTime.formatDuration(info.totalPlaytimeMillis());
     }
 
-    private static String plainLine(PlayerDataManager.PlayerInfo info) {
+    private static String plainLine(StoredPlayers.PlayerInfo info) {
         return info.lastName()
                 + " | uuid=" + info.uuid()
                 + " | names=" + String.join(", ", info.knownNames())

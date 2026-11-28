@@ -6,7 +6,6 @@ import Extinction.matches.MatchResult;
 import Extinction.matches.MatchSlot;
 import Extinction.matches.WorkerFolder;
 import Extinction.matches.WorkerReports;
-import Extinction.players.PlayerDataManager;
 import Extinction.players.Leaderboard.Elo;
 import java.sql.*;
 import java.util.*;
@@ -22,9 +21,12 @@ public final class MatchHistoryTest {
                     + "winner_elo_before INTEGER NOT NULL DEFAULT 0, winner_elo_after INTEGER NOT NULL DEFAULT 0, "
                     + "loser_elo_before INTEGER NOT NULL DEFAULT 0, loser_elo_after INTEGER NOT NULL DEFAULT 0)");
         }
-        PlayerDataManager data = new PlayerDataManager();
-        data.start();
-        for (String account : List.of("alice", "bob")) data.handlePlayerJoin(new mindustry.gen.Player() {
+        PlayerDb db = new PlayerDb();
+        Playtime playtime = new Playtime(db);
+        Leaderboard leaderboard = new Leaderboard(db, new StoredPlayers(db, playtime));
+        MatchHistory data = new MatchHistory(db, leaderboard);
+        db.start();
+        for (String account : List.of("alice", "bob")) playtime.handlePlayerJoin(new mindustry.gen.Player() {
             @Override public String uuid() { return account; }
             @Override public String plainName() { return account; }
         });
@@ -56,17 +58,18 @@ public final class MatchHistoryTest {
         }
         checkStats(3, 1);
         try (Connection c = connect(); Statement s = c.createStatement()) { s.execute("PRAGMA user_version = 0"); }
-        data.history.repairStatsIfNeeded();
+        MatchHistory.repairStatsIfNeeded(db);
         checkStats(3, 1);
         require(history(data, "alice").size() == 8, "repair keeps history");
-        PlayerDataManager worker = new PlayerDataManager();
-        worker.useHubDatabase(new java.io.File("config/evict-players.db"));
-        worker.history.recordNoContest(MatchMode.RANKED, List.of("alice", "bob"), List.of("Alice", "Bob"));
+        PlayerDb workerDb = new PlayerDb();
+        workerDb.useHubDatabase(new java.io.File("config/evict-players.db"));
+        MatchHistory worker = new MatchHistory(workerDb, null);
+        worker.recordNoContest(MatchMode.RANKED, List.of("alice", "bob"), List.of("Alice", "Bob"));
         require(history(worker, "alice").size() == 8, "worker cannot write history");
         System.out.println("Match history checks passed.");
     }
     @SuppressWarnings("unchecked")
-    static void report(PlayerDataManager data, MatchMode mode) throws Exception {
+    static void report(MatchHistory data, MatchMode mode) throws Exception {
         MatchSlot slot = new MatchSlot(6700);
         slot.mode = mode;
         slot.participants.add(new MatchSlot.Participant("alice", "Alice", "Alice", 0));
@@ -81,7 +84,7 @@ public final class MatchHistoryTest {
         ((Map<Integer,Object>) ports.get(chat)).put(slot.port, channel);
         var result = new java.io.File(WorkerFolder.dir(slot.port), "result.properties");
         MatchResult.noContest(mode.id(), "bob").write(result);
-        new WorkerReports(data, r -> {}, chat, null, port -> slot).logResult(slot);
+        new WorkerReports(null, data, r -> {}, chat, null, port -> slot).logResult(slot);
         require(!result.exists() && slot.endReported, "report consumed once");
         var pending = channelType.getDeclaredField("pending");
         pending.setAccessible(true);
@@ -95,9 +98,9 @@ public final class MatchHistoryTest {
         require(!json.contains("Winner") && !json.contains("Loser"), "Discord has no winner or loser");
     }
     static Connection connect() throws Exception { return DriverManager.getConnection("jdbc:sqlite:config/evict-players.db"); }
-    static List<MatchHistory.DuelMatch> history(PlayerDataManager data, String uuid) throws Exception {
+    static List<MatchHistory.DuelMatch> history(MatchHistory data, String uuid) throws Exception {
         CompletableFuture<List<MatchHistory.DuelMatch>> f = new CompletableFuture<>();
-        data.history.findDuelHistory(uuid, f::complete);
+        data.findDuelHistory(uuid, f::complete);
         return f.get(5, TimeUnit.SECONDS);
     }
     static void checkStats(int normal, int ranked) throws Exception {

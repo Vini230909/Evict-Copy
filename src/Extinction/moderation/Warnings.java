@@ -5,7 +5,7 @@ import Extinction.discord.BanLog;
 import Extinction.players.Players.PlayerNames;
 import Extinction.shared.Dialogs;
 import Extinction.shared.PluginLog;
-import Extinction.players.PlayerDataManager;
+import Extinction.players.StoredPlayers;
 import Extinction.vpn.PlayerLock;
 
 import arc.Core;
@@ -46,7 +46,7 @@ public final class Warnings {
     }
 
     private final boolean hub;
-    private final PlayerDataManager data;
+    private final StoredPlayers data;
     private final BanLog banLog;
     private final WarningList list;
     private final LongSupplier clock;
@@ -60,11 +60,11 @@ public final class Warnings {
     private boolean installed;
     private long lastSync = Long.MIN_VALUE;
 
-    public Warnings(boolean hub, PlayerDataManager data, BanLog banLog) {
+    public Warnings(boolean hub, StoredPlayers data, BanLog banLog) {
         this(hub, data, banLog, new WarningList(hub), System::nanoTime);
     }
 
-    Warnings(boolean hub, PlayerDataManager data, BanLog banLog, WarningList list, LongSupplier clock) {
+    Warnings(boolean hub, StoredPlayers data, BanLog banLog, WarningList list, LongSupplier clock) {
         this.hub = hub;
         this.data = data;
         this.banLog = banLog;
@@ -181,7 +181,7 @@ public final class Warnings {
     }
 
     private void targets(String query, Consumer<List<Target>> callback) {
-        Consumer<List<PlayerDataManager.PlayerInfo>> stored = matches -> {
+        Consumer<List<StoredPlayers.PlayerInfo>> stored = matches -> {
             if (!matches.isEmpty()) {
                 callback.accept(matches.stream().map(info -> new Target(info.uuid(), info.lastName())).toList());
                 return;

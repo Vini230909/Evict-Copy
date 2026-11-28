@@ -4,7 +4,7 @@ package Extinction.vpn;
 import Extinction.Config;
 import Extinction.shared.Secrets;
 import Extinction.shared.PluginLog;
-import Extinction.players.PlayerDataManager;
+import Extinction.players.StoredPlayers;
 
 import arc.util.Time;
 import mindustry.Vars;
@@ -53,7 +53,7 @@ public final class VpnScan {
     private final BooleanSupplier logConfigured;
 
     // The plugin database's row for an account, delivered on the main thread.
-    private final BiConsumer<String, Consumer<PlayerDataManager.PlayerInfo>> profiles;
+    private final BiConsumer<String, Consumer<StoredPlayers.PlayerInfo>> profiles;
 
     private final VpnVerdict.Cache cache =
             new VpnVerdict.Cache(new File(CACHE_FILE), CACHE_TTL_MILLIS);
@@ -79,7 +79,7 @@ public final class VpnScan {
             Consumer<VpnVerdict.Hit> log,
             Consumer<VpnVerdict> testLog,
             BooleanSupplier logConfigured,
-            BiConsumer<String, Consumer<PlayerDataManager.PlayerInfo>> profiles
+            BiConsumer<String, Consumer<StoredPlayers.PlayerInfo>> profiles
     ) {
         this.log = log;
         this.testLog = testLog;
@@ -502,7 +502,7 @@ public final class VpnScan {
         // Written exactly once: by the database's answer, or by the fallback if it never comes.
         boolean[] written = new boolean[1];
 
-        Consumer<PlayerDataManager.PlayerInfo> write = profile -> {
+        Consumer<StoredPlayers.PlayerInfo> write = profile -> {
             if (written[0]) {
                 return;
             }

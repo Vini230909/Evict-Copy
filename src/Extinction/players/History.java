@@ -2,7 +2,6 @@
 package Extinction.players;
 
 import Extinction.matches.MatchMode;
-import Extinction.players.PlayerDataManager;
 import Extinction.players.Players.PlayerNames;
 
 import mindustry.gen.Call;
@@ -46,7 +45,7 @@ public final class History {
         }
     }
 
-    private final PlayerDataManager playerData;
+    private final MatchHistory matchHistory;
     private final int pickerMenuId;
     private final int historyMenuId;
 
@@ -56,8 +55,8 @@ public final class History {
     // Viewer UUID -> their open history view.
     private final Map<String, View> viewsByViewerUuid = new HashMap<>();
 
-    public History(PlayerDataManager playerData) {
-        this.playerData = playerData;
+    public History(MatchHistory matchHistory) {
+        this.matchHistory = matchHistory;
         this.pickerMenuId = Menus.registerMenu(this::handlePicker);
         this.historyMenuId = Menus.registerMenu(this::handleMenu);
     }
@@ -127,7 +126,7 @@ public final class History {
         Player subject = Groups.player.find(online -> online != null && online.uuid().equals(subjectUuid));
         String subjectName = subject != null ? PlayerNames.displayName(subject) : subjectUuid;
 
-        playerData.history.findDuelHistory(subjectUuid, matches -> {
+        matchHistory.findDuelHistory(subjectUuid, matches -> {
             View view = new View(subjectUuid, subjectName, matches);
             viewsByViewerUuid.put(player.uuid(), view);
             showPage(player, view);

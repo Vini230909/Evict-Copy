@@ -1,7 +1,7 @@
 // /ban and the player list's ban button: hold the target while an admin types a reason.
 package Extinction.bans;
 
-import Extinction.players.PlayerDataManager;
+import Extinction.players.StoredPlayers;
 import Extinction.players.Players.PlayerNames;
 import Extinction.shared.Dialogs;
 
@@ -38,7 +38,7 @@ public final class BanMenu {
     private record Target(String uuid, String name) {
     }
 
-    private final PlayerDataManager playerDataManager;
+    private final StoredPlayers storedPlayers;
 
     // Where a ban goes: the hub's Bans, or on a match server the local ban plus the forward.
     private final Consumer<Bans.Request> banSeeder;
@@ -60,11 +60,11 @@ public final class BanMenu {
             new HashMap<>();
 
     public BanMenu(
-            PlayerDataManager playerDataManager,
+            StoredPlayers storedPlayers,
             boolean hub,
             Consumer<Bans.Request> banSeeder
     ) {
-        this.playerDataManager = playerDataManager;
+        this.storedPlayers = storedPlayers;
         this.banSeeder = banSeeder;
         this.server = hub ? Bans.Origin.HUB : "this match server";
         this.pickerMenuId = Menus.registerMenu(this::handlePicker);
@@ -129,7 +129,7 @@ public final class BanMenu {
             return;
         }
 
-        playerDataManager.searchPlayerInfo(query, matches -> {
+        storedPlayers.searchPlayerInfo(query, matches -> {
             if (matches.isEmpty()) {
                 player.sendMessage(
                         "[scarlet]No player matches '" + query + "'.[]"
@@ -177,7 +177,7 @@ public final class BanMenu {
     private void openMatchesPicker(
             Player admin,
             String query,
-            List<PlayerDataManager.PlayerInfo> matches
+            List<StoredPlayers.PlayerInfo> matches
     ) {
         int shown = Math.min(matches.size(), MAX_PICKER_MATCHES);
 

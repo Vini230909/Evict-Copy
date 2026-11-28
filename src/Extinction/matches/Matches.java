@@ -4,7 +4,8 @@ package Extinction.matches;
 import Extinction.Config;
 import Extinction.bans.Bans;
 import Extinction.matches.menus.SpectateMenu;
-import Extinction.players.PlayerDataManager;
+import Extinction.players.MatchHistory;
+import Extinction.players.Playtime;
 import Extinction.discord.chatlog.ChatLogReporter;
 import Extinction.players.Players.PlayerNames;
 
@@ -56,12 +57,14 @@ public final class Matches {
     private final WorkerReports reports;
 
     public Matches(
-            PlayerDataManager playerDataManager,
+            Playtime playtime,
+            MatchHistory matchHistory,
             Consumer<Bans.Request> banRequestSink,
             ChatLogReporter chatLog
     ) {
         this.reports = new WorkerReports(
-                playerDataManager,
+                playtime,
+                matchHistory,
                 banRequestSink,
                 chatLog,
                 spawnExecutor,

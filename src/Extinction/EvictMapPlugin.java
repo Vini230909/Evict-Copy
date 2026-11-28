@@ -26,7 +26,10 @@ import Extinction.moderation.Warnings;
 import Extinction.moderation.WordFilter;
 import Extinction.players.History;
 import Extinction.players.Leaderboard;
-import Extinction.players.PlayerDataManager;
+import Extinction.players.MatchHistory;
+import Extinction.players.PlayerDb;
+import Extinction.players.Playtime;
+import Extinction.players.StoredPlayers;
 import Extinction.players.Players.PlayerNames;
 import Extinction.players.PlayerStats;
 import Extinction.round.Attrition;
@@ -83,8 +86,14 @@ public class EvictMapPlugin extends Plugin {
             "true".equals(System.getProperty("evict.duelWorker"));
 
     private final EvictRuntimeState runtime = new EvictRuntimeState();
-    private final PlayerDataManager playerDataManager =
-            new PlayerDataManager();
+
+    // What the server remembers about players (config/evict-players.db). PlayerDb owns the file and its one
+    // writer thread; the four below it queue their jobs there.
+    private final PlayerDb playerDb = new PlayerDb();
+    private final Playtime playtime = new Playtime(playerDb);
+    private final StoredPlayers storedPlayers = new StoredPlayers(playerDb, playtime);
+    private final Leaderboard leaderboard = new Leaderboard(playerDb, storedPlayers);
+    private final MatchHistory matchHistory = new MatchHistory(playerDb, leaderboard);
     private final AdminSync adminSync = new AdminSync();
 
     private final TeamManager teamManager =
@@ -133,22 +142,21 @@ public class EvictMapPlugin extends Plugin {
 
     // The hub's match worker pool; inert on a worker (its copied settings blank the ip).
     private final Matches matches =
-            new Matches(playerDataManager, this::seedBan, chatLogReporter);
+            new Matches(playtime, matchHistory, this::seedBan, chatLogReporter);
 
     private final Metrics metrics = new Metrics(matches);
 
     private final Matchmaking matchmaking = new Matchmaking(matches);
     private final SpectateMenu spectateMenu = new SpectateMenu(matches, duelWorkerReferee);
 
-    private final History history = new History(playerDataManager);
-    private final Leaderboard leaderboard = new Leaderboard(playerDataManager);
+    private final History history = new History(matchHistory);
 
     /**
      * /ban works on the hub and on a match server; a worker's ban is applied
      * locally and forwarded to the hub, which owns bans.
      */
     private final BanMenu banMenu =
-            new BanMenu(playerDataManager, !duelWorker, this::seedBan);
+            new BanMenu(storedPlayers, !duelWorker, this::seedBan);
 
     private final EvictTerrainGenerator terrainGenerator =
             new EvictTerrainGenerator();
@@ -157,14 +165,14 @@ public class EvictMapPlugin extends Plugin {
 
     // Hub-only live status message in Discord; constructed on a worker too, but only the hub starts it.
     private final DiscordStatus discordStatus =
-            new DiscordStatus(playerDataManager, teamManager, extinctionWave, matches, restart);
+            new DiscordStatus(leaderboard, teamManager, extinctionWave, matches, restart);
 
     // Hub-only ban log; constructed on a worker too, but only the hub starts it.
     private final BanLog banLog = new BanLog();
 
-    private final Mutes mutes = new Mutes(!duelWorker, playerDataManager, duelWorker ? null : banLog);
-    private final Warnings warnings = new Warnings(!duelWorker, playerDataManager, duelWorker ? null : banLog);
-    private final PlayerStats playerStats = new PlayerStats(playerDataManager, mutes, warnings);
+    private final Mutes mutes = new Mutes(!duelWorker, storedPlayers, duelWorker ? null : banLog);
+    private final Warnings warnings = new Warnings(!duelWorker, storedPlayers, duelWorker ? null : banLog);
+    private final PlayerStats playerStats = new PlayerStats(storedPlayers, leaderboard, mutes, warnings);
 
     /**
      * Hub-only VPN lookup, asked by the lock gate about new and locked
@@ -176,7 +184,7 @@ public class EvictMapPlugin extends Plugin {
                     banLog::logVpnHit,
                     banLog::logVpnTest,
                     banLog::isConfigured,
-                    playerDataManager::findPlayerInfoByUuid
+                    storedPlayers::findPlayerInfoByUuid
             );
 
     /**
@@ -473,7 +481,7 @@ public class EvictMapPlugin extends Plugin {
             // Each handler runs isolated: one failing must not starve the ones
             // after it - above all the referee's disconnect-pause bookkeeping,
             // which has to see every join or a paused match never resumes.
-            guarded("playerData join", () -> playerDataManager.handlePlayerJoin(event.player));
+            guarded("playerData join", () -> playtime.handlePlayerJoin(event.player));
             guarded("roundTime join", () -> roundTime.handlePlayerJoin(event.player));
 
             // Hub: the lock gate looks at the join first. A locked account
@@ -494,7 +502,7 @@ public class EvictMapPlugin extends Plugin {
         });
 
         Events.on(PlayerLeave.class, event -> {
-            guarded("playerData leave", () -> playerDataManager.handlePlayerLeave(event.player));
+            guarded("playerData leave", () -> playtime.handlePlayerLeave(event.player));
             guarded("invite leave", () -> inviteManager.handlePlayerLeave(event.player));
             guarded("matchmaking leave", () -> matchmaking.handlePlayerLeave(event.player));
             guarded("spectate leave", () -> spectateMenu.handlePlayerLeave(event.player));
@@ -615,12 +623,12 @@ public class EvictMapPlugin extends Plugin {
         // server, and it never writes - the hub stays the single writer. Set
         // before start(), which would otherwise create a throwaway local DB.
         if (duelWorker) {
-            playerDataManager.useHubDatabase(
+            playerDb.useHubDatabase(
                     new java.io.File("../../config/evict-players.db")
             );
         }
 
-        playerDataManager.start();
+        playerDb.start();
         if (!duelWorker) banLog.start();
 
         // Freeze first; the mirror still sees ordinary word-filter hits.
@@ -637,7 +645,7 @@ public class EvictMapPlugin extends Plugin {
             // The worker's session bookkeeping is published in status.properties
             // for the hub to credit, so match time counts as playtime.
             duelWorkerReferee.setPlaytimeSource(
-                    playerDataManager::sessionPlaytimeSnapshot
+                    playtime::sessionPlaytimeSnapshot
             );
 
             // After the word filter: a blocked message must be gone before
@@ -646,7 +654,7 @@ public class EvictMapPlugin extends Plugin {
         } else {
             // A finished ranked match must show up on the Discord ladder now,
             // not whenever its slow refresh comes round.
-            playerDataManager.setEloChangeListener(
+            leaderboard.setEloChangeListener(
                     discordStatus::markLadderStale
             );
         }
@@ -764,7 +772,7 @@ public class EvictMapPlugin extends Plugin {
                 // so connected clients only see the new terrain via the per-tile sync.
                 seed -> generate(seed, true),
                 duelWorker ? null : chatLogReporter,
-                matches, roundTime, playerStats, restart, duelWorker ? null : banLog, duelWorker ? null : discordStatus, duelWorker ? null : playerLock, duelWorker ? null : bans, playerDataManager, duelWorker ? null : discordModCommands, duelWorker ? null : vpnScan, mutes, warnings
+                matches, roundTime, playerStats, restart, duelWorker ? null : banLog, duelWorker ? null : discordStatus, duelWorker ? null : playerLock, duelWorker ? null : bans, storedPlayers, duelWorker ? null : discordModCommands, duelWorker ? null : vpnScan, mutes, warnings
         );
     }
 
@@ -783,7 +791,7 @@ public class EvictMapPlugin extends Plugin {
         refreshWorldIndexes();
 
         teamManager.beginRound(round.slots(), round.filledSlots(), seed);
-        playerDataManager.beginRound();
+        playtime.beginRound();
         attrition.beginRound();
         fullAssault.beginRound();
         inviteManager.beginRound();

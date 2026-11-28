@@ -46,7 +46,7 @@ public final class PlayMenuTest {
         };
         Groups.init();
         Config.duelServerIp = "127.0.0.1";
-        Matches matches = new Matches(null, ignored -> {}, new ChatLogReporter());
+        Matches matches = new Matches(null, null, ignored -> {}, new ChatLogReporter());
         // Reserve real slots, but never execute the background task that launches a server.
         field(Matches.class, "spawnExecutor").set(matches, new DeferredExecutor());
         workers = workerSlots(matches);

@@ -1,4 +1,4 @@
-// Match history schema, reads and the one-time stats recount; the hub supplies its single writer queue.
+// Every finished match: recorded with its counters and ratings, read back for /history, recounted once.
 package Extinction.players;
 
 import Extinction.matches.MatchMode;
@@ -12,16 +12,12 @@ import java.util.function.Consumer;
 
 public final class MatchHistory {
     private static final int DEFAULT_ELO = Elo.STARTING_ELO;
-    public interface Job { void run() throws Exception; }
-    public interface ConnectionSource { Connection open() throws SQLException; }
-    private final Consumer<Job> queue;
-    private final ConnectionSource reader;
-    private final ConnectionSource writer;
+    private final PlayerDb db;
+    private final Leaderboard leaderboard;
 
-    public MatchHistory(Consumer<Job> queue, ConnectionSource reader, ConnectionSource writer) {
-        this.queue = queue;
-        this.reader = reader;
-        this.writer = writer;
+    public MatchHistory(PlayerDb db, Leaderboard leaderboard) {
+        this.db = db;
+        this.leaderboard = leaderboard;
     }
 
     public static void createSchema(Statement statement) throws SQLException {
@@ -74,9 +70,9 @@ public final class MatchHistory {
 
     private static final int STATS_REPAIR_VERSION = 1;
 
-    public void repairStatsIfNeeded() throws SQLException {
+    public static void repairStatsIfNeeded(PlayerDb db) throws SQLException {
         try (
-                Connection connection = writer.open();
+                Connection connection = db.connectForWrite();
                 Statement statement = connection.createStatement()
         ) {
             int version = 0;
@@ -103,7 +99,7 @@ public final class MatchHistory {
         }
     }
 
-    private void recountStatsFromHistory(Connection connection)
+    private static void recountStatsFromHistory(Connection connection)
             throws SQLException {
         record MatchRow(
                 long id,
@@ -293,13 +289,453 @@ public final class MatchHistory {
         }
     }
 
-    // No contest writes history only; a worker's writer source returns null and never opens SQLite for writing.
+    /**
+     * Records a finished ranked 1v1: a win for the winner, a loss for the loser,
+     * a played match for both, the ELO swing on both profiles (see
+     * {@link Leaderboard.Elo}) and one ranked row in the match history carrying the
+     * before/after ratings. Called on the hub once a worker reports its result;
+     * no-op if either UUID is missing (e.g. the worker could not identify a
+     * winner). Only the Ranked mode reaches this path; casual 1v1 goes through
+     * {@link #recordCasualDuelResult}.
+     */
+    public void recordRankedResult(
+            String winnerUuid,
+            String winnerName,
+            String loserUuid,
+            String loserName
+    ) {
+        recordRankedResult(winnerUuid, winnerName, loserUuid, loserName, null);
+    }
+
+    /**
+     * Same as {@link #recordRankedResult(String, String, String, String)}, but
+     * also hands the applied ELO movement (both players' before/after ratings)
+     * back on the main thread - the Discord chat log's match-end entry shows
+     * it. A null callback is simply not called.
+     */
+    public void recordRankedResult(
+            String winnerUuid,
+            String winnerName,
+            String loserUuid,
+            String loserName,
+            Consumer<Extinction.players.Leaderboard.Elo.Result> outcome
+    ) {
+        if (
+                winnerUuid == null
+                        || winnerUuid.isEmpty()
+                        || loserUuid == null
+                        || loserUuid.isEmpty()
+        ) {
+            return;
+        }
+
+        long playedAtMillis = System.currentTimeMillis();
+
+        db.enqueue(() -> {
+            Extinction.players.Leaderboard.Elo.Result elo = applyRankedResult(
+                    winnerUuid,
+                    safeName(winnerName),
+                    loserUuid,
+                    safeName(loserName),
+                    playedAtMillis
+            );
+
+            if (outcome != null) {
+                deliver(outcome, elo);
+            }
+        });
+
+        leaderboard.eloChangeListener.run();
+    }
+
+    /**
+     * Records a finished casual 1v1 as an unranked history entry: one row with
+     * win/lose and no ELO, and no ranked counters or rating change touched. The
+     * unranked counterpart to {@link #recordRankedResult}, called on the hub
+     * once a worker reports a casual 1v1 result.
+     */
+    public void recordCasualDuelResult(
+            String winnerUuid,
+            String winnerName,
+            String loserUuid,
+            String loserName
+    ) {
+        if (
+                winnerUuid == null
+                        || winnerUuid.isEmpty()
+                        || loserUuid == null
+                        || loserUuid.isEmpty()
+        ) {
+            return;
+        }
+
+        long playedAtMillis = System.currentTimeMillis();
+
+        db.enqueue(() -> applyCasualResult(
+                winnerUuid,
+                safeName(winnerName),
+                loserUuid,
+                safeName(loserName),
+                playedAtMillis
+        ));
+    }
+
+    /**
+     * Records a finished /play FFA: one history row listing every participant
+     * plus a normal win for the winner and a normal loss for everyone else.
+     * Never touches ranked counters or ELO. Called on the hub once a worker
+     * reports an FFA result.
+     */
+    public void recordFfaMatch(
+            String winnerUuid,
+            String winnerName,
+            List<String> participantUuids,
+            List<String> participantNames
+    ) {
+        if (
+                winnerUuid == null
+                        || winnerUuid.isEmpty()
+                        || participantUuids == null
+                        || participantUuids.isEmpty()
+        ) {
+            return;
+        }
+
+        long playedAtMillis = System.currentTimeMillis();
+        String safeWinnerName = safeName(winnerName);
+        String uuidsPacked = String.join(",", participantUuids);
+        String namesPacked = String.join("\n", participantNames);
+
+        db.enqueue(() -> applyFfaResult(
+                playedAtMillis,
+                winnerUuid,
+                safeWinnerName,
+                uuidsPacked,
+                namesPacked
+        ));
+    }
+
+    /**
+     * Records a finished Teams match: one history row with the two rosters and
+     * who won, plus a normal win for every winner and a normal loss for every
+     * loser. Never touches ranked counters or ELO. Called on the hub once a
+     * worker reports a Teams result.
+     */
+    public void recordTeamsMatch(
+            List<String> winnerUuids,
+            String winnerTeamLabel,
+            List<String> loserUuids,
+            String loserTeamLabel
+    ) {
+        if (
+                winnerUuids == null
+                        || winnerUuids.isEmpty()
+                        || loserUuids == null
+                        || loserUuids.isEmpty()
+        ) {
+            return;
+        }
+
+        long playedAtMillis = System.currentTimeMillis();
+        String winnersPacked = String.join(",", winnerUuids);
+        String losersPacked = String.join(",", loserUuids);
+        String winnerLabel = safeName(winnerTeamLabel);
+        String loserLabel = safeName(loserTeamLabel);
+
+        db.enqueue(() -> applyTeamsResult(
+                playedAtMillis,
+                winnersPacked,
+                winnerLabel,
+                losersPacked,
+                loserLabel
+        ));
+    }
+
+    private Extinction.players.Leaderboard.Elo.Result applyRankedResult(
+            String winnerUuid,
+            String winnerName,
+            String loserUuid,
+            String loserName,
+            long playedAtMillis
+    ) throws SQLException {
+        try (Connection connection = db.connect()) {
+            // Read both ratings before either is written, so the calculation
+            // uses the pre-match ratings for both players.
+            Extinction.players.Leaderboard.Elo.Result elo = Extinction.players.Leaderboard.Elo.apply(
+                    Leaderboard.currentElo(connection, winnerUuid),
+                    Leaderboard.currentElo(connection, loserUuid)
+            );
+
+            updateRankedOutcome(connection, winnerUuid, true);
+            updateRankedOutcome(connection, loserUuid, false);
+            Leaderboard.writeElo(connection, winnerUuid, elo.winnerAfter());
+            Leaderboard.writeElo(connection, loserUuid, elo.loserAfter());
+            insertDuelMatch(
+                    connection,
+                    playedAtMillis,
+                    "ranked",
+                    winnerUuid,
+                    winnerName,
+                    loserUuid,
+                    loserName,
+                    elo.winnerBefore(),
+                    elo.winnerAfter(),
+                    elo.loserBefore(),
+                    elo.loserAfter()
+            );
+
+            return elo;
+        }
+    }
+
+    /**
+     * Records a finished casual 1v1: one unranked /history row (win/lose, no
+     * ELO) plus the normal win/loss counters - never the ranked counters and
+     * no rating change. The casual counterpart to {@link #applyRankedResult}.
+     */
+    private void applyCasualResult(
+            String winnerUuid,
+            String winnerName,
+            String loserUuid,
+            String loserName,
+            long playedAtMillis
+    ) throws SQLException {
+        try (Connection connection = db.connect()) {
+            updateOutcome(connection, winnerUuid, true, "normal");
+            updateOutcome(connection, loserUuid, false, "normal");
+            insertDuelMatch(
+                    connection,
+                    playedAtMillis,
+                    "1v1",
+                    winnerUuid,
+                    winnerName,
+                    loserUuid,
+                    loserName,
+                    0,
+                    0,
+                    0,
+                    0
+            );
+        }
+    }
+
+    /**
+     * Inserts one 1v1-shaped history row. mode is the wire id ("ranked" or
+     * "1v1", mirroring {@code MatchMode}); the elo columns carry the rating
+     * swing for ranked rows and are passed as 0 for unranked casual rows.
+     */
+    private void insertDuelMatch(
+            Connection connection,
+            long playedAtMillis,
+            String mode,
+            String winnerUuid,
+            String winnerName,
+            String loserUuid,
+            String loserName,
+            int winnerEloBefore,
+            int winnerEloAfter,
+            int loserEloBefore,
+            int loserEloAfter
+    ) throws SQLException {
+        try (
+                PreparedStatement statement = connection.prepareStatement(
+                        "INSERT INTO duel_matches "
+                                + "(played_at_ms, winner_uuid, winner_name, "
+                                + "loser_uuid, loser_name, mode, "
+                                + "winner_elo_before, winner_elo_after, "
+                                + "loser_elo_before, loser_elo_after) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                )
+        ) {
+            statement.setLong(1, playedAtMillis);
+            statement.setString(2, winnerUuid);
+            statement.setString(3, winnerName);
+            statement.setString(4, loserUuid);
+            statement.setString(5, loserName);
+            statement.setString(6, mode);
+            statement.setInt(7, winnerEloBefore);
+            statement.setInt(8, winnerEloAfter);
+            statement.setInt(9, loserEloBefore);
+            statement.setInt(10, loserEloAfter);
+            statement.executeUpdate();
+        }
+    }
+
+    /**
+     * Applies a finished /play FFA on the writer thread: normal win for the
+     * winner, normal loss for every other participant, one history row.
+     */
+    private void applyFfaResult(
+            long playedAtMillis,
+            String winnerUuid,
+            String winnerName,
+            String participantUuidsPacked,
+            String participantNamesPacked
+    ) throws SQLException {
+        try (Connection connection = db.connect()) {
+            updateOutcome(connection, winnerUuid, true, "normal");
+
+            for (String uuid : Extinction.players.MatchHistory.splitUuids(participantUuidsPacked)) {
+                if (!uuid.equals(winnerUuid)) {
+                    updateOutcome(connection, uuid, false, "normal");
+                }
+            }
+
+            insertFfaMatch(
+                    connection,
+                    playedAtMillis,
+                    winnerUuid,
+                    winnerName,
+                    participantUuidsPacked,
+                    participantNamesPacked
+            );
+        }
+    }
+
+    private void insertFfaMatch(
+            Connection connection,
+            long playedAtMillis,
+            String winnerUuid,
+            String winnerName,
+            String participantUuidsPacked,
+            String participantNamesPacked
+    ) throws SQLException {
+        try (
+                PreparedStatement statement = connection.prepareStatement(
+                        "INSERT INTO duel_matches "
+                                + "(played_at_ms, winner_uuid, winner_name, "
+                                + "loser_uuid, loser_name, mode, "
+                                + "participant_uuids, participant_names) "
+                                + "VALUES (?, ?, ?, '', '', 'ffa', ?, ?)"
+                )
+        ) {
+            statement.setLong(1, playedAtMillis);
+            statement.setString(2, winnerUuid);
+            statement.setString(3, winnerName);
+            statement.setString(4, participantUuidsPacked);
+            statement.setString(5, participantNamesPacked);
+            statement.executeUpdate();
+        }
+    }
+
+    /**
+     * Applies a finished Teams match on the writer thread: normal win for
+     * every winning-roster player, normal loss for every losing-roster
+     * player, one history row.
+     */
+    private void applyTeamsResult(
+            long playedAtMillis,
+            String winnerUuidsPacked,
+            String winnerTeamLabel,
+            String loserUuidsPacked,
+            String loserTeamLabel
+    ) throws SQLException {
+        try (Connection connection = db.connect()) {
+            for (String uuid : Extinction.players.MatchHistory.splitUuids(winnerUuidsPacked)) {
+                updateOutcome(connection, uuid, true, "normal");
+            }
+
+            for (String uuid : Extinction.players.MatchHistory.splitUuids(loserUuidsPacked)) {
+                updateOutcome(connection, uuid, false, "normal");
+            }
+
+            insertTeamsMatch(
+                    connection,
+                    playedAtMillis,
+                    winnerUuidsPacked,
+                    winnerTeamLabel,
+                    loserUuidsPacked,
+                    loserTeamLabel
+            );
+        }
+    }
+
+    /**
+     * Teams rows pack the whole winning/losing rosters into the winner/loser
+     * uuid columns (comma-joined) so /history can tell which side the picked
+     * player was on; the name columns hold the ready-made team labels.
+     */
+    private void insertTeamsMatch(
+            Connection connection,
+            long playedAtMillis,
+            String winnerUuidsPacked,
+            String winnerTeamLabel,
+            String loserUuidsPacked,
+            String loserTeamLabel
+    ) throws SQLException {
+        try (
+                PreparedStatement statement = connection.prepareStatement(
+                        "INSERT INTO duel_matches "
+                                + "(played_at_ms, winner_uuid, winner_name, "
+                                + "loser_uuid, loser_name, mode, "
+                                + "participant_uuids, participant_names) "
+                                + "VALUES (?, ?, ?, ?, ?, 'teams', ?, ?)"
+                )
+        ) {
+            statement.setLong(1, playedAtMillis);
+            statement.setString(2, winnerUuidsPacked);
+            statement.setString(3, winnerTeamLabel);
+            statement.setString(4, loserUuidsPacked);
+            statement.setString(5, loserTeamLabel);
+            statement.setString(
+                    6,
+                    winnerUuidsPacked + "," + loserUuidsPacked
+            );
+            statement.setString(
+                    7,
+                    winnerTeamLabel + "\n" + loserTeamLabel
+            );
+            statement.executeUpdate();
+        }
+    }
+
+    private static String safeName(String name) {
+        return name == null || name.isBlank() ? "?" : name;
+    }
+
+    private void updateRankedOutcome(
+            Connection connection,
+            String uuid,
+            boolean won
+    ) throws SQLException {
+        updateOutcome(connection, uuid, won, "ranked");
+    }
+
+    /**
+     * Bumps one player's win-or-loss and matches-played counters for one
+     * counter set: "ranked" (rated matches only) or "normal" (casual 1v1).
+     */
+    private void updateOutcome(
+            Connection connection,
+            String uuid,
+            boolean won,
+            String counterPrefix
+    ) throws SQLException {
+        String wins = counterPrefix + "_wins";
+        String losses = counterPrefix + "_losses";
+        String played = counterPrefix + "_matches_played";
+
+        try (
+                PreparedStatement statement = connection.prepareStatement(
+                        "UPDATE players SET "
+                                + (won ? wins + " = " + wins + " + 1, "
+                                : losses + " = " + losses + " + 1, ")
+                                + played + " = " + played + " + 1 "
+                                + "WHERE uuid = ?"
+                )
+        ) {
+            statement.setString(1, uuid);
+            statement.executeUpdate();
+        }
+    }
+
+    // No contest writes history only; on a match server connectForWrite() is null and nothing is opened.
     public void recordNoContest(MatchMode mode, List<String> uuids, List<String> names) {
         if (mode.solo() || uuids.isEmpty()) return;
         long playedAt = System.currentTimeMillis();
         String packedUuids = String.join(",", uuids), packedNames = String.join("\n", names);
-        queue.accept(() -> {
-            try (Connection connection = writer.open()) {
+        db.enqueue(() -> {
+            try (Connection connection = db.connectForWrite()) {
                 if (connection == null) return;
                 try (PreparedStatement statement = connection.prepareStatement(
                         "INSERT INTO duel_matches (played_at_ms, mode, outcome, winner_uuid, winner_name, "
@@ -319,7 +755,7 @@ public final class MatchHistory {
             String uuid,
             Consumer<List<DuelMatch>> callback
     ) {
-        queue.accept(() -> deliver(callback, loadDuelHistory(uuid)));
+        db.enqueue(() -> deliver(callback, loadDuelHistory(uuid)));
     }
 
     private List<DuelMatch> loadDuelHistory(String uuid) throws SQLException {
@@ -327,7 +763,7 @@ public final class MatchHistory {
 
         // UUIDs are fixed-length base64 without commas, so instr() matches a whole element.
         try (
-                Connection connection = reader.open();
+                Connection connection = db.connect();
                 PreparedStatement statement = connection.prepareStatement(
                         "SELECT played_at_ms, winner_uuid, winner_name, "
                                 + "loser_uuid, loser_name, mode, outcome, "

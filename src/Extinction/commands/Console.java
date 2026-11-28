@@ -19,7 +19,7 @@ import Extinction.moderation.Warnings;
 import Extinction.commands.Commands;
 import Extinction.shared.Secrets;
 import Extinction.shared.PluginLog;
-import Extinction.players.PlayerDataManager;
+import Extinction.players.StoredPlayers;
 import Extinction.discord.chatlog.ChatLogReporter;
 import Extinction.map.EvictRuntimeState;
 import Extinction.map.EvictTerrainGenerator;
@@ -38,7 +38,7 @@ public final class Console {
     private Console() {
     }
 
-    public static void register(CommandHandler handler, EvictRuntimeState runtime, EvictTerrainGenerator terrain, LongConsumer generate, ChatLogReporter chatLogReporter, Matches matches, RoundTime roundTime, PlayerStats playerStats, Restart restart, BanLog banLog, DiscordStatus discordStatus, PlayerLock lock, Bans bans, PlayerDataManager playerDataManager, DiscordModeration discord, VpnScan scan, Mutes mutes, Warnings warnings) {
+    public static void register(CommandHandler handler, EvictRuntimeState runtime, EvictTerrainGenerator terrain, LongConsumer generate, ChatLogReporter chatLogReporter, Matches matches, RoundTime roundTime, PlayerStats playerStats, Restart restart, BanLog banLog, DiscordStatus discordStatus, PlayerLock lock, Bans bans, StoredPlayers storedPlayers, DiscordModeration discord, VpnScan scan, Mutes mutes, Warnings warnings) {
         Commands commands = new Commands();
 
         // No argument is the status; gen, seed and auto are the old separate commands.
@@ -423,7 +423,7 @@ public final class Console {
                         return;
                     }
 
-                    playerDataManager.searchPlayerInfo(query, found -> {
+                    storedPlayers.searchPlayerInfo(query, found -> {
                         if (found.isEmpty()) {
                             PluginLog.err("No stored players match '@'.", query);
                             return;
@@ -432,14 +432,14 @@ public final class Console {
                         if (found.size() > 1) {
                             PluginLog.err("'@' matches @ players; be more specific or use a UUID:", query, found.size());
 
-                            for (PlayerDataManager.PlayerInfo info : found) {
+                            for (StoredPlayers.PlayerInfo info : found) {
                                 PluginLog.info("@", PlayerStats.compactLine(info));
                             }
 
                             return;
                         }
 
-                        PlayerDataManager.PlayerInfo target = found.get(0);
+                        StoredPlayers.PlayerInfo target = found.get(0);
 
                         if (Vars.netServer.admins.isIDBanned(target.uuid())) {
                             PluginLog.info("@ (@) is already banned.", target.lastName(), target.uuid());

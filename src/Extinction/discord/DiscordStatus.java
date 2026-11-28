@@ -6,7 +6,8 @@ import Extinction.matches.Matches;
 import Extinction.round.ExtinctionWave;
 import Extinction.server.Restart;
 import Extinction.shared.PluginLog;
-import Extinction.players.PlayerDataManager;
+import Extinction.players.Leaderboard;
+import Extinction.players.StoredPlayers;
 import Extinction.discord.DiscordFormat;
 import Extinction.discord.DiscordJson;
 import Extinction.discord.DiscordWebhook;
@@ -49,7 +50,7 @@ public final class DiscordStatus {
     // Field names may not be empty; a zero-width space renders as a bare line.
     private static final String BLANK_FIELD_NAME = "​";
 
-    private final PlayerDataManager playerDataManager;
+    private final Leaderboard leaderboard;
     private final TeamManager teamManager;
     private final ExtinctionWave extinction;
     private final Matches pool;
@@ -64,8 +65,8 @@ public final class DiscordStatus {
     private boolean ladderQueryInFlight;
     private boolean started;
 
-    public DiscordStatus(PlayerDataManager playerDataManager, TeamManager teamManager, ExtinctionWave extinction, Matches pool, Restart restart) {
-        this.playerDataManager = playerDataManager;
+    public DiscordStatus(Leaderboard leaderboard, TeamManager teamManager, ExtinctionWave extinction, Matches pool, Restart restart) {
+        this.leaderboard = leaderboard;
         this.teamManager = teamManager;
         this.extinction = extinction;
         this.pool = pool;
@@ -262,11 +263,11 @@ public final class DiscordStatus {
         lastLadderRefreshMillis = Time.millis();
         ladderQueryInFlight = true;
 
-        playerDataManager.topRankedByElo(LADDER_SIZE, players -> {
+        leaderboard.topRankedByElo(LADDER_SIZE, players -> {
             List<LadderEntry> entries = new ArrayList<>();
             int rank = 1;
 
-            for (PlayerDataManager.PlayerInfo player : players) {
+            for (StoredPlayers.PlayerInfo player : players) {
                 entries.add(new LadderEntry(rank++, DiscordFormat.playerName(player.lastName()), player.elo()));
             }
 
