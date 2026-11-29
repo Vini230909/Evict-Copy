@@ -5,7 +5,7 @@ import Extinction.matches.Matches;
 import Extinction.shared.Text;
 import Extinction.shared.PluginLog;
 import Extinction.server.Ticks;
-import Extinction.round.TeamManager;
+import Extinction.round.RoundTime;
 
 import arc.util.Align;
 import arc.util.Time;
@@ -33,7 +33,7 @@ public final class Restart {
     private static final long EXIT_HALT_GUARD_MILLIS = 10_000L;
 
     private final Matches matches;
-    private final TeamManager teamManager;
+    private final RoundTime roundTime;
 
     private boolean queued;
     private long warningSerial;
@@ -44,9 +44,9 @@ public final class Restart {
     // True while an exit countdown is on screen (warning path or restart now).
     private boolean exitPending;
 
-    public Restart(Matches matches, TeamManager teamManager) {
+    public Restart(Matches matches, RoundTime roundTime) {
         this.matches = matches;
-        this.teamManager = teamManager;
+        this.roundTime = roundTime;
     }
 
     // 'restart': queue a restart, or report what a queued one waits for.
@@ -147,7 +147,7 @@ public final class Restart {
             return;
         }
 
-        if (teamManager.roundRuntimeMillis() < YOUNG_ROUND_MILLIS) {
+        if (roundTime.roundRuntimeMillis() < YOUNG_ROUND_MILLIS) {
             warnThenExit();
             return;
         }
@@ -248,7 +248,7 @@ public final class Restart {
         if (workers > 0) {
             return Text.of().add("Waiting for ").num(workers).add(" duel worker(s) to finish.");
         }
-        if (teamManager.roundRuntimeMillis() >= YOUNG_ROUND_MILLIS) {
+        if (roundTime.roundRuntimeMillis() >= YOUNG_ROUND_MILLIS) {
             return Text.of().add(
                     "Waiting for the current round to end, or for the hub to be empty for "
                             + (EMPTY_CONFIRM_MILLIS / 1000L) + "s."

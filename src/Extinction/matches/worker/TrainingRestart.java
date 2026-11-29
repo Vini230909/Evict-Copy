@@ -5,7 +5,9 @@ import Extinction.shared.Text;
 import Extinction.shared.PluginLog;
 import Extinction.players.Players;
 import Extinction.map.EvictRuntimeState;
+import Extinction.round.HexGrid;
 import Extinction.round.HexGrid.HexSlot;
+import Extinction.round.RoundTime;
 import Extinction.round.TeamManager;
 
 import arc.Core;
@@ -35,6 +37,8 @@ public final class TrainingRestart {
     private static final long PLACEMENT_WINDOW_MILLIS = 30_000L;
 
     private final EvictRuntimeState runtime;
+    private final RoundTime roundTime;
+    private final HexGrid hexGrid;
     private final TeamManager teamManager;
     private final Referee referee;
 
@@ -44,8 +48,10 @@ public final class TrainingRestart {
     // Watches the latest restart's new world; a newer restart replaces it.
     private Timer.Task watch;
 
-    public TrainingRestart(EvictRuntimeState runtime, TeamManager teamManager, Referee referee) {
+    public TrainingRestart(EvictRuntimeState runtime, RoundTime roundTime, HexGrid hexGrid, TeamManager teamManager, Referee referee) {
         this.runtime = runtime;
+        this.roundTime = roundTime;
+        this.hexGrid = hexGrid;
         this.teamManager = teamManager;
         this.referee = referee;
     }
@@ -93,7 +99,7 @@ public final class TrainingRestart {
 
         PluginLog.info("Training restart by @ (@): seed @.", player.plainName(), word.isEmpty() ? "normal" : word, seed);
 
-        watchNewWorld(teamManager.roundSerial(), seed, countdown, player.admin ? player.uuid() : null);
+        watchNewWorld(roundTime.roundSerial(), seed, countdown, player.admin ? player.uuid() : null);
 
         if (!countdown) {
             // Posted, so the reload never runs inside the chat packet that asked for it.
@@ -161,7 +167,7 @@ public final class TrainingRestart {
                 boolean late = System.currentTimeMillis() > deadline;
 
                 // The reload has not happened (yet); a reload that never came does nothing.
-                if (teamManager.roundSerial() == serialBefore) {
+                if (roundTime.roundSerial() == serialBefore) {
                     if (late) {
                         cancel();
                     }
@@ -223,7 +229,7 @@ public final class TrainingRestart {
             return null;
         }
 
-        for (HexSlot slot : teamManager.slots()) {
+        for (HexSlot slot : hexGrid.slots()) {
             if (slot.ownerTeamId == player.team().id) {
                 return slot;
             }

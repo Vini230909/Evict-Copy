@@ -2,7 +2,6 @@
 package Extinction.round;
 
 import Extinction.Config;
-import Extinction.round.TeamManager;
 
 import arc.math.Mathf;
 import arc.struct.Seq;
@@ -27,13 +26,15 @@ public final class Attrition {
     // Unit type -> tier; filled lazily because vanilla content may not be loaded when this class is.
     private static final Map<UnitType, Integer> UNIT_TIERS = new HashMap<>();
 
-    private final TeamManager teamManager;
+    private final RoundTime roundTime;
+    private final HexGrid hexGrid;
 
     // Ticks since the last range attrition.
     private float rangeTimer = 0f;
 
-    public Attrition(TeamManager teamManager) {
-        this.teamManager = teamManager;
+    public Attrition(RoundTime roundTime, HexGrid hexGrid) {
+        this.roundTime = roundTime;
+        this.hexGrid = hexGrid;
     }
 
     public void beginRound() {
@@ -42,7 +43,7 @@ public final class Attrition {
 
     // Range attrition: every 5 s, every unit not within one hex of an owned core rolls the same chance.
     public void update() {
-        if (!teamManager.isRoundActiveForSystems()) {
+        if (!roundTime.isRoundActiveForSystems()) {
             rangeTimer = 0f;
             return;
         }
@@ -52,7 +53,7 @@ public final class Attrition {
         rangeTimer %= RANGE_INTERVAL_TICKS;
 
         killMatching(
-                unit -> !teamManager.isWithinOneHexOfOwnedCore(unit),
+                unit -> !hexGrid.isWithinOneHexOfOwnedCore(unit),
                 unit -> Config.attritionRangePercent / 100d
         );
     }

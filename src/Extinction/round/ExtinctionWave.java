@@ -50,6 +50,8 @@ public final class ExtinctionWave {
     private static final int CENTER_COL = HexGrid.SHORT_ROW_COLS / 2;
     private static final int CENTER_ROW = HexGrid.ROWS / 2;
 
+    private final RoundTime roundTime;
+    private final HexGrid hexGrid;
     private final TeamManager teamManager;
 
     private boolean running;
@@ -74,7 +76,9 @@ public final class ExtinctionWave {
     private int[] slotDistances = new int[0];
     private int nextSlot;
 
-    public ExtinctionWave(TeamManager teamManager) {
+    public ExtinctionWave(RoundTime roundTime, HexGrid hexGrid, TeamManager teamManager) {
+        this.roundTime = roundTime;
+        this.hexGrid = hexGrid;
         this.teamManager = teamManager;
     }
 
@@ -95,7 +99,7 @@ public final class ExtinctionWave {
     }
 
     public void update() {
-        if (!teamManager.isRoundActiveForSystems()) return;
+        if (!roundTime.isRoundActiveForSystems()) return;
 
         if (running) {
             advance();
@@ -131,7 +135,7 @@ public final class ExtinctionWave {
 
     // Works out what the wave will eat and starts it; null once running, else why it could not.
     private String arm() {
-        List<HexSlot> slots = teamManager.slots();
+        List<HexSlot> slots = hexGrid.slots();
         if (slots.isEmpty()) return "no hex slots on this map - nothing to collapse";
 
         centerSlot = findCenterSlot(slots);
@@ -183,7 +187,7 @@ public final class ExtinctionWave {
                 settleOwnership();
 
                 // Settling can end the round outright (one owner left); nothing more to convert then.
-                if (!teamManager.isRoundActiveForSystems()) {
+                if (!roundTime.isRoundActiveForSystems()) {
                     stop();
                     return;
                 }
@@ -297,7 +301,7 @@ public final class ExtinctionWave {
 
     // Round time, which excludes whatever the round spent paused.
     private float roundSeconds() {
-        return teamManager.roundRuntimeMillis() / 1000f;
+        return roundTime.roundRuntimeMillis() / 1000f;
     }
 
     // How far out the front still is. Once the queue is empty the wave rests on the center hex's edge.

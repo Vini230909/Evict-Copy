@@ -13,7 +13,6 @@ import arc.util.Log;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.game.Team;
-import mindustry.gen.Building;
 import mindustry.gen.Call;
 import mindustry.gen.Groups;
 import mindustry.gen.Player;
@@ -83,25 +82,6 @@ public final class TeamManager {
 
     private static final long TEAM_RANDOM_XOR = 0x5445414d2d455649L;
 
-    /**
-     * Extinction converts each collapsed logical hex circle into space without
-     * touching the surviving neighbor selected by the nearest-center check.
-     */
-    private static final int EXTINCTION_HEX_RADIUS_SQUARED =
-            HexGrid.HEX_RADIUS * HexGrid.HEX_RADIUS;
-
-    private final List<HexSlot> slots = new ArrayList<>();
-
-    /**
-     * Every hex on the map (the owned/ownable {@link #slots} plus the filled
-     * wall hexes), used only to resolve which hex a unit physically sits in.
-     * Filled hexes carry no core and never appear in {@link #slots}, but a unit
-     * standing over one must still be recognised as inside that hex - otherwise
-     * range attrition snaps it to the nearest normal hex, which can be two grid
-     * steps from an adjacent owned core, and kills a unit that is really only
-     * one hex away. Never used for ownership, capture or victory.
-     */
-    private final List<HexSlot> locationHexes = new ArrayList<>();
     private final Map<String, Integer> teamIdByPlayerUuid = new HashMap<>();
     private final Map<Integer, String> playerNameByTeamId = new HashMap<>();
     private final Map<Integer, String> leaderUuidByTeamId = new HashMap<>();
@@ -116,23 +96,21 @@ public final class TeamManager {
     private final Map<String, Integer> claimTeamIdByPlayerUuid = new HashMap<>();
     private final Map<Integer, Map<Integer, Integer>>
             capturesByDefenderTeamId = new HashMap<>();
-    private final Map<Integer, Integer> maximumOwnedHexesByTeamId =
-            new HashMap<>();
     private final Set<Integer> usedPersonalTeamIds = new HashSet<>();
     private final Set<Integer> eliminatedTeamIds = new HashSet<>();
 
+    private final RoundTime roundTime;
+    private final HexGrid hexGrid;
     private final Cons<Team> victoryHandler;
     private InviteManager inviteManager;
 
     /**
      * All core-capture and core-placement logic lives in its own file.
      */
-    private final CoreCapture coreCapture = new CoreCapture(this);
+    private final CoreCapture coreCapture;
 
     private Random random = new Random();
-    private boolean roundActive = false;
     private boolean roundActivated = false;
-    private boolean resetting = false;
     private boolean suppressCoreChangeEvents = false;
 
     /**
@@ -180,23 +158,12 @@ public final class TeamManager {
      * uses it to demote knocked-out players to spectators.
      */
     private Cons<Team> duelEliminationHandler;
-    private long roundSerial = 0L;
-    private long roundStartedAtMillis = 0L;
 
-    /**
-     * Wall-clock time this round has spent paused. Subtracted from
-     * {@link #roundRuntimeMillis()} so a paused game accumulates no round
-     * time (/time, the surrender gate, attack and extinction schedules).
-     */
-    private long roundPausedMillis = 0L;
-
-    /**
-     * When the currently running pause began, or 0 while unpaused.
-     */
-    private long pauseStartedAtMillis = 0L;
-
-    public TeamManager(Cons<Team> victoryHandler) {
+    public TeamManager(RoundTime roundTime, HexGrid hexGrid, Cons<Team> victoryHandler) {
+        this.roundTime = roundTime;
+        this.hexGrid = hexGrid;
         this.victoryHandler = victoryHandler;
+        this.coreCapture = new CoreCapture(this, roundTime, hexGrid);
     }
 
     public void setInviteManager(InviteManager inviteManager) {
@@ -239,48 +206,23 @@ public final class TeamManager {
         this.duelEliminationHandler = duelEliminationHandler;
     }
 
-    public void beginRound(List<HexSlot> newSlots, List<HexSlot> filledHexes, long seed) {
-        slots.clear();
-        slots.addAll(newSlots);
-
-        // Location lookup spans every hex (ownable + filled walls); ownership
-        // logic keeps using slots alone.
-        locationHexes.clear();
-        locationHexes.addAll(newSlots);
-        if (filledHexes != null) {
-            locationHexes.addAll(filledHexes);
-        }
-
+    public void beginRound(long seed) {
         teamIdByPlayerUuid.clear();
         playerNameByTeamId.clear();
         leaderUuidByTeamId.clear();
         personalTeamCreationOrder.clear();
         claimTeamIdByPlayerUuid.clear();
         capturesByDefenderTeamId.clear();
-        maximumOwnedHexesByTeamId.clear();
         usedPersonalTeamIds.clear();
         eliminatedTeamIds.clear();
 
-        for (HexSlot slot : slots) {
-            slot.ownerTeamId = FALLEN_TEAM_ID;
-            slot.capturing = false;
-            slot.pendingCaptureTeamId = FALLEN_TEAM_ID;
-            slot.extinct = false;
-        }
-
         random = new Random(seed ^ TEAM_RANDOM_XOR);
-        roundSerial++;
-        roundStartedAtMillis = System.currentTimeMillis();
-        roundPausedMillis = 0L;
-        pauseStartedAtMillis = 0L;
         roundActivated = false;
-        resetting = false;
-        roundActive = true;
 
         Log.info(
                 "[EvictMapGenerator] Team round initialized. Fallen team=#@, neutralHexes=@, allowedPersonalTeams=#@..#@ except #@.",
                 FALLEN_TEAM_ID,
-                slots.size(),
+                hexGrid.slots.size(),
                 FIRST_PERSONAL_TEAM_ID,
                 LAST_PERSONAL_TEAM_ID,
                 FALLEN_TEAM_ID
@@ -303,7 +245,7 @@ public final class TeamManager {
      * locked (or not-yet-checked) account a personal team and a hex.
      */
     public void assignConnectedPlayers(Predicate<Player> spectator, Predicate<Player> locked) {
-        if (!roundActive || resetting) {
+        if (!roundTime.roundActive || roundTime.resetting) {
             return;
         }
 
@@ -381,7 +323,7 @@ public final class TeamManager {
     }
 
     public void handlePlayerJoin(Player player) {
-        if (!roundActive || resetting || player == null) {
+        if (!roundTime.roundActive || roundTime.resetting || player == null) {
             return;
         }
 
@@ -538,7 +480,7 @@ public final class TeamManager {
     public void logStatus() {
         Log.info("[EvictMapGenerator] Team assignment status: @", compactStatus());
 
-        for (HexSlot slot : slots) {
+        for (HexSlot slot : hexGrid.slots) {
             if (slot.ownerTeamId != FALLEN_TEAM_ID) {
                 Log.info(
                         "[EvictMapGenerator] claimed hex (@,@) -> team #@, protectionScore=@",
@@ -556,7 +498,7 @@ public final class TeamManager {
         int neutral = 0;
         int capturing = 0;
 
-        for (HexSlot slot : slots) {
+        for (HexSlot slot : hexGrid.slots) {
             if (slot.capturing) {
                 capturing++;
             } else if (slot.ownerTeamId == FALLEN_TEAM_ID) {
@@ -572,13 +514,13 @@ public final class TeamManager {
                 + ", capturingHexes=" + capturing
                 + ", rememberedPlayers=" + teamIdByPlayerUuid.size()
                 + ", roundActivated=" + roundActivated
-                + ", resetting=" + resetting;
+                + ", resetting=" + roundTime.resetting;
     }
 
     private HexSlot chooseSafeStartHex() {
         List<HexSlot> candidates = new ArrayList<>();
 
-        for (HexSlot slot : slots) {
+        for (HexSlot slot : hexGrid.slots) {
             if (
                     !slot.extinct
                             && slot.ownerTeamId == FALLEN_TEAM_ID
@@ -615,9 +557,9 @@ public final class TeamManager {
     }
 
     private boolean farEnoughFromClaimedTeamHexes(HexSlot candidate) {
-        for (HexSlot occupied : slots) {
+        for (HexSlot occupied : hexGrid.slots) {
             if (
-                    effectiveOwnerTeamId(occupied) != FALLEN_TEAM_ID
+                    hexGrid.effectiveOwnerTeamId(occupied) != FALLEN_TEAM_ID
                             && HexGeometry.gridDistance(candidate, occupied)
                             < minimumStartDistance
             ) {
@@ -704,7 +646,7 @@ public final class TeamManager {
         }
 
         slot.ownerTeamId = personalTeam.id;
-        updateMaximumOwnedHexes(personalTeam.id);
+        hexGrid.updateMaximumOwnedHexes(personalTeam.id);
     }
 
     void announceEliminationIfNeeded(
@@ -715,7 +657,7 @@ public final class TeamManager {
                 defenderTeam == FALLEN_TEAM
                         || defenderTeam == attackerTeam
                         || eliminatedTeamIds.contains(defenderTeam.id)
-                        || ownsAnyHex(defenderTeam.id)
+                        || hexGrid.ownsAnyHex(defenderTeam.id)
         ) {
             return;
         }
@@ -861,16 +803,6 @@ public final class TeamManager {
         return tied ? null : bestTeam;
     }
 
-    /**
-     * True once a team has captured at least one core, counting neutral Fallen
-     * cores too. Every personal team starts owning exactly one hex, so any peak
-     * above that means it took over another core - the signal that it is
-     * actually playing rather than sitting on its start.
-     */
-    private boolean hasCapturedAnyCore(int teamId) {
-        return maximumOwnedHexesByTeamId.getOrDefault(teamId, 0) > 1;
-    }
-
     private boolean validClaimant(Team team) {
         return team != null
                 && team != FALLEN_TEAM
@@ -962,65 +894,10 @@ public final class TeamManager {
         }
     }
 
-    private boolean ownsAnyHex(int teamId) {
-        return countOwnedHexes(teamId) > 0;
-    }
-
-    private int countOwnedHexes(int teamId) {
-        if (teamId == Team.derelict.id) {
-            return 0;
-        }
-
-        int count = 0;
-        Team team = Team.get(teamId);
-
-        if (team != null) {
-            for (CoreBuild core : Vars.state.teams.cores(team)) {
-                if (core == null || core.tile == null) {
-                    continue;
-                }
-
-                HexSlot slot = slotForCore(core);
-
-                if (slot != null && !slot.extinct && !slot.capturing) {
-                    count++;
-                }
-            }
-        }
-
-        for (HexSlot slot : slots) {
-            if (
-                    !slot.extinct
-                            && slot.capturing
-                            && slot.pendingCaptureTeamId == teamId
-            ) {
-                count++;
-            }
-        }
-
-        return count;
-    }
-
-    void updateMaximumOwnedHexes(int teamId) {
-        if (teamId == FALLEN_TEAM_ID || teamId == Team.derelict.id) {
-            return;
-        }
-
-        int current = countOwnedHexes(teamId);
-
-        maximumOwnedHexesByTeamId.put(
-                teamId,
-                Math.max(
-                        current,
-                        maximumOwnedHexesByTeamId.getOrDefault(teamId, 0)
-                )
-        );
-    }
-
     public boolean surrenderTeam(Team team) {
         if (
-                !roundActive
-                        || resetting
+                !roundTime.roundActive
+                        || roundTime.resetting
                         || team == null
                         || team == FALLEN_TEAM
                         || team == Team.derelict
@@ -1051,8 +928,8 @@ public final class TeamManager {
         int surrenderedOwnerId =
                 restoreFallenCores ? FALLEN_TEAM_ID : Team.derelict.id;
 
-        for (HexSlot slot : slots) {
-            if (effectiveOwnerTeamId(slot) == team.id) {
+        for (HexSlot slot : hexGrid.slots) {
+            if (hexGrid.effectiveOwnerTeamId(slot) == team.id) {
                 surrenderedSlots.add(slot);
                 slot.ownerTeamId = surrenderedOwnerId;
                 slot.pendingCaptureTeamId = surrenderedOwnerId;
@@ -1183,7 +1060,7 @@ public final class TeamManager {
         // core below clears core.build, which slotForCore needs.
         List<int[]> explosionCenters = new ArrayList<>();
         for (Tile coreTile : coreTiles) {
-            HexSlot slot = slotForCore(coreTile.build);
+            HexSlot slot = hexGrid.slotForCore(coreTile.build);
             int centerX = slot != null ? slot.x : coreTile.x;
             int centerY = slot != null ? slot.y : coreTile.y;
             explosionCenters.add(new int[]{centerX, centerY});
@@ -1229,13 +1106,13 @@ public final class TeamManager {
                         || candidate == FALLEN_TEAM
                         || candidate == Team.derelict
                         || !isActivePersonalTeam(candidate.id)
-                        || slots.isEmpty()
+                        || hexGrid.slots.isEmpty()
         ) {
             return new EarlyEndStatus(false, 0, 0, List.of());
         }
 
-        int owned = countOwnedHexes(candidate.id);
-        int requiredForHalf = (slots.size() + 1) / 2;
+        int owned = hexGrid.countOwnedHexes(candidate.id);
+        int requiredForHalf = (hexGrid.slots.size() + 1) / 2;
         int additionalNeeded = Math.max(0, requiredForHalf - owned);
         List<EarlyEndBlocker> blockers = new ArrayList<>();
 
@@ -1253,9 +1130,9 @@ public final class TeamManager {
                 continue;
             }
 
-            int remainingCores = countOwnedHexes(teamId);
+            int remainingCores = hexGrid.countOwnedHexes(teamId);
             int maximumCores =
-                    maximumOwnedHexesByTeamId.getOrDefault(teamId, remainingCores);
+                    hexGrid.maximumOwnedHexesByTeamId.getOrDefault(teamId, remainingCores);
 
             if (maximumCores > 1) {
                 blockers.add(
@@ -1314,12 +1191,12 @@ public final class TeamManager {
     public boolean endRoundEarly(Team winner) {
         EarlyEndStatus status = earlyEndStatus(winner);
 
-        if (!roundActive || resetting || !status.eligible()) {
+        if (!roundTime.roundActive || roundTime.resetting || !status.eligible()) {
             return false;
         }
 
-        resetting = true;
-        roundActive = false;
+        roundTime.resetting = true;
+        roundTime.roundActive = false;
         lastVictoryDescription =
                 "Ended the round early with at least 50% of all cores (/over).";
 
@@ -1335,7 +1212,7 @@ public final class TeamManager {
                 "[EvictMapGenerator] Early round end: @ owns @/@ cores and has no remaining established enemy team to conquer.",
                 displayTeam(winner),
                 status.ownedCores(),
-                slots.size()
+                hexGrid.slots.size()
         );
 
         victoryHandler.get(winner);
@@ -1344,9 +1221,9 @@ public final class TeamManager {
 
     public void checkVictory() {
         if (
-                !roundActive
-                        || resetting
-                        || slots.isEmpty()
+                !roundTime.roundActive
+                        || roundTime.resetting
+                        || hexGrid.slots.isEmpty()
         ) {
             return;
         }
@@ -1387,7 +1264,7 @@ public final class TeamManager {
     private Integer singleSurvivingOwnerTeamId() {
         Integer winnerTeamId = null;
 
-        for (HexSlot slot : slots) {
+        for (HexSlot slot : hexGrid.slots) {
             /*
              * Extinction removes hexes logically before their terrain finishes
              * streaming to space. Those removed hexes no longer block victory.
@@ -1396,7 +1273,7 @@ public final class TeamManager {
                 continue;
             }
 
-            int ownerTeamId = effectiveCoreOwnerTeamId(slot);
+            int ownerTeamId = hexGrid.effectiveCoreOwnerTeamId(slot);
 
             if (ownerTeamId == Team.derelict.id) {
                 continue;
@@ -1419,8 +1296,8 @@ public final class TeamManager {
     }
 
     private void finishRound(Team winner) {
-        resetting = true;
-        roundActive = false;
+        roundTime.resetting = true;
+        roundTime.roundActive = false;
         lastVictoryDescription = "Conquered every remaining hex.";
 
         String victoryReason = " has conquered every hex and won the round.";
@@ -1488,7 +1365,7 @@ public final class TeamManager {
     public boolean isActivePersonalTeam(int teamId) {
         return teamId != FALLEN_TEAM_ID
                 && !eliminatedTeamIds.contains(teamId)
-                && ownsAnyHex(teamId);
+                && hexGrid.ownsAnyHex(teamId);
     }
 
     Player onlineLeader(Team team) {
@@ -1538,7 +1415,7 @@ public final class TeamManager {
         for (int teamId : personalTeamCreationOrder) {
             if (
                     !isActivePersonalTeam(teamId)
-                            || !hasCapturedAnyCore(teamId)
+                            || !hexGrid.hasCapturedAnyCore(teamId)
             ) {
                 continue;
             }
@@ -1646,79 +1523,24 @@ public final class TeamManager {
                 : playerName;
     }
 
-    private int effectiveOwnerTeamId(HexSlot slot) {
-        if (slot.extinct) {
-            return Team.derelict.id;
-        }
-
-        return slot.capturing ? slot.pendingCaptureTeamId : slot.ownerTeamId;
-    }
-
-    private int effectiveCoreOwnerTeamId(HexSlot slot) {
-        if (slot.extinct) {
-            return Team.derelict.id;
-        }
-
-        if (slot.capturing) {
-            return slot.pendingCaptureTeamId;
-        }
-
-        CoreBuild core = registeredCoreAtSlot(slot);
-
-        return core == null ? Team.derelict.id : core.team.id;
-    }
-
-    private CoreBuild registeredCoreAtSlot(HexSlot slot) {
-        Tile tile = Vars.world.tile(slot.x, slot.y);
-
-        if (tile == null || !(tile.build instanceof CoreBuild centerCore)) {
-            return null;
-        }
-
-        Team team = centerCore.team;
-
-        if (team == null || team == Team.derelict) {
-            return null;
-        }
-
-        /*
-         * Confirm the core covering the hex center is a genuinely registered
-         * core for its team (guards against a phantom build that has not joined
-         * the team core list yet). Identity is used instead of comparing tile
-         * coordinates so an even-sized Foundation, whose origin tile sits
-         * off-center, still verifies.
-         */
-        for (CoreBuild registeredCore : Vars.state.teams.cores(team)) {
-            if (registeredCore == centerCore) {
-                return registeredCore;
-            }
-        }
-
-        return null;
-    }
-
     private void activateRound() {
         if (!roundActivated) {
             roundActivated = true;
         }
     }
 
-    public int gridDistanceFromCenter(HexSlot slot) {
-        return HexGeometry.gridDistanceFromCenter(slot);
-    }
-
     public void finishExtinction(Team winner) {
         if (
-                !roundActive
-                        || resetting
+                !roundTime.roundActive
+                        || roundTime.resetting
                         || winner == null
                         || winner == Team.derelict
         ) {
             return;
         }
 
-        resetting = true;
-        roundActive = false;
+        roundTime.resetting = true;
+        roundTime.roundActive = false;
         lastVictoryDescription = winner == FALLEN_TEAM
                 ? "No personal team survived Extinction."
                 : "Held the center core through Extinction's final phase.";
@@ -1754,7 +1576,7 @@ public final class TeamManager {
         for (int teamId : teamIds) {
             if (
                     eliminatedTeamIds.contains(teamId)
-                            || ownsAnyHex(teamId)
+                            || hexGrid.ownsAnyHex(teamId)
             ) {
                 continue;
             }
@@ -1816,72 +1638,13 @@ public final class TeamManager {
         for (int teamId : personalTeamCreationOrder) {
             if (
                     !eliminatedTeamIds.contains(teamId)
-                            && ownsAnyHex(teamId)
+                            && hexGrid.ownsAnyHex(teamId)
             ) {
                 return true;
             }
         }
 
         return false;
-    }
-
-    public boolean belongsToCollapsedHex(
-            int tileX,
-            int tileY,
-            HexSlot collapsing
-    ) {
-        HexSlot closest = HexGeometry.closestHexSlotIncludingExtinct(slots, tileX, tileY);
-
-        return closest != null
-                && collapsing == closest
-                && HexGeometry.squaredDistance(tileX, tileY, closest) <= EXTINCTION_HEX_RADIUS_SQUARED;
-    }
-
-    public List<HexSlot> slots() {
-        return slots;
-    }
-
-    /**
-     * Resolves the hex a core belongs to by footprint, not by an exact
-     * origin-tile match. Odd-sized cores (Shard 3x3, Nucleus 5x5) anchor their
-     * {@code tile} on the center, but the even-sized Foundation (4x4) anchors
-     * one tile off-center, so a plain {@code slot.x == core.tile.x} test misses
-     * an upgraded core. A core covers exactly one hex center (hexes are 74
-     * tiles apart, cores are at most 5 wide), so the slot whose center tile is
-     * inside the core footprint is unambiguous.
-     */
-    HexSlot slotForCore(Building core) {
-        if (core == null || core.tile == null || core.block == null) {
-            return null;
-        }
-
-        int size = core.block.size;
-        int minX = core.tile.x - (size - 1) / 2;
-        int minY = core.tile.y - (size - 1) / 2;
-        int maxX = minX + size - 1;
-        int maxY = minY + size - 1;
-
-        for (HexSlot slot : slots) {
-            if (
-                    !slot.extinct
-                            && slot.x >= minX
-                            && slot.x <= maxX
-                            && slot.y >= minY
-                            && slot.y <= maxY
-            ) {
-                return slot;
-            }
-        }
-
-        return null;
-    }
-
-    public long roundSerial() {
-        return roundSerial;
-    }
-
-    public boolean isRoundActiveForSystems() {
-        return roundActive && !resetting;
     }
 
     // --- accessed by CoreCapture (the core-capture/placement file) ---
@@ -1896,152 +1659,6 @@ public final class TeamManager {
 
     public void setCaptureSuppressed(boolean suppressed) {
         suppressCoreChangeEvents = suppressed;
-    }
-
-    public long roundRuntimeMillis() {
-        if (roundStartedAtMillis == 0L) {
-            return 0L;
-        }
-
-        return Math.max(
-                0L,
-                System.currentTimeMillis()
-                        - roundStartedAtMillis
-                        - roundPausedMillis()
-        );
-    }
-
-    /**
-     * Track pause transitions. Called on every game update, which Mindustry
-     * fires even while the game is paused, so pause and unpause are both
-     * observed within a frame.
-     */
-    public void updatePauseTracking() {
-        if (Vars.state.isPaused()) {
-            if (pauseStartedAtMillis == 0L) {
-                pauseStartedAtMillis = System.currentTimeMillis();
-            }
-        } else if (pauseStartedAtMillis != 0L) {
-            roundPausedMillis +=
-                    System.currentTimeMillis() - pauseStartedAtMillis;
-            pauseStartedAtMillis = 0L;
-        }
-    }
-
-    /**
-     * Wall-clock milliseconds this round has spent paused, including the
-     * currently running pause.
-     */
-    public long roundPausedMillis() {
-        if (pauseStartedAtMillis == 0L) {
-            return roundPausedMillis;
-        }
-
-        return roundPausedMillis
-                + Math.max(
-                        0L,
-                        System.currentTimeMillis() - pauseStartedAtMillis
-                );
-    }
-
-    public long roundStartedAtMillis() {
-        return roundStartedAtMillis;
-    }
-
-    public void setElapsedTimeMillis(long time) {
-        long now = System.currentTimeMillis();
-        roundStartedAtMillis = now - time;
-
-        // The requested elapsed time is taken literally: past pauses no
-        // longer count, and a currently running pause counts from now.
-        roundPausedMillis = 0L;
-        if (pauseStartedAtMillis != 0L) {
-            pauseStartedAtMillis = now;
-        }
-    }
-
-    /**
-     * A unit is protected from recurring range attrition while it remains in
-     * an owned core hex or one directly neighboring hex. Entering a hex two
-     * graph steps away is the first point at which recurring attrition applies.
-     */
-    public boolean isWithinOneHexOfOwnedCore(Unit unit) {
-        if (unit == null || slots.isEmpty()) {
-            return false;
-        }
-
-        HexSlot unitHex = HexGeometry.closestHexSlot(locationHexes, unit.tileX(), unit.tileY());
-
-        if (unitHex == null) {
-            return false;
-        }
-
-        int teamId = unit.team.id;
-
-        for (HexSlot coreHex : slots) {
-            /*
-             * The adjacency test is pure arithmetic, so it filters first. The
-             * effective-owner lookup reads world/core state and runs only for
-             * the unit hex and its direct neighbors instead of every slot.
-             */
-            if (
-                    HexGeometry.isSameOrAdjacentHex(unitHex, coreHex)
-                            && effectiveCoreOwnerTeamId(coreHex) == teamId
-            ) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Snapshot of every core that currently exists on a slot. /fullassault
-     * builds this once per refresh so each unit reuses the same core positions
-     * instead of re-reading the world tile for every slot on every unit.
-     */
-    public List<CoreBuild> snapshotSlotCores() {
-        List<CoreBuild> cores = new ArrayList<>();
-
-        for (HexSlot slot : slots) {
-            Tile tile = Vars.world.tile(slot.x, slot.y);
-
-            if (tile != null && tile.build instanceof CoreBuild core) {
-                cores.add(core);
-            }
-        }
-
-        return cores;
-    }
-
-    /**
-     * /fullassault targets the globally closest currently existing enemy core
-     * for each eligible unit. Pending captures are deliberately skipped until
-     * their delayed Core Shard actually exists, which is why the snapshot only
-     * contains cores that already exist on a slot.
-     */
-    public CoreBuild closestEnemyCore(Unit unit, List<CoreBuild> coreSnapshot) {
-        if (unit == null) {
-            return null;
-        }
-
-        CoreBuild closest = null;
-        float closestDistanceSquared = Float.POSITIVE_INFINITY;
-
-        for (CoreBuild core : coreSnapshot) {
-            if (core.team == unit.team) {
-                continue;
-            }
-
-            float distanceSquared = unit.dst2(core);
-
-            if (distanceSquared < closestDistanceSquared) {
-                closest = core;
-                closestDistanceSquared = distanceSquared;
-            }
-        }
-
-        return closest;
     }
 
     private void assignPlayerToTeam(Player player, Team team) {

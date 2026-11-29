@@ -11,7 +11,7 @@ import Extinction.players.StoredPlayers;
 import Extinction.discord.DiscordFormat;
 import Extinction.discord.DiscordJson;
 import Extinction.discord.DiscordWebhook;
-import Extinction.round.TeamManager;
+import Extinction.round.RoundTime;
 import arc.Core;
 import arc.util.Time;
 import mindustry.Vars;
@@ -51,7 +51,7 @@ public final class DiscordStatus {
     private static final String BLANK_FIELD_NAME = "​";
 
     private final Leaderboard leaderboard;
-    private final TeamManager teamManager;
+    private final RoundTime roundTime;
     private final ExtinctionWave extinction;
     private final Matches pool;
     private final Restart restart;
@@ -65,9 +65,9 @@ public final class DiscordStatus {
     private boolean ladderQueryInFlight;
     private boolean started;
 
-    public DiscordStatus(Leaderboard leaderboard, TeamManager teamManager, ExtinctionWave extinction, Matches pool, Restart restart) {
+    public DiscordStatus(Leaderboard leaderboard, RoundTime roundTime, ExtinctionWave extinction, Matches pool, Restart restart) {
         this.leaderboard = leaderboard;
-        this.teamManager = teamManager;
+        this.roundTime = roundTime;
         this.extinction = extinction;
         this.pool = pool;
         this.restart = restart;
@@ -215,7 +215,7 @@ public final class DiscordStatus {
                 Groups.player.size(),
                 duelPlayers,
                 Math.max(0, Vars.netServer.admins.getPlayerLimit()),
-                teamManager.roundRuntimeMillis() / 1000L,
+                roundTime.roundRuntimeMillis() / 1000L,
                 (long) extinction.secondsUntilExtinction(),
                 extinction.hasBegun(),
                 restart.isQueued(),

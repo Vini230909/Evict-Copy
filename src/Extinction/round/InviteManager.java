@@ -27,6 +27,7 @@ import java.util.function.Consumer;
  */
 public final class InviteManager {
 
+    private final RoundTime roundTime;
     private final TeamManager teamManager;
     private final List<JoinRequest> joinRequests = new ArrayList<>();
     private final Map<String, Long> claimedOrderByPlayerUuid = new HashMap<>();
@@ -40,7 +41,8 @@ public final class InviteManager {
     private boolean sandboxJoinMode = false;
     private Consumer<Player> sandboxPromotionHook;
 
-    public InviteManager(TeamManager teamManager) {
+    public InviteManager(RoundTime roundTime, TeamManager teamManager) {
+        this.roundTime = roundTime;
         this.teamManager = teamManager;
     }
 
@@ -114,7 +116,7 @@ public final class InviteManager {
     }
 
     public void handleInvite(String[] args, Player player) {
-        if (player == null || !teamManager.isRoundActiveForSystems()) {
+        if (player == null || !roundTime.isRoundActiveForSystems()) {
             if (player != null) {
                 player.sendMessage("[scarlet]No active Evict round.[]");
             }

@@ -35,6 +35,7 @@ import Extinction.players.PlayerStats;
 import Extinction.round.Attrition;
 import Extinction.round.ExtinctionWave;
 import Extinction.round.FullAssault;
+import Extinction.round.HexGrid;
 import Extinction.round.InviteManager;
 import Extinction.round.RoundEnd;
 import Extinction.round.RoundTime;
@@ -96,27 +97,30 @@ public class EvictMapPlugin extends Plugin {
     private final MatchHistory matchHistory = new MatchHistory(playerDb, leaderboard);
     private final AdminSync adminSync = new AdminSync();
 
+    // The round on the hex map. Each is handed the ones above it.
+    private final RoundTime roundTime = new RoundTime();
+    private final HexGrid hexGrid = new HexGrid();
     private final TeamManager teamManager =
-            new TeamManager(this::handleVictory);
+            new TeamManager(roundTime, hexGrid, this::handleVictory);
 
     private final Referee duelWorkerReferee = new Referee();
 
     private final MatchChat duelChat = new MatchChat(duelWorkerReferee);
 
-    private final Attrition attrition = new Attrition(teamManager);
+    private final Attrition attrition = new Attrition(roundTime, hexGrid);
 
     private final InviteManager inviteManager =
-            new InviteManager(teamManager);
+            new InviteManager(roundTime, teamManager);
 
     // The late-game collapse. Driven by the round clock alone; there is no command that starts it.
-    private final ExtinctionWave extinctionWave = new ExtinctionWave(teamManager);
+    private final ExtinctionWave extinctionWave = new ExtinctionWave(roundTime, hexGrid, teamManager);
 
-    private final FullAssault fullAssault = new FullAssault(teamManager);
+    private final FullAssault fullAssault = new FullAssault(roundTime, hexGrid);
 
-    private final RoundEnd roundEnd = new RoundEnd(teamManager, duelWorkerReferee);
+    private final RoundEnd roundEnd = new RoundEnd(roundTime, teamManager, duelWorkerReferee);
 
-    private final RoundTime roundTime = new RoundTime(teamManager);
-    private final TrainingRestart trainingRestart = new TrainingRestart(runtime, teamManager, duelWorkerReferee);
+    private final TrainingRestart trainingRestart =
+            new TrainingRestart(runtime, roundTime, hexGrid, teamManager, duelWorkerReferee);
 
     /**
      * Hub-only Discord chat mirror (one channel for the hub, one per worker
@@ -161,11 +165,11 @@ public class EvictMapPlugin extends Plugin {
     private final EvictTerrainGenerator terrainGenerator =
             new EvictTerrainGenerator();
 
-    private final Restart restart = new Restart(matches, teamManager);
+    private final Restart restart = new Restart(matches, roundTime);
 
     // Hub-only live status message in Discord; constructed on a worker too, but only the hub starts it.
     private final DiscordStatus discordStatus =
-            new DiscordStatus(leaderboard, teamManager, extinctionWave, matches, restart);
+            new DiscordStatus(leaderboard, roundTime, extinctionWave, matches, restart);
 
     // Hub-only ban log; constructed on a worker too, but only the hub starts it.
     private final BanLog banLog = new BanLog();
@@ -535,7 +539,7 @@ public class EvictMapPlugin extends Plugin {
 
         Events.run(Trigger.update, () -> {
             // First, so the managers below already see pause-corrected time.
-            teamManager.updatePauseTracking();
+            roundTime.updatePauseTracking();
 
             // Scrubs blueprints queued during a disconnect pause; must run in
             // this trigger because it fires even while the game is paused.
@@ -772,7 +776,7 @@ public class EvictMapPlugin extends Plugin {
                 // so connected clients only see the new terrain via the per-tile sync.
                 seed -> generate(seed, true),
                 duelWorker ? null : chatLogReporter,
-                matches, roundTime, playerStats, restart, duelWorker ? null : banLog, duelWorker ? null : discordStatus, duelWorker ? null : playerLock, duelWorker ? null : bans, storedPlayers, duelWorker ? null : discordModCommands, duelWorker ? null : vpnScan, mutes, warnings
+                matches, roundTime, teamManager, playerStats, restart, duelWorker ? null : banLog, duelWorker ? null : discordStatus, duelWorker ? null : playerLock, duelWorker ? null : bans, storedPlayers, duelWorker ? null : discordModCommands, duelWorker ? null : vpnScan, mutes, warnings
         );
     }
 
@@ -790,7 +794,9 @@ public class EvictMapPlugin extends Plugin {
 
         refreshWorldIndexes();
 
-        teamManager.beginRound(round.slots(), round.filledSlots(), seed);
+        hexGrid.beginRound(round.slots(), round.filledSlots());
+        roundTime.startRound();
+        teamManager.beginRound(seed);
         playtime.beginRound();
         attrition.beginRound();
         fullAssault.beginRound();
@@ -929,7 +935,7 @@ public class EvictMapPlugin extends Plugin {
                         teamManager.displayTeam(winner)
                 ),
                 members.toString(),
-                teamManager.roundRuntimeMillis() / 1000L,
+                roundTime.roundRuntimeMillis() / 1000L,
                 teamManager.lastVictoryDescription(),
                 fallenWon
         );

@@ -2,7 +2,7 @@
 # One command for every role: build, then the checks that show a step changed nothing.
 # Prints one line per check and ends with VERIFIED or NOT VERIFIED.
 #
-#   restructure/verify.sh           everything (about ten minutes: it boots real servers many times)
+#   restructure/verify.sh           everything (about a quarter of an hour: it boots real servers many times)
 #   restructure/verify.sh --quick   build and the text comparison only (for the Coder while working)
 
 set -u
@@ -87,6 +87,14 @@ if pwsh -NoProfile -File restructure/maps.ps1 -Out "$OUT/maps-now.txt" > "$OUT/m
 else
     bad "the map check did not run cleanly - see $OUT/maps.log"
     tail -15 "$OUT/maps.log" | cut -c1-220
+fi
+
+echo "Rounds (six scripted rounds on real servers - hub and match servers - the jar from before step 4e and the jar now):"
+if pwsh -NoProfile -File tests/round/compare.ps1 > "$OUT/round.log" 2>&1; then
+    ok "identical"
+else
+    bad "a round plays out differently - see $OUT/round.log"
+    tail -15 "$OUT/round.log" | cut -c1-220
 fi
 
 finish

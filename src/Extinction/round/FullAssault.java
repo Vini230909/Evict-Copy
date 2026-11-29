@@ -1,8 +1,6 @@
 // Full assault: the team-scoped /fullassault toggle (alias /fa) that sends idle combat units at the nearest enemy core.
 package Extinction.round;
 
-import Extinction.round.TeamManager;
-
 import mindustry.ai.UnitCommand;
 import mindustry.ai.types.CommandAI;
 import mindustry.gen.Groups;
@@ -19,12 +17,14 @@ public final class FullAssault {
     // Seconds between two pulses that move units.
     private static final float INTERVAL_SECONDS = 5f;
 
-    private final TeamManager teamManager;
+    private final RoundTime roundTime;
+    private final HexGrid hexGrid;
     private final Set<Integer> enabledTeamIds = new HashSet<>();
     private long lastPulseMillis = 0;
 
-    public FullAssault(TeamManager teamManager) {
-        this.teamManager = teamManager;
+    public FullAssault(RoundTime roundTime, HexGrid hexGrid) {
+        this.roundTime = roundTime;
+        this.hexGrid = hexGrid;
     }
 
     public void beginRound() {
@@ -33,16 +33,16 @@ public final class FullAssault {
     }
 
     public void update() {
-        if (!teamManager.isRoundActiveForSystems()) return;
+        if (!roundTime.isRoundActiveForSystems()) return;
 
         // Pulses land slightly later than every 5 s; close enough.
-        float elapsedSeconds = (teamManager.roundRuntimeMillis() - lastPulseMillis) / 1000f;
+        float elapsedSeconds = (roundTime.roundRuntimeMillis() - lastPulseMillis) / 1000f;
         if (elapsedSeconds < INTERVAL_SECONDS) return;
-        lastPulseMillis = teamManager.roundRuntimeMillis();
+        lastPulseMillis = roundTime.roundRuntimeMillis();
 
         if (enabledTeamIds.isEmpty()) return;
 
-        List<CoreBuild> coreSnapshot = teamManager.snapshotSlotCores();
+        List<CoreBuild> coreSnapshot = hexGrid.snapshotSlotCores();
         Groups.unit.each(unit -> {
             if (enabledTeamIds.contains(unit.team.id)) {
                 attackWithUnit(unit, coreSnapshot);
@@ -75,7 +75,7 @@ public final class FullAssault {
         UnitCommand currentCommand = commandAI.currentCommand();
         if (currentCommand != UnitCommand.moveCommand) return;
 
-        CoreBuild targetCore = teamManager.closestEnemyCore(unit, coreSnapshot);
+        CoreBuild targetCore = hexGrid.closestEnemyCore(unit, coreSnapshot);
         if (targetCore == null) return;
 
         commandAI.command(UnitCommand.moveCommand);

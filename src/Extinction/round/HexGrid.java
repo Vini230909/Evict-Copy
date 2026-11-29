@@ -2,10 +2,19 @@ package Extinction.round;
 
 import Extinction.round.HexGrid.HexSlot;
 
+import mindustry.Vars;
+import mindustry.game.Team;
+import mindustry.gen.Building;
+import mindustry.gen.Unit;
+import mindustry.world.Tile;
+import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -30,7 +39,307 @@ public final class HexGrid {
      */
     public static final int HEX_RADIUS = 39;
 
-    private HexGrid() {
+    /**
+     * Extinction converts each collapsed logical hex circle into space without
+     * touching the surviving neighbor selected by the nearest-center check.
+     */
+    private static final int EXTINCTION_HEX_RADIUS_SQUARED =
+            HexGrid.HEX_RADIUS * HexGrid.HEX_RADIUS;
+
+    final List<HexSlot> slots = new ArrayList<>();
+
+    /**
+     * Every hex on the map (the owned/ownable {@link #slots} plus the filled
+     * wall hexes), used only to resolve which hex a unit physically sits in.
+     * Filled hexes carry no core and never appear in {@link #slots}, but a unit
+     * standing over one must still be recognised as inside that hex - otherwise
+     * range attrition snaps it to the nearest normal hex, which can be two grid
+     * steps from an adjacent owned core, and kills a unit that is really only
+     * one hex away. Never used for ownership, capture or victory.
+     */
+    private final List<HexSlot> locationHexes = new ArrayList<>();
+    final Map<Integer, Integer> maximumOwnedHexesByTeamId =
+            new HashMap<>();
+
+    public HexGrid() {
+    }
+
+    // A new round's hexes, as the generator handed them over; every one is Fallen's again.
+    public void beginRound(List<HexSlot> newSlots, List<HexSlot> filledHexes) {
+        slots.clear();
+        slots.addAll(newSlots);
+
+        // Location lookup spans every hex (ownable + filled walls); ownership
+        // logic keeps using slots alone.
+        locationHexes.clear();
+        locationHexes.addAll(newSlots);
+        if (filledHexes != null) {
+            locationHexes.addAll(filledHexes);
+        }
+
+        maximumOwnedHexesByTeamId.clear();
+
+        for (HexSlot slot : slots) {
+            slot.ownerTeamId = TeamManager.FALLEN_TEAM_ID;
+            slot.capturing = false;
+            slot.pendingCaptureTeamId = TeamManager.FALLEN_TEAM_ID;
+            slot.extinct = false;
+        }
+    }
+
+    /**
+     * True once a team has captured at least one core, counting neutral Fallen
+     * cores too. Every personal team starts owning exactly one hex, so any peak
+     * above that means it took over another core - the signal that it is
+     * actually playing rather than sitting on its start.
+     */
+    boolean hasCapturedAnyCore(int teamId) {
+        return maximumOwnedHexesByTeamId.getOrDefault(teamId, 0) > 1;
+    }
+
+    boolean ownsAnyHex(int teamId) {
+        return countOwnedHexes(teamId) > 0;
+    }
+
+    int countOwnedHexes(int teamId) {
+        if (teamId == Team.derelict.id) {
+            return 0;
+        }
+
+        int count = 0;
+        Team team = Team.get(teamId);
+
+        if (team != null) {
+            for (CoreBuild core : Vars.state.teams.cores(team)) {
+                if (core == null || core.tile == null) {
+                    continue;
+                }
+
+                HexSlot slot = slotForCore(core);
+
+                if (slot != null && !slot.extinct && !slot.capturing) {
+                    count++;
+                }
+            }
+        }
+
+        for (HexSlot slot : slots) {
+            if (
+                    !slot.extinct
+                            && slot.capturing
+                            && slot.pendingCaptureTeamId == teamId
+            ) {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    void updateMaximumOwnedHexes(int teamId) {
+        if (teamId == TeamManager.FALLEN_TEAM_ID || teamId == Team.derelict.id) {
+            return;
+        }
+
+        int current = countOwnedHexes(teamId);
+
+        maximumOwnedHexesByTeamId.put(
+                teamId,
+                Math.max(
+                        current,
+                        maximumOwnedHexesByTeamId.getOrDefault(teamId, 0)
+                )
+        );
+    }
+
+    int effectiveOwnerTeamId(HexSlot slot) {
+        if (slot.extinct) {
+            return Team.derelict.id;
+        }
+
+        return slot.capturing ? slot.pendingCaptureTeamId : slot.ownerTeamId;
+    }
+
+    int effectiveCoreOwnerTeamId(HexSlot slot) {
+        if (slot.extinct) {
+            return Team.derelict.id;
+        }
+
+        if (slot.capturing) {
+            return slot.pendingCaptureTeamId;
+        }
+
+        CoreBuild core = registeredCoreAtSlot(slot);
+
+        return core == null ? Team.derelict.id : core.team.id;
+    }
+
+    private CoreBuild registeredCoreAtSlot(HexSlot slot) {
+        Tile tile = Vars.world.tile(slot.x, slot.y);
+
+        if (tile == null || !(tile.build instanceof CoreBuild centerCore)) {
+            return null;
+        }
+
+        Team team = centerCore.team;
+
+        if (team == null || team == Team.derelict) {
+            return null;
+        }
+
+        /*
+         * Confirm the core covering the hex center is a genuinely registered
+         * core for its team (guards against a phantom build that has not joined
+         * the team core list yet). Identity is used instead of comparing tile
+         * coordinates so an even-sized Foundation, whose origin tile sits
+         * off-center, still verifies.
+         */
+        for (CoreBuild registeredCore : Vars.state.teams.cores(team)) {
+            if (registeredCore == centerCore) {
+                return registeredCore;
+            }
+        }
+
+        return null;
+    }
+
+    public int gridDistanceFromCenter(HexSlot slot) {
+        return HexGeometry.gridDistanceFromCenter(slot);
+    }
+
+    public boolean belongsToCollapsedHex(
+            int tileX,
+            int tileY,
+            HexSlot collapsing
+    ) {
+        HexSlot closest = HexGeometry.closestHexSlotIncludingExtinct(slots, tileX, tileY);
+
+        return closest != null
+                && collapsing == closest
+                && HexGeometry.squaredDistance(tileX, tileY, closest) <= EXTINCTION_HEX_RADIUS_SQUARED;
+    }
+
+    public List<HexSlot> slots() {
+        return slots;
+    }
+
+    /**
+     * Resolves the hex a core belongs to by footprint, not by an exact
+     * origin-tile match. Odd-sized cores (Shard 3x3, Nucleus 5x5) anchor their
+     * {@code tile} on the center, but the even-sized Foundation (4x4) anchors
+     * one tile off-center, so a plain {@code slot.x == core.tile.x} test misses
+     * an upgraded core. A core covers exactly one hex center (hexes are 74
+     * tiles apart, cores are at most 5 wide), so the slot whose center tile is
+     * inside the core footprint is unambiguous.
+     */
+    HexSlot slotForCore(Building core) {
+        if (core == null || core.tile == null || core.block == null) {
+            return null;
+        }
+
+        int size = core.block.size;
+        int minX = core.tile.x - (size - 1) / 2;
+        int minY = core.tile.y - (size - 1) / 2;
+        int maxX = minX + size - 1;
+        int maxY = minY + size - 1;
+
+        for (HexSlot slot : slots) {
+            if (
+                    !slot.extinct
+                            && slot.x >= minX
+                            && slot.x <= maxX
+                            && slot.y >= minY
+                            && slot.y <= maxY
+            ) {
+                return slot;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A unit is protected from recurring range attrition while it remains in
+     * an owned core hex or one directly neighboring hex. Entering a hex two
+     * graph steps away is the first point at which recurring attrition applies.
+     */
+    public boolean isWithinOneHexOfOwnedCore(Unit unit) {
+        if (unit == null || slots.isEmpty()) {
+            return false;
+        }
+
+        HexSlot unitHex = HexGeometry.closestHexSlot(locationHexes, unit.tileX(), unit.tileY());
+
+        if (unitHex == null) {
+            return false;
+        }
+
+        int teamId = unit.team.id;
+
+        for (HexSlot coreHex : slots) {
+            /*
+             * The adjacency test is pure arithmetic, so it filters first. The
+             * effective-owner lookup reads world/core state and runs only for
+             * the unit hex and its direct neighbors instead of every slot.
+             */
+            if (
+                    HexGeometry.isSameOrAdjacentHex(unitHex, coreHex)
+                            && effectiveCoreOwnerTeamId(coreHex) == teamId
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Snapshot of every core that currently exists on a slot. /fullassault
+     * builds this once per refresh so each unit reuses the same core positions
+     * instead of re-reading the world tile for every slot on every unit.
+     */
+    public List<CoreBuild> snapshotSlotCores() {
+        List<CoreBuild> cores = new ArrayList<>();
+
+        for (HexSlot slot : slots) {
+            Tile tile = Vars.world.tile(slot.x, slot.y);
+
+            if (tile != null && tile.build instanceof CoreBuild core) {
+                cores.add(core);
+            }
+        }
+
+        return cores;
+    }
+
+    /**
+     * /fullassault targets the globally closest currently existing enemy core
+     * for each eligible unit. Pending captures are deliberately skipped until
+     * their delayed Core Shard actually exists, which is why the snapshot only
+     * contains cores that already exist on a slot.
+     */
+    public CoreBuild closestEnemyCore(Unit unit, List<CoreBuild> coreSnapshot) {
+        if (unit == null) {
+            return null;
+        }
+
+        CoreBuild closest = null;
+        float closestDistanceSquared = Float.POSITIVE_INFINITY;
+
+        for (CoreBuild core : coreSnapshot) {
+            if (core.team == unit.team) {
+                continue;
+            }
+
+            float distanceSquared = unit.dst2(core);
+
+            if (distanceSquared < closestDistanceSquared) {
+                closest = core;
+                closestDistanceSquared = distanceSquared;
+            }
+        }
+
+        return closest;
     }
 
     /**

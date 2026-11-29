@@ -82,9 +82,13 @@ public final class CoreCapture {
     private static final float REPLACEMENT_RETRY_DELAY_TICKS = 60f;
 
     private final TeamManager team;
+    private final RoundTime roundTime;
+    private final HexGrid hexGrid;
 
-    CoreCapture(TeamManager team) {
+    CoreCapture(TeamManager team, RoundTime roundTime, HexGrid hexGrid) {
         this.team = team;
+        this.roundTime = roundTime;
+        this.hexGrid = hexGrid;
     }
 
     /**
@@ -98,7 +102,7 @@ public final class CoreCapture {
 
     public void handleCoreChange(CoreBuild core, Attrition attrition) {
         if (
-                !team.isRoundActiveForSystems()
+                !roundTime.isRoundActiveForSystems()
                         || team.isCaptureSuppressed()
                         || core == null
                         || core.tile == null
@@ -109,14 +113,14 @@ public final class CoreCapture {
         // Find the hex by the core's footprint, not its origin tile: the 4x4
         // Foundation anchors one tile off-center, so a plain tile match would
         // miss an upgraded core. A core covering no hex center is ignored.
-        HexSlot hex = team.slotForCore(core);
+        HexSlot hex = hexGrid.slotForCore(core);
         if (hex == null) {
             return;
         }
 
         Team defender = core.team;
         Team attacker = validCaptureAttacker(core.lastDamage, defender);
-        long serial = team.roundSerial();
+        long serial = roundTime.roundSerial();
 
         if (core.health <= 0f) {
             // The core is already gone: start the capture now.
@@ -128,7 +132,7 @@ public final class CoreCapture {
         // a tick, re-read the center tile, and only then decide whether it was
         // really a death (and who the final attacker was).
         Time.run(0f, () -> {
-            if (!team.isRoundActiveForSystems() || serial != team.roundSerial()) {
+            if (!roundTime.isRoundActiveForSystems() || serial != roundTime.roundSerial()) {
                 return;
             }
 
@@ -156,7 +160,7 @@ public final class CoreCapture {
         c.hex.pendingCaptureTeamId = c.attacker.id;
 
         if (c.attacker != c.defender) {
-            team.updateMaximumOwnedHexes(c.attacker.id);
+            hexGrid.updateMaximumOwnedHexes(c.attacker.id);
         }
 
         Log.info(
@@ -194,7 +198,7 @@ public final class CoreCapture {
 
         team.checkVictory();
 
-        if (!team.isRoundActiveForSystems()) {
+        if (!roundTime.isRoundActiveForSystems()) {
             Log.info("[EvictMapGenerator] Final capture resolved the round before replacement Core Shard placement.");
             return;
         }
@@ -273,8 +277,8 @@ public final class CoreCapture {
     // reusing the same hex), and the hex is still mid-capture.
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     private boolean captureStepValid(Capture c) {
-        return team.isRoundActiveForSystems()
-                && c.serial == team.roundSerial()
+        return roundTime.isRoundActiveForSystems()
+                && c.serial == roundTime.roundSerial()
                 && c.hex.capturing;
     }
 
@@ -387,7 +391,7 @@ public final class CoreCapture {
         // Bucket the buildings by distance-from-center so each ring is removed a
         // little later, rippling outward. Guarded by the round serial so a fade
         // left in flight cannot touch a regenerated map.
-        long serial = team.roundSerial();
+        long serial = roundTime.roundSerial();
         Map<Integer, List<Tile>> tilesByStep = new HashMap<>();
 
         for (Tile tile : targets) {
@@ -399,7 +403,7 @@ public final class CoreCapture {
             List<Tile> ring = entry.getValue();
 
             Time.run(entry.getKey(), () -> {
-                if (!team.isRoundActiveForSystems() || serial != team.roundSerial()) {
+                if (!roundTime.isRoundActiveForSystems() || serial != roundTime.roundSerial()) {
                     return;
                 }
 

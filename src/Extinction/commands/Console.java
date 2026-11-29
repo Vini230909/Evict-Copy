@@ -24,6 +24,7 @@ import Extinction.discord.chatlog.ChatLogReporter;
 import Extinction.map.EvictRuntimeState;
 import Extinction.map.EvictTerrainGenerator;
 import Extinction.round.Rules;
+import Extinction.round.TeamManager;
 
 import arc.util.CommandHandler;
 import arc.util.Log;
@@ -38,7 +39,7 @@ public final class Console {
     private Console() {
     }
 
-    public static void register(CommandHandler handler, EvictRuntimeState runtime, EvictTerrainGenerator terrain, LongConsumer generate, ChatLogReporter chatLogReporter, Matches matches, RoundTime roundTime, PlayerStats playerStats, Restart restart, BanLog banLog, DiscordStatus discordStatus, PlayerLock lock, Bans bans, StoredPlayers storedPlayers, DiscordModeration discord, VpnScan scan, Mutes mutes, Warnings warnings) {
+    public static void register(CommandHandler handler, EvictRuntimeState runtime, EvictTerrainGenerator terrain, LongConsumer generate, ChatLogReporter chatLogReporter, Matches matches, RoundTime roundTime, TeamManager teamManager, PlayerStats playerStats, Restart restart, BanLog banLog, DiscordStatus discordStatus, PlayerLock lock, Bans bans, StoredPlayers storedPlayers, DiscordModeration discord, VpnScan scan, Mutes mutes, Warnings warnings) {
         Commands commands = new Commands();
 
         // No argument is the status; gen, seed and auto are the old separate commands.
@@ -212,7 +213,10 @@ public final class Console {
                     String value = ctx.str("value", "").trim();
 
                     switch (action) {
-                        case "" -> roundTime.logStatus();
+                        case "" -> {
+                            teamManager.logStatus();
+                            roundTime.logElapsed();
+                        }
                         case "time" -> {
                             if (value.isEmpty()) {
                                 roundTime.logElapsed();

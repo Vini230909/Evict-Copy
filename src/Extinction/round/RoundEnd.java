@@ -18,25 +18,27 @@ public final class RoundEnd {
     private static final long SURRENDER_UNLOCK_DELAY_MILLIS = 10L * 60L * 1000L;
     private static final float SURRENDER_UNLOCK_DELAY_TICKS = 10f * 60f * 60f;
 
+    private final RoundTime roundTime;
     private final TeamManager teamManager;
     private final Referee referee;
 
     // On a worker /die has no leader or opening-period gate and /over is off: a match ends by owning every core.
     private final boolean duelWorker = "true".equals(System.getProperty("evict.duelWorker"));
 
-    public RoundEnd(TeamManager teamManager, Referee referee) {
+    public RoundEnd(RoundTime roundTime, TeamManager teamManager, Referee referee) {
+        this.roundTime = roundTime;
         this.teamManager = teamManager;
         this.referee = referee;
     }
 
     public void beginRound() {
-        long scheduledRoundSerial = teamManager.roundSerial();
+        long scheduledRoundSerial = roundTime.roundSerial();
         Time.run(SURRENDER_UNLOCK_DELAY_TICKS, () -> announceOpeningPeriodEnded(scheduledRoundSerial));
     }
 
     // /die on the hub or a match server.
     public void surrender(Player player) {
-        if (!teamManager.isRoundActiveForSystems()) {
+        if (!roundTime.isRoundActiveForSystems()) {
             player.sendMessage("[scarlet]No active Evict round.[]");
             return;
         }
@@ -52,7 +54,7 @@ public final class RoundEnd {
                 return;
             }
 
-            long remainingMillis = SURRENDER_UNLOCK_DELAY_MILLIS - teamManager.roundRuntimeMillis();
+            long remainingMillis = SURRENDER_UNLOCK_DELAY_MILLIS - roundTime.roundRuntimeMillis();
             if (remainingMillis > 0L) {
                 player.sendMessage("[scarlet]Your team cannot surrender during the opening 10 minutes.[]");
                 return;
@@ -77,7 +79,7 @@ public final class RoundEnd {
             return;
         }
 
-        if (!teamManager.isRoundActiveForSystems()) {
+        if (!roundTime.isRoundActiveForSystems()) {
             player.sendMessage("[scarlet]No active Evict round.[]");
             return;
         }
@@ -139,7 +141,7 @@ public final class RoundEnd {
 
     // Ten minutes in: list the active match players (no counts, no mention of /die).
     private void announceOpeningPeriodEnded(long scheduledRoundSerial) {
-        if (!teamManager.isRoundActiveForSystems() || scheduledRoundSerial != teamManager.roundSerial()) {
+        if (!roundTime.isRoundActiveForSystems() || scheduledRoundSerial != roundTime.roundSerial()) {
             return;
         }
 
