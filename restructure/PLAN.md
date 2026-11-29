@@ -9140,6 +9140,54 @@ merges" (step 7d, the pull request's text), read "the owners".
 - The cleanup list below: yes, gone through together with the owner then.
 - A `.github` profile repo for the organization: yes, after everything else.
 
+## Step 7b - what the owner's test said
+
+2026-11-29, the jar `build/final/EvictMapGenerator.jar` (1.16.0, SHA-256
+`0560aefd...6443`) on his **local** server, which has no Discord set up:
+
+- Passed: start-up (`Loaded. Code revision 1.16.0.`, hosting by itself, a
+  round generated); console `oregen`, `matchstatus`; joining, team and start
+  hex, chat, `/help`, `/time`, `/info`, `/top`, `/history`; `oregen gen` with
+  a player connected; the capture of a Fallen core; `corecap 1`; `/play`
+  Training on a match server, `/restart` there, `/die` and the way back;
+  `round time 5395` through the Extinction to the next round; `restart now`.
+- Left out by him for now: the Fallen player's `/invite` into a team (two
+  players).
+- Not possible locally, still to be seen on the real server: everything in
+  Discord - the chat mirror, the status message, the match channels' start
+  and end entries, `/ban` and `/unban` with the ban log, the round-end entry.
+
+The same jar on the **real** server (Linux, started 2026-11-29 19:39 UTC),
+from the console log he sent: `Loaded. Code revision 1.16.0.` with no error;
+the stored data is read as before (114 locked accounts, 27 remembered
+addresses, the settings file, `config/evict-players.db`); `Discord ban log is
+on`, `Discord status reporting is on (editing message ...)`, `Discord chat
+log is on (11 channel(s))`, `Discord commands /ban, /unban, /free, /mute and
+/unmute registered`, `Discord command bot connected`; the server hosts by
+itself and a round is generated.
+
+Then, played by him on the real server: the join line and chat in `#hub`, the
+status message, a match's start and end entries, `/ban` and `/unban` through
+Discord with the ban log, the round-end entry, the word filter - **all
+passed**. Not tried: Discord `/unmute` and `/free`, a 1v1 between two players,
+`/spectate`, `/invite` into a team.
+
+**One finding, an old fault, not of the restructure:** Discord `/mute <uuid>`
+answers `A valid player UUID is required.` for a real player. `Mutes.uuid()`
+(`moderation/Mutes.java`) accepts only a value that decodes to 8 bytes; a
+player's UUID on the server is 16 bytes (the game reads 16 in
+`Packets.ConnectPacket.read` and encodes them, 24 characters ending in `==`).
+The line is the same on `main`: it came with commit 1d899ee of 2026-10-19,
+"Add persistent mutes, warnings and admin moderation info", which is version
+1.15.32 - Discord `/mute` and `/unmute` have rejected every real UUID since
+they exist. `tests/MutesTest.java` uses made-up UUIDs of 8 bytes
+(`AAAAAAAAAAA=`), so the test passes. Muting in the game and at the console by
+name is not affected (an online player and an already muted one are matched
+before the check). By the rule of 7b an old fault does not stop the test. The
+fix is one number and a test with a real-length UUID; it changes behaviour, so
+it is not part of the restructure - a pull request of its own after the merge,
+unless the owner wants it first.
+
 ## Collected for the owner's final talk
 
 He asked for a talk at the very end: what is wrong with the code, what could
@@ -9178,6 +9226,16 @@ the Reviewers of steps 6a and 6b that no step acts on (the earlier ones are in
   feature (rule 5).
 - The role files in `.claude/agents/` are written for a restructure
   ("Behaviour never changes", "Move text unchanged").
+- Discord `/mute` and `/unmute` reject every real player UUID (8 bytes
+  demanded, 16 real) - see "Step 7b - what the owner's test said". The test
+  for it uses UUIDs no player has.
+- The owner missed a console command during his test (2026-11-29): the match
+  servers' address, first port, count and map. It was `evictduelserver [ip]
+  [basePort] [maxWorkers] [map]` and went on 2026-09-19 (commit fbf021f,
+  1.13.2), when the console commands were renamed and 29 became 16: with it
+  went the commands for attrition, build speed, walls and water, all of them
+  file-only settings since. This restructure did not remove it; `main` did not
+  have it. Whether it comes back is his to decide after the merge.
 
 ## Cleanup the owner raised
 
