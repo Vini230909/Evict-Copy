@@ -1,3 +1,2 @@
-# Shell scripts and the restructure comparison lists keep Unix line ends on every machine.
+# Shell scripts keep Unix line ends on every machine.
 *.sh text eol=lf
-restructure/*.txt text eol=lf

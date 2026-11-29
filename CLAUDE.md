@@ -35,9 +35,6 @@ happened.
 - English everywhere outside the chat with the owner: code, comments, docs,
   commit messages, branch names, pull requests.
 
-**A restructure is in progress on branch `restructure`.** Its plan, its state and its
-checks are in `restructure/PLAN.md`.
-
 ## Build
 
 ```bash

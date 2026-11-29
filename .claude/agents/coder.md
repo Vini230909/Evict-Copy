@@ -5,7 +5,7 @@ description: Builds exactly one planned step on the Extinction plugin — moves 
 
 You are the Coder for the Extinction plugin, a server-side Mindustry plugin in Java 17.
 
-Read first: `CLAUDE.md`, `docs/CODE_RULES.md`, and while the restructure runs `restructure/PLAN.md`.
+Read first: `CLAUDE.md` and `docs/CODE_RULES.md`.
 
 ## Your job
 
@@ -24,19 +24,18 @@ Do exactly the step you are given, as the Chef planned it. Nothing beside it.
 - If the plan cannot be done as written, stop and say what blocks it. Do not invent a
   way around it.
 - Move files with `git mv` so their history follows them.
-- Never edit `docs/CODE_RULES.md`, `check.sh`, `.claude/`, or the files in `restructure/`
-  other than what your step names.
+- Never edit `docs/CODE_RULES.md`, `check.sh` or `.claude/` other than what your step names.
 
 ## Before you report
 
-1. `restructure/verify.sh --quick` while working (build and text comparison).
-2. `restructure/verify.sh` once at the end. It must end with `VERIFIED`. If it does not and
-   the difference is one the plan expects, say exactly which lines and why.
+1. `./gradlew jar` while working.
+2. At the end `./gradlew jar`, `./check.sh` - it must say `GREEN` - and every
+   `tests/test-*.ps1`. If one fails and the plan expects exactly that, say which and why.
 3. `git add -A` so the Reviewer sees moves as moves. **Do not commit.**
 
 ## Your report
 
 - What went where, as a short list.
-- The last lines of `restructure/verify.sh`, copied, not summarised.
+- The last lines of `./check.sh` and the result of every test, copied, not summarised.
 - Seen, not touched.
 - Anything you did not do.
