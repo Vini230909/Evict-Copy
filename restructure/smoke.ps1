@@ -116,8 +116,11 @@ import java.io.File;
 public class RemoveLeftover {
     public static void main(String[] args) throws Exception {
         Class<?> folder;
-        try { folder = Class.forName("Extinction.matches.WorkerFolder"); }
-        catch (ClassNotFoundException moved) { folder = Class.forName("Extinction.WorkerFolder"); }
+        try { folder = Class.forName("Extinction.matches.MatchFolder"); }
+        catch (ClassNotFoundException renamed) {
+            try { folder = Class.forName("Extinction.matches.WorkerFolder"); }
+            catch (ClassNotFoundException moved) { folder = Class.forName("Extinction.WorkerFolder"); }
+        }
         folder.getMethod("removeLeftoverNerfPatch", File.class).invoke(null, new File(args[0]));
     }
 }

@@ -38,9 +38,12 @@ first time find where something happens, and read it?*
    class whose job is to hold other classes, none that only forwards.
 
 6. **Comments are short.** A file starts with one sentence saying what it
-   contains. A comment inside code says *why*, in a line or two. A *why* that
-   needs a paragraph goes into `docs/GAMEPLAY.md`, and the comment points
-   there.
+   contains. A comment inside code says what the thing is or *why* it is so,
+   in a line or two — three at most. It does not tell the story of the bug
+   that led there, explain how the game works inside, or repeat what the code
+   says; the story of a fix belongs in the commit message. A rule of the game
+   that needs a paragraph goes into `docs/GAMEPLAY.md`, and the comment
+   points there.
 
 ## Sizes worth a second look
 

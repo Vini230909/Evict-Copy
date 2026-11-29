@@ -74,8 +74,11 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 4e-1 | `round/TeamManager` cut, first half: the hexes to `HexGrid`, the round's clock to `RoundTime`; the round proof | done |
 | 4e-2 | `round/TeamManager` cut, second half: `Elimination`, `RoundEnd`, `InviteManager`, the capture switch to `CoreCapture` | done |
 | 4f-0 | A check, no code of the plugin: what start-up leaves behind joins the server check (`order.txt`), and `smoke-before.txt` is frozen again from the jar of 4e-2 | done |
-| 4f | `EvictMapPlugin`, last: eight pieces to the six files they belong to; the start-up order stays | planned, see "Step 4f"; checked against the tree after 4e-2 |
-| 5 | Names and comments | open |
+| 4f | `EvictMapPlugin`, last: eight pieces to the six files they belong to; the start-up order stays | done |
+| 5a | Names and comments, first: the checks learn the second names; the rename list and the code comparison are built. No code of the plugin | done |
+| 5b | The renames: 13 files and 61 names, applied from the list; `plugin.json` names the new main class | planned, see "Step 5" |
+| 5c | Dead weight in the code: imports that do nothing, names written out in full, two methods nobody calls | planned, see "Step 5" |
+| 5d | Comments: a first sentence for every file, what is no longer true, what is longer than rule 6 allows | planned, see "Step 5" |
 | 6 | Docs: `GAMEPLAY.md` readable, `CLAUDE.md`, a short `README.md` | open |
 | 7 | Version, clean build, all checks, push | open |
 
@@ -83,6 +86,9 @@ One commit per row: each of 4a to 4f is planned, built, reviewed and
 committed on its own; 4e is two rows. 4f-0 touches nothing under `src/`
 and is committed before the Coder of 4f starts: a `-before` list is frozen
 from a jar anyone can build again from a commit.
+
+Step 5 is four rows, 5a to 5d, each planned in "Step 5" and committed on
+its own; 5a touches nothing under `src/`.
 
 ## Step 1b - remove Pure and Nerf
 
@@ -5733,6 +5739,1007 @@ away; the Coder builds from this plan, not from it. What it showed:
 Not done with it: `restructure/verify.sh` as a whole, the nine tests, the
 settings, data and map checks. The Coder and the Reviewer run those.
 
+## Step 5 - Names and comments
+
+The owner's word: no new features, no behaviour change - the code as it
+is, readable for real people. Names that still say what the thing was in
+the Evict days or before a cut get the name of what they are now;
+comments that describe a shape that is gone are put right; comments that
+are too long are cut to rule 6 of `docs/CODE_RULES.md`. All moving is
+finished with step 4f: every file is in the folder where it stays.
+
+Four sub-steps, each one commit, each planned, built, reviewed and signed
+off on its own:
+
+| # | What | Touches | What proves it |
+|---|---|---|---|
+| 5a | The checks learn the second names, and the step's tools are built. No code of the plugin | `restructure/`, `tests/round/drive.js`, `tests/data-file/Drive.java`, `docs/CODE_RULES.md` (rule 6, already in the working tree) | `restructure/verify.sh` says what it said before, on the unchanged jar; the transcripts and outputs of a run before the edits and of a run after them are the same bytes |
+| 5b | The renames: 13 files, 61 names. Applied by a tool from a list, no edit by hand | `src/`, the nine tests, `plugin.json`, `restructure/smoke-before.txt`, two words of `CLAUDE.md` | the compiler; the compiled code before and after is the same instruction for instruction once the old names are read as the new ones; `verify.sh`; the Reviewer makes the same tree from the last commit and the list |
+| 5c | Dead weight in the code: imports that do nothing, names written out in full, two methods nobody calls | `src/` | 225 of the 227 class files are the same bytes, the two others lack one method each; `verify.sh` |
+| 5d | Comments: a first sentence for every file, what is no longer true, what is longer than rule 6 allows | `src/`, comments only | all 227 class files are the same bytes; the texts-and-numbers list |
+
+**The Chef tried the step in a copy outside the repository** (the tree of
+commit 9a60ed2), so the lists below are not guesses:
+
+- the 61 names of 5b applied by a script: the tree compiles at the first
+  try, and the nine tests compile against it and pass;
+- `javap -c -p` of all 227 classes before and after: 76,427 lines, **no
+  line differs** once the list is applied to the old side; a tree with one
+  deliberately wrong line (a local variable `teams` that shadows the
+  renamed field in one method of `RoundEnd` - it compiles) differs in 114
+  lines;
+- the texts-and-numbers list of the renamed tree, and of the tree after
+  5c, is `restructure/inventory-before.txt`, line for line;
+- a jar of the renamed tree boots as hub and as match server under
+  `Extinction.ExtinctionPlugin`; the server check differs from
+  `restructure/smoke-before.txt` in 18 lines and only in ten field names;
+- the round proof with a helper that looks five fields up under both
+  names: the jar of step 4d against the renamed jar, `PASS`, six `ok` with
+  3620, 1756, 347, 655, 397 and 422 lines; all twelve transcripts are the
+  same bytes as those of the last passing run with the committed helper
+  and the jar of 4f;
+- the work of 5c done by a script: compiled without debug information,
+  225 class files are the same bytes, `Teams.class` and `Secrets.class`
+  differ.
+
+### For the owner
+
+Nothing is open. What he will see in the file tree after 5b, as agreed:
+
+```text
+src/Extinction/
+  ExtinctionPlugin     was EvictMapPlugin
+  round/Teams          was TeamManager
+  round/Invites        was InviteManager
+  round/Hexes          was HexGrid
+  map/MapGenerator     was EvictTerrainGenerator
+  map/Resources        was ResourceGenerator
+  map/Seeds            was EvictRuntimeState
+  matches/MatchFolder  was WorkerFolder
+  matches/MatchReports was WorkerReports
+  matches/menus/PlayMenu        was Matchmaking
+  players/HistoryMenu           was History
+  discord/DiscordCommands       was DiscordModeration
+  discord/chatlog/ChatLogSetup  was DiscordGuildSetup
+```
+
+101 files in 14 folders, two at the top, as before. For his test on the
+server after step 7: commands, texts, files and the jar's name are
+untouched; `plugin.json` names the new main class, so the jar must be
+copied whole, as always. One thing only he can know: if an admin keeps a
+`js` line of his own that names a class of the plugin
+(`Packages.Extinction.round.TeamManager` and the like), it needs the new
+name. Nothing in the repository holds such a line.
+
+### What stays exactly as it is
+
+Everything under "What never changes" at the head of this plan, and in
+this step in particular:
+
+- every string, character and number in `src/`: `inventory-before.txt`
+  is not written anew in step 5, in none of the four sub-steps. A line of
+  it that differs is a defect. This covers commands and their texts, log
+  lines, the stage names of `guarded(...)` (`"teamManager join"`,
+  `"duelWorker join"`, `"matchmaking leave"`, `"history leave"`), property
+  keys, tables and columns, file names (`duel.properties`,
+  `evict-players.db`, `config/evict.env`, `duel-workers/duel-<port>`), the
+  launch switch `evict.duelWorker`, the HUD id `duel-hud`, thread names
+  (`evict-duel-spawn`, ...), the log prefix `[EvictMapGenerator]`;
+- the jar's name, `plugin.json` `name`, `build.gradle`, `check.sh` (it
+  looks for the revision line in every file under `src/Extinction`, not in
+  a file by name), `.github/workflows/build.yml`;
+- `Config`'s fields that mirror a key (`duelServerIp`, `duelServerPort`,
+  `duelMaxWorkers`, `duelWorkerMap`, `duelWorkerJar`,
+  `DEFAULT_DUEL_WORKER_MAP`), `Console.duelServerSettings` (it prints the
+  line `duel server: @` from those keys), `BannedWords`;
+- **every enum constant, and every record component but one.**
+  `tests/data-file/Drive.java` writes the component names of the records
+  it is answered with into `answers.txt`, `tests/config-file/Probe.java`
+  writes two records of `Config` through their own `toString()`; a
+  renamed component there would make the two jars of those checks differ.
+  The one exception is `duelPlayers` of `Snapshot`, a private record of
+  `DiscordStatus` that no check reaches and nothing prints whole;
+- every member a check or a test looks up by its name as text - the lists
+  are under "The checks know names";
+- the order of everything: no line of code moves in step 5. 5b replaces
+  words inside lines, 5c takes lines out and puts import lines in, 5d
+  changes comment lines.
+
+### Corrections of the outline
+
+Checked against the tree after 4f; where this section and the rename
+table under "Target tree" differ, this section holds.
+
+- **Every name of the table still fits its file, and no new name is taken.**
+  None of the 13 new class names stands anywhere in `src/` or `tests/` as
+  a name today. `Teams` is also a class of the game
+  (`mindustry.game.Teams`); no file of the plugin imports it or
+  `mindustry.game.*`, and `Vars.state.teams` is a field, so nothing
+  collides. `tests/PlayMenuTest.java` has carried the name `PlayMenu`
+  since step 1b.
+- **`duelMode` becomes `inMatch`, not `matchMode`.** `matchMode()` is the
+  referee's question for the mode (`MatchMode`), and the round proof asks
+  it by that name.
+- **The role flag `duelWorker` becomes `matchServer`,** in the plugin and
+  in `RoundEnd`. The rule of the table stays - "Worker" in a class name
+  means the code runs on the match server -, but a yes-or-no called
+  `worker` reads badly (`if (worker)`, `!worker`); the docs, the checks
+  and `drive.js` say "match server".
+- **In `Config` only five private checkers are renamed** (they lose
+  `WithoutSaving`; their saving twins went in step 4b). The fields that
+  keep `EvictSettings`' names stay: `Probe.java` reads `Config` by name
+  on two jars, and a name that mirrors nothing wrong is not worth a second
+  name in a check.
+- **`Matches.ActiveDuel` becomes `ActiveMatch`** with the methods around
+  it; the table named the methods only.
+- **Not renamed, though the notes proposed it:** `isRoundActiveForSystems`
+  (the round proof asks it by name; the name is odd, not untrue);
+  `startRound` beside `beginRound` in `RoundTime`, and `RoundTime` itself
+  (5d gives `beginRound` its missing comment line); `handleRoundVictory`
+  (5d says in one line that it is the hub's); `searchPlayerInfo`,
+  `findPlayerInfoByUuid`, `PlayerInfo` (`Drive.java` asks them by name);
+  `scanSpectator`, `scanLocked` and the constructor of `Teams` (only step
+  42 of `hub-round` guards the order of the two tests - nothing there is
+  touched); `prechanged`; `welcomeSpectator` beside `announceSpectator`;
+  `scheduleConnectedPlayerAssignmentScan`; `neighbors` beside
+  `neighbourSlots`; `recordCasualDuelResult`, `insertDuelMatch` (a 1v1).
+- **No method lost its last caller in the restructure.** Measured: the
+  tree of the commit before step 1b and the tree of today compiled, every
+  method looked for in every class's list of what it calls. 45 methods
+  that are not a record's accessor or an answer to an interface of the
+  game have no caller today; every one of them had none before step 1b.
+  `Teams.assignConnectedPlayers(Predicate)` is among them - the plugin
+  called the one with two arguments then as `Teams` does now. So "left
+  over from the cuts" is nobody. What goes and what stays is decided
+  under 5c.
+- **`Hexes` keeps the import of its own `HexSlot`.** The notes called it
+  useless; `HexGeometry`, the second class of that file, stands outside
+  `Hexes` and needs it. Without it the file does not compile.
+  `CoreCapture`'s import of its own `CoreMarkerFloor` is useless and goes.
+- **Shortening long comments is step 5, not step 6** - the owner's word
+  of 2026-11-29, now rule 6. Step 6 gets only what a comment had to drop
+  and `docs/GAMEPLAY.md` does not have (5d, hand-in).
+
+### What depends on a name at run time
+
+Looked for in all of `src/`, `tests/`, `restructure/`, the docs, the build
+files and the workflow.
+
+| What | Where | What follows |
+|---|---|---|
+| The mod loader loads the class named in `plugin.json` `main` | `"main": "Extinction.EvictMapPlugin"` | 5b: `Extinction.ExtinctionPlugin`. A wrong value: the plugin does not load, the server check says so. The loader takes the mod's own name from `name`, which stays |
+| `Class.forName` in `src/` | one: `org.sqlite.JDBC` in `PlayerDb` | not ours; nothing |
+| Reflection in `src/` | `cause.getClass().getSimpleName()`, four times, on a caught exception of Java's | nothing: the plugin declares no exception class |
+| A class or field name written to a file or the database | none. Keys, tables, columns and file names are string literals | nothing; the texts-and-numbers list guards the literals |
+| A record's own `toString()` carries the record's name and its components' names; `javap -c` does not show them | 5b renames two records (`MatchHistory.DuelMatch`, `Matches.ActiveDuel`) and one component (`duelPlayers` of `Snapshot`, a private record of `DiscordStatus`) | nothing: all three are read through their accessors only, none is put whole into a text, a log line or a file. Read for this plan: every use of `Snapshot` in `DiscordStatus`, of `ActiveDuel` in `Matches` and `SpectateMenu`, of `DuelMatch` in `History` and `MatchHistory`. The Reviewer of 5b reads the same places |
+| Enum constants written to files (`MatchMode`'s ids travel in the handshake) | `matches/MatchMode` and others | none is renamed |
+| Saved settings | `Core.settings`: `"totalPlayers"`, `"port"` | string literals |
+| Rhino: console `js` and `/js` | the plugin holds no script. Three checks hold one each: `$order` in `restructure/smoke.ps1`, `$hexes` in `restructure/maps.ps1`, `tests/round/drive.js` | "The checks know names" |
+| Names held as text in the nine tests | two classes: `"Extinction.discord.DiscordModeration$Interaction"` in `ModerationDiscordTest` and `"Extinction.discord.chatlog.ChatLogReporter$Channel"` in `MatchHistoryTest`. Members: `holds`, `formatMatch`, `byPort`, `pending`, `payload`, `definitions`, `api`, `client`, `applicationId`, `parse`, `run`, `punish`, `resolved`, `handshakeLoaded`, `mode`, `countdownStarted`, `matchStarted`, `paused`, `scheduler`, `spawnExecutor`, `workers`, `plainLine`, `format`, `settlePending`, `startFreezeApplied`, `settleSerial`, `startMatch` | the first class name follows in 5b as the `text` line of the list, the second stays; **none of the 27 members is renamed** |
+| Stack traces | a log line of a failure names classes and methods | only when something fails; no check holds one |
+| Lambdas | the game shows a listener as `Extinction.<folder>.<Class>$$Lambda...`; the server check cuts it to the class name | the classes it names (below) keep their names |
+
+### The names - the whole list of 5b
+
+This list is the file `restructure/renames.txt` (built in 5a, applied in
+5b). It has three kinds of line and nothing else changes a name:
+
+```text
+file | <path today> | <path afterwards>
+name | <where> | <old> | <new> | <also in comments: yes or no>
+text | <one file> | <old text> | <new text>
+```
+
+`where` is `*` - every `.java` file under `src/` and the nine tests that
+lie directly in `tests/` - or a list of files by their path of today. A
+`name` line replaces the word wherever it stands as a whole name in code;
+with `yes` also where it stands as a whole word in a comment. **It never
+reaches into a string**: `"teamManager join"`, `"history leave"`, `/history`
+and `Match History` stay. The entries with `no` are ordinary English
+words (`history`, `runtime`, `terrain`, `data`, `duel`, ...): a comment
+that says "the match history" must not become "the match historyMenu".
+The numbers are what the Chef's trial replaced; the tool of 5a prints
+its own and they must be these - 735 in code and 16 in comments, in 43
+files of `src/` (587 changed lines) and three tests (16 lines).
+
+**The 13 files** (`git mv`, so the history follows; each keeps its folder):
+
+| Today | Afterwards |
+|---|---|
+| `src/Extinction/EvictMapPlugin.java` | `src/Extinction/ExtinctionPlugin.java` |
+| `src/Extinction/round/TeamManager.java` | `src/Extinction/round/Teams.java` |
+| `src/Extinction/round/InviteManager.java` | `src/Extinction/round/Invites.java` |
+| `src/Extinction/round/HexGrid.java` | `src/Extinction/round/Hexes.java` |
+| `src/Extinction/map/EvictTerrainGenerator.java` | `src/Extinction/map/MapGenerator.java` |
+| `src/Extinction/map/ResourceGenerator.java` | `src/Extinction/map/Resources.java` |
+| `src/Extinction/map/EvictRuntimeState.java` | `src/Extinction/map/Seeds.java` |
+| `src/Extinction/matches/menus/Matchmaking.java` | `src/Extinction/matches/menus/PlayMenu.java` |
+| `src/Extinction/players/History.java` | `src/Extinction/players/HistoryMenu.java` |
+| `src/Extinction/discord/DiscordModeration.java` | `src/Extinction/discord/DiscordCommands.java` |
+| `src/Extinction/discord/chatlog/DiscordGuildSetup.java` | `src/Extinction/discord/chatlog/ChatLogSetup.java` |
+| `src/Extinction/matches/WorkerFolder.java` | `src/Extinction/matches/MatchFolder.java` |
+| `src/Extinction/matches/WorkerReports.java` | `src/Extinction/matches/MatchReports.java` |
+
+**The 61 names**, in the order of the file. "Where" names files by their
+name of today, without `src/Extinction/` and `.java`.
+
+**classes and nested types**
+
+| Old | New | Where | In code | In comments |
+|---|---|---|---|---|
+| `EvictMapPlugin` | `ExtinctionPlugin` | everywhere | 1 in 4 files | 3 |
+| `TeamManager` | `Teams` | everywhere | 50 in 14 files | 8 |
+| `InviteManager` | `Invites` | everywhere | 11 in 5 files | 0 |
+| `HexGrid` | `Hexes` | everywhere | 53 in 14 files | 1 |
+| `EvictTerrainGenerator` | `MapGenerator` | everywhere | 8 in 4 files | 0 |
+| `ResourceGenerator` | `Resources` | everywhere | 36 in 4 files | 0 |
+| `EvictRuntimeState` | `Seeds` | everywhere | 14 in 6 files | 0 |
+| `Matchmaking` | `PlayMenu` | everywhere | 34 in 7 files | 0 |
+| `History` | `HistoryMenu` | everywhere | 10 in 4 files | not touched |
+| `DiscordModeration` | `DiscordCommands` | everywhere | 11 in 5 files | 1 |
+| `DiscordGuildSetup` | `ChatLogSetup` | everywhere | 8 in 2 files | 0 |
+| `WorkerFolder` | `MatchFolder` | everywhere | 18 in 5 files | 1 |
+| `WorkerReports` | `MatchReports` | everywhere | 13 in 3 files | 0 |
+| `DuelMatch` | `PlayedMatch` | everywhere | 14 in 3 files | 0 |
+| `ActiveDuel` | `ActiveMatch` | everywhere | 7 in 2 files | 0 |
+
+**what holds an object of a renamed class**
+
+| Old | New | Where | In code | In comments |
+|---|---|---|---|---|
+| `teamManager` | `teams` | everywhere | 97 in 7 files | 0 |
+| `inviteManager` | `invites` | everywhere | 18 in 3 files | 0 |
+| `setInviteManager` | `setInvites` | everywhere | 2 in 2 files | 0 |
+| `hexGrid` | `hexes` | everywhere | 73 in 9 files | 0 |
+| `terrainGenerator` | `mapGenerator` | everywhere | 5 in 1 file | 0 |
+| `terrain` | `mapGenerator` | only in `commands/Console`, `map/EvictRuntimeState` | 4 in 2 files | not touched |
+| `runtime` | `seeds` | everywhere | 33 in 5 files | not touched |
+| `matchmaking` | `playMenu` | everywhere | 20 in 4 files | not touched |
+| `history` | `historyMenu` | only in `EvictMapPlugin`, `commands/Player` | 6 in 2 files | not touched |
+| `discordModCommands` | `discordCommands` | everywhere | 3 in 1 file | 0 |
+| `data` | `storedPlayers` | only in `moderation/Mutes`, `moderation/Warnings` | 16 in 2 files | not touched |
+
+**duel -> match, worker**
+
+| Old | New | Where | In code | In comments |
+|---|---|---|---|---|
+| `duelWorker` | `matchServer` | everywhere | 42 in 2 files | not touched |
+| `duelWorkerReferee` | `referee` | everywhere | 19 in 1 file | 0 |
+| `duelChat` | `matchChat` | everywhere | 3 in 1 file | 0 |
+| `isDuelSpectator` | `isMatchSpectator` | everywhere | 2 in 1 file | 0 |
+| `duelMode` | `inMatch` | everywhere | 8 in 2 files | 0 |
+| `setDuelMode` | `setInMatch` | everywhere | 2 in 2 files | 0 |
+| `duelSurrenderRestoresFallenCores` | `matchSurrenderRestoresFallenCores` | everywhere | 5 in 1 file | 1 |
+| `setDuelSurrenderRestoresFallenCores` | `setMatchSurrenderRestoresFallenCores` | everywhere | 2 in 2 files | 0 |
+| `duelEliminationHandler` | `matchEliminationHandler` | everywhere | 6 in 1 file | 0 |
+| `setDuelEliminationHandler` | `setMatchEliminationHandler` | everywhere | 2 in 2 files | 0 |
+| `duelMinimumTeams` | `matchMinimumTeams` | everywhere | 5 in 1 file | 0 |
+| `setDuelMinimumTeams` | `setMatchMinimumTeams` | everywhere | 2 in 2 files | 0 |
+| `setDuelFfaReducedStartDistance` | `setMatchFfaReducedStartDistance` | everywhere | 2 in 2 files | 0 |
+| `FFA_DUEL_MINIMUM_START_DISTANCE` | `FFA_MINIMUM_START_DISTANCE` | everywhere | 2 in 1 file | 1 |
+| `freeEliminatedDuelTeam` | `freeEliminatedTeam` | everywhere | 2 in 1 file | 0 |
+| `activeDuelByUuid` | `activeMatchByUuid` | everywhere | 7 in 1 file | 0 |
+| `activeDuels` | `activeMatches` | everywhere | 4 in 4 files | 0 |
+| `tryReturnToActiveDuel` | `tryReturnToActiveMatch` | everywhere | 2 in 2 files | 0 |
+| `viewDuel` | `viewMatch` | everywhere | 2 in 2 files | 0 |
+| `connectedDuelPlayers` | `connectedMatchPlayers` | everywhere | 6 in 4 files | 0 |
+| `cachedConnectedDuelPlayers` | `cachedConnectedMatchPlayers` | everywhere | 4 in 1 file | 0 |
+| `duelPlayers` | `matchPlayers` | everywhere | 6 in 1 file | not touched |
+| `duels` | `active` | only in `matches/Matches`, `matches/menus/SpectateMenu` | 7 in 2 files | not touched |
+| `duel` | `match` | only in `matches/menus/SpectateMenu` | 3 in 1 file | not touched |
+| `findDuelHistory` | `findHistory` | everywhere | 3 in 3 files | 0 |
+| `loadDuelHistory` | `loadHistory` | everywhere | 2 in 1 file | 0 |
+
+**names that say what the thing was before a cut**
+
+| Old | New | Where | In code | In comments |
+|---|---|---|---|---|
+| `assignConnectedPlayersAndRecordStats` | `scanConnectedPlayers` | everywhere | 3 in 2 files | 0 |
+| `generateTerrain` | `generateNow` | everywhere | 2 in 2 files | 0 |
+| `announceEliminationIfNeeded` | `eliminateIfOut` | everywhere | 2 in 2 files | 0 |
+| `oldSuffix` | `modeSuffix` | everywhere | 3 in 1 file | 0 |
+| `setWallPercentagesWithoutSaving` | `setWallPercentages` | everywhere | 2 in 1 file | 0 |
+| `setUnitBuildSpeedMultiplierWithoutSaving` | `setUnitBuildSpeedMultiplier` | everywhere | 2 in 1 file | 0 |
+| `setWaterSettingsWithoutSaving` | `setWaterSettings` | everywhere | 2 in 1 file | 0 |
+| `setOreSettingsWithoutSaving` | `setOreSettings` | everywhere | 2 in 1 file | 0 |
+| `setBannedBlockNamesWithoutSaving` | `setBannedBlockNames` | everywhere | 2 in 1 file | 0 |
+
+**One text:**
+
+```text
+text | tests/ModerationDiscordTest.java | Extinction.discord.DiscordModeration$Interaction | Extinction.discord.DiscordCommands$Interaction
+```
+
+What the list means for a reader of the code:
+
+- **A variable that holds one of the renamed classes follows its class**
+  (`teamManager` to `teams`, `hexGrid` to `hexes`, `runtime` to `seeds`,
+  ...), as a field, a parameter and a local alike. `Matches.reports`
+  keeps its name; so do the tests' own locals (`mm`, `view`, `discord`)
+  and `Console`'s parameters `discord`, `lock` and `scan`.
+- **`duel` becomes `match` where any /play match is meant,** and the five
+  switches a match server sets keep one prefix: `inMatch`,
+  `matchSurrenderRestoresFallenCores`, `matchEliminationHandler`,
+  `matchMinimumTeams`, `setMatchFfaReducedStartDistance`.
+- **`history`, `data`, `terrain`, `duels` and `duel` are replaced in the
+  named files only.** Elsewhere the same word is something else:
+  `Warnings.history(String)`, `Team.data()` of the game, `duel` in
+  `tests/data-file/Drive.java`.
+- **No new name meets an old one.** For every file that gets a new word,
+  the word does not stand there as a name today (looked up for each of
+  the 61). The two places where that needed a second look: the loop
+  variable `match` in `SpectateMenu.openViewMenu` (another method of that
+  file has a local `match`), and `active` in `Matches.activeMatches` and
+  `SpectateMenu.openViewMenu`.
+
+### The checks know names
+
+Each check below finds something by its name. The rule for all of them:
+**a check that runs two jars learns the second name beside the first; a
+frozen list is changed by replacing the listed words and by nothing
+else; no check is made blind to make it pass.**
+
+| Check | What it finds by name | What 5b does to that | What follows, and when |
+|---|---|---|---|
+| Texts and numbers: `restructure/Inventory.java`, `inventory-before.txt` | nothing; it lists literals | no literal changes | nothing. The list stays as it is through all of step 5 |
+| The nine tests: `tests/*Test.java`, `tests/test-*.ps1` | the tests name classes and methods of the plugin in their code and 29 names as text (above); the nine scripts name only the test classes | six class names, `findDuelHistory` and one text | 5b: the tool reaches the nine tests; three change (`MatchHistoryTest` 11 lines, `ModerationDiscordTest` 4, `PlayMenuTest` 2). The scripts stay |
+| Server check: `restructure/smoke.ps1` | (a) its helper calls `Extinction.matches.WorkerFolder.removeLeftoverNerfPatch`, with `Extinction.WorkerFolder` as the older place; (b) `$order` finds the plugin's main object by the prefix `Extinction.`, writes every field of it that holds a part **by the field's name**, the menu numbers by path of field names, and `Extinction.shared.Dialogs.INFO_MENU`; the hosts of filters, gates and packet handlers by class name; a listener of the plugin as the word `plugin` | (a) the class becomes `MatchFolder`; (b) ten fields of the plugin get new names. No class the list names is renamed (`BanFreeze`, `Mutes`, `ChatLogCapture`, `WordFilter`, `PlayerLock`, `MatchChat`, `Warnings`, `BanMenu`, and the four `$CommandGate`) | 5a: the helper tries `Extinction.matches.MatchFolder` first, then the two older names - it must go on running jars of older commits (`-Plugin`). 5b: `smoke-before.txt`, see "The frozen server list" |
+| Settings file: `tests/config-file/Probe.java`, `compare.ps1` | `Extinction.Config` and the members it reads and calls there (fields of both halves, `load`, `save`, `ore`, `OreKind`, the four `compact...Settings`, the three chat-mirror methods), `Extinction.map.Layout` and four fields, `Extinction.map.EvictSettings` on the old jar | none of them. The five checkers that lose `WithoutSaving` are private and not among them | nothing |
+| Player database: `tests/data-file/Drive.java`, `compare.ps1` | compiled against each jar: `Extinction.matches.WorkerFolder` (an import, `dir(port)` twice); by text: `Extinction.matches.WorkerReports`, the question `findDuelHistory` (twice), and the names of whatever record it is answered with | all three are renamed; no component is | 5a: the three are reached under either name, see 5a. The titles it writes into `answers.txt` stay `findDuelHistory uuid-bob` on both jars |
+| Maps: `restructure/maps.ps1`, `maps-before.txt` | a field `locationHexes` in any part of the plugin, and `col`, `row`, `x`, `y`, `protectedSides` of a hex | the field's class becomes `Hexes`; the field and the hex keep their names | nothing |
+| Round proof: `tests/round/drive.js`, the six scenes, `compare.ps1` | 32 fields of state by name and five more beside two of them, 19 questions by the name of a public method (18 in the helper, `finishExtinction` in a scene), the part `playerLock` by the plugin's field name, a hex's fields; `compare.ps1` looks for `Extinction/round/Elimination.class` to print `has Elimination` | five of the 32 fields get new names. No question, not `playerLock`, not `Elimination` | 5a: `drive.js` looks the five up under both names, see 5a. The scenes and `compare.ps1` stay |
+| `check.sh` | the line `Code revision <version>.` in any file under `src/Extinction` | the file it stands in is renamed, the line is not | nothing |
+| `build.gradle`, `.github/workflows/build.yml` | no class | - | nothing |
+| `CLAUDE.md` | `EvictMapPlugin` (line 9), `WorkerFolder.refreshJars()` (line 56) | both renamed | 5b: the session the owner talks to changes the two words in the same commit - it is the project's instruction file, not the Coder's. Nothing checks it |
+| `docs/GAMEPLAY.md` | lines 46, 60, 84, 93, 98, 131, 165 and 190 name `TeamManager`, `Matchmaking`, `WorkerFolder`, `WorkerReports`, `HexGrid`, `DiscordModeration`, `DiscordGuildSetup` | all renamed | step 6, with the names this step ends with. Not in step 5 |
+
+**The frozen server list.** `restructure/smoke-before.txt` has 173 lines.
+5b changes 18 of them and only by replacing words, on the lines that
+begin `hub: parts`, `match server: parts`, `hub: menu number` and
+`match server: menu number`:
+
+| Word | Becomes | On |
+|---|---|---|
+| `runtime`, `hexGrid`, `teamManager`, `duelWorkerReferee`, `duelChat`, `inviteManager`, `matchmaking`, `history`, `terrainGenerator`, `discordModCommands` | `seeds`, `hexes`, `teams`, `referee`, `matchChat`, `invites`, `playMenu`, `historyMenu`, `mapGenerator`, `discordCommands` | the two `parts` lines (28 and 66): ten words each |
+| `matchmaking.` at the head of a path | `playMenu.` | twelve lines: 29 to 34 and 67 to 72 |
+| `history.` at the head of a path | `historyMenu.` | four lines: 36, 37, 74, 75 |
+
+The word `history` also stands in the command lines further down
+(`player history | ...`): those lines are not touched. Afterwards line 28
+reads, and line 66 the same behind `match server: `:
+
+```text
+hub: parts in the order they are built: seeds playerDb playtime storedPlayers leaderboard matchHistory adminSync roundTime hexes coreCapture teams elimination referee matchChat attrition invites roundEnd extinctionWave fullAssault trainingRestart chatLogReporter chatLogFile chatLogCapture matches metrics playMenu spectateMenu historyMenu banMenu mapGenerator restart discordStatus banLog mutes warnings playerStats vpnScan playerLock lockGate freeMenu banScreen bans evasion remoteBan discordCommands workerBans wordFilter
+```
+
+The Coder makes the 36 replacements in the file by hand or by `sed` and
+does **not** write the file anew from the new jar: then the list's own
+diff is the 36 words, and the new jar must give that list. The Reviewer
+checks it twice over: `git diff --cached --word-diff=porcelain
+restructure/smoke-before.txt` shows 36 removed and 36 added words, each
+pair one of the table; and `verify.sh` compares the list with what the
+jar of 5b says. The order of the 47 parts and every menu number stay as
+they are - that is what the list is for.
+
+**The round proof's files.** `tests/round/` changes once, in 5a, and in
+one file. The first ten characters `git hash-object` gives:
+
+| File | Until 5a | From 5a on |
+|---|---|---|
+| `tests/round/drive.js` | `602f5b5276` | since step 5a (before it: `2d5c7d3d62`) |
+| `tests/round/compare.ps1` | `52c08f1632` | the same |
+| `scenes/hub-round.js` | `72de078b5e` | the same |
+| `scenes/hub-extinction.js` | `734590aad3` | the same |
+| `scenes/match-1v1.js` | `b948bd479d` | the same |
+| `scenes/match-ffa.js` | `ca5c984b56` | the same |
+| `scenes/match-teams.js` | `7f3e4150fc` | the same |
+| `scenes/match-sandbox.js` | `089e3227fa` | the same |
+
+From 5a on this table holds; the values quoted in steps 4e and 4f are
+those of their time. In 5b, 5c and 5d a file of `tests/round/` that
+differs from this table is a defect: a scene that differs is a finding
+about the jar.
+
+### 5a - the checks learn the second names
+
+No file under `src/`. The jar stays the jar of 4f, so everything this
+sub-step touches can be proven against a jar that has not moved.
+
+**Before the first edit** the Coder runs `restructure/verify.sh` once and
+keeps the two folders its logs name under `Outputs:`
+(`build/verify/round.log`, `build/verify/data-file.log`): they are the
+"before" of this sub-step.
+
+**What is built or changed:**
+
+| File | What |
+|---|---|
+| `restructure/renames.txt` | the list above: 13 `file` lines, 61 `name` lines, one `text` line, in that order; a remark line (`#`) above each group |
+| `restructure/Rename.java` | applies the list. `java restructure/Rename.java restructure/renames.txt <root> [--move]`. It cuts a file into code, literals (strings, characters, text blocks) and comments the way `Inventory.java` does, replaces as the three kinds of line say, and writes the file back **as bytes** - no line end is touched, a file without a hit is not written. It reaches `<root>/src` and the `.java` files directly in `<root>/tests`, nothing below `tests/`. With `--move` it also moves the 13 files (for a copy outside git; in the repository the Coder uses `git mv`). It prints for every line of the list how often it replaced, in code and in comments, and ends with an error when a line replaced nothing |
+| `restructure/code.sh` | compares the compiled code of a commit with the code of now. See "The code comparison" |
+| `restructure/long-comments.awk` | the measure of 5d: prints every comment with more than three lines of text. Its five lines are given under 5d |
+| `tests/round/drive.js` | a field of state is looked for under two names. A table of five pairs - `duelMode`: `inMatch`, `duelSurrenderRestoresFallenCores`: `matchSurrenderRestoresFallenCores`, `duelEliminationHandler`: `matchEliminationHandler`, `duelMinimumTeams`: `matchMinimumTeams`, `inviteManager`: `invites` - and `places(name)` asks every holder for the name and, when the table has one, for the second name, and gives back every field it finds. Nothing else changes: the line of a state is still written under the first name, one place is a value, none is `not-found`, more than one is `in N places`. The comment in front of `isRoundClass` names `TeamManager, HexGrid`: it becomes `Teams, Hexes`. A comment over the table says what it is and that it goes with `restructure/` |
+| `tests/data-file/Drive.java` | three places reach the plugin under either name, by reflection, the way `exists` and `build` in that file already do: (1) the import of `WorkerFolder` goes; its two calls of `dir(port)` (in `report` and `credit`) go through one small method that calls the static `dir(int)` of `Extinction.matches.MatchFolder` when that class exists, else of `Extinction.matches.WorkerFolder`; (2) `build("Extinction.matches.WorkerReports", hub)` builds `Extinction.matches.MatchReports` when that class exists; (3) the two questions `findDuelHistory` are asked as `findHistory` when a data object has a public method of that name. The two titles `findDuelHistory uuid-bob` and every other text it writes stay. The comment that names `WorkerReports` follows |
+| `restructure/smoke.ps1` | in the helper `RemoveLeftover`: `Extinction.matches.MatchFolder` first, then `Extinction.matches.WorkerFolder`, then `Extinction.WorkerFolder`. Nothing else |
+| `docs/CODE_RULES.md` | rule 6 as the owner sharpened it. The edit is in the working tree already; it is staged with this commit and not touched |
+
+**The code comparison** - `restructure/code.sh`, not a part of
+`verify.sh`, because what it must say differs from sub-step to sub-step:
+
+```text
+restructure/code.sh [commit]             the class files, byte for byte   (commit: HEAD when left out)
+restructure/code.sh [commit] --renamed   instruction for instruction, the old side read through restructure/renames.txt
+```
+
+Both ways it takes `src/` of the commit (`git archive`) and `src/` of the
+working tree into two folders under `build/code/`, **makes every line end
+LF in both** - git writes CRLF into an export on this machine while half
+of the working tree has LF -, and compiles each with `javac -g:none
+-encoding UTF-8 --release 17 -sourcepath <an empty folder>` against the
+Mindustry jar and the sqlite jar of the Gradle cache. `-g:none` leaves
+line numbers, variable names and the file's name out of the classes, so
+a class changes only when its code does.
+
+- Without `--renamed`: every class file of one side against the file of
+  the same name on the other. It prints `same code: 227 of 227 classes`,
+  or the files that differ or are missing and for each the difference of
+  `javap -c -p`; exit code 1 when anything differs.
+- With `--renamed`: `javap -c -p` of every class on both sides. On the
+  old side every `name` line of the list is applied as a whole word -
+  not behind `// String ` (there `javap` shows a text constant, and
+  texts do not change), and a line with a file list only in the classes
+  of those files (the class file's name up to the first `$`). The classes
+  are then put in the order of their names and the two texts compared. It
+  prints `same code, read through the list: <n> lines`, or the lines that
+  differ; exit code 1 when any does.
+
+Tried with a script of the Chef's own: 76,427 lines with debug
+information left in, no difference; the wrong tree described at the head
+of this section, 114 lines.
+
+**Order of work.** The run "before"; `renames.txt`; `Rename.java`;
+`code.sh`; `drive.js`; `Drive.java`; `smoke.ps1`; `restructure/verify.sh`;
+the comparisons below; stage `restructure/`, `tests/round/drive.js`,
+`tests/data-file/Drive.java`, `docs/CODE_RULES.md`.
+
+**What proves it.**
+
+| Proof | Must say |
+|---|---|
+| `restructure/verify.sh` | `VERIFIED`, every line as in the run "before". The jar has not changed: the server check ran the new helper, the player-database check the new `Drive.java` on both of its jars, the round proof the new `drive.js` on both of its jars |
+| the twelve `round.txt` of the run "before" against those of the run after the edits (`old/` and `new/`, six scenes each) | the same bytes, all twelve. Two runs of one jar give the same transcript - tried: the Chef's trial run and the last passing run in the repository agree in all twelve |
+| the 32 files `steps.txt`, `answers.txt`, `log.txt`, `final.txt` of the player-database check, before against after (`old/` and `new/`, four cases each) | the same bytes, all 32. Tried: two runs of the unchanged check agree in all 32 |
+| `restructure/code.sh` on the untouched tree | `same code: 227 of 227 classes` |
+| the tools on a copy: `git archive HEAD src tests` into a folder under `build/`, `Rename.java ... --move` there | the counts of "The names": 735 and 16; the copy compiles (`code.sh` has the `javac` line) |
+| `git status` | nothing under `src/`; `git hash-object` of the eight files of `tests/round/`: seven as in the table, one new - it goes into the hand-in |
+
+What these cannot see, and the Reviewer reads: the five pairs in
+`drive.js` against the table above, letter for letter - a pair that names
+an existing but wrong field would be found on the new jar and written
+under the wrong line; `Rename.java`, about a hundred lines; that
+`code.sh` really passes `-g:none` and really makes the line ends alike.
+
+The Reviewer also reads the 61 names once as names, before a line of
+code carries them: would a person who knows the game find the thing
+under that name. An objection goes to the Chef, who changes the list
+here and in `renames.txt`; after 5b a name is a new sub-step.
+
+**The wrong results that must be caught.** A helper that no longer looks
+at a field it used to (the transcripts "before" and after differ, or a
+`not-found` appears on the new names in 5b). `Drive.java` skipping a
+question on both jars alike (`answers.txt` before and after differ). A
+`Rename.java` that reaches into a string (5b: the texts-and-numbers list)
+or rewrites line ends (5b: `git diff --stat` shows whole files). A
+`code.sh` that calls two different trees the same: the Reviewer changes
+one `+` into a `-` in one method of a copy - or simply an unstaged line
+in the working tree, taken back afterwards - and must read `DIFFERENT`.
+
+### 5b - the renames
+
+**Order of work.** Nothing here is typed by hand into `src/`.
+
+1. `git status` is clean. `java restructure/Rename.java
+   restructure/renames.txt .` - the counts are those of "The names".
+2. `git mv` for the 13 files.
+3. `plugin.json`: `"main": "Extinction.ExtinctionPlugin"`. Nothing else
+   in that file.
+4. `restructure/smoke-before.txt`: the 36 words of "The frozen server
+   list".
+5. `build/classes` and `build/libs` are deleted - not all of `build/`,
+   which holds the three old jars of the two-jar checks -, then
+   `./gradlew jar` and `./check.sh`. A class file of an old name left
+   lying in `build/classes` would let a test compile that still says
+   `TeamManager`.
+6. `restructure/code.sh HEAD --renamed`, then `restructure/verify.sh`.
+7. Stage `src/`, `tests/`, `plugin.json`, `restructure/smoke-before.txt`.
+   The session the owner talks to adds the two words of `CLAUDE.md`.
+
+When the compiler or a check objects, the answer is never an edit by
+hand in `src/`: either the list is wrong - then the Chef changes the
+list, here and in `renames.txt`, and step 1 is done again from a clean
+tree - or the finding is reported.
+
+**What proves it.**
+
+| Proof | Says | Cannot see |
+|---|---|---|
+| The compiler (`./gradlew jar`, and the nine test scripts compile the tests) | every place that names a renamed thing in code has followed | a name held as text; a word that now means another thing of the same type (a field hidden by a local of its new name) |
+| `restructure/code.sh HEAD --renamed` | `same code, read through the list`: every method of every class does instruction for instruction what it did, on the same fields and methods under their new names. This is the proof for all the code no scene reaches - the round-end report's text for Discord, `restart.onRoundEnded()`, the count for the server list, `setStillCompeting`, the scan's two tests on a match server, `generate()` with players connected | what is not an instruction: a record's own `toString()` ("What depends on a name at run time": none is used), names held as text |
+| Texts and numbers | `identical`: the tool did not reach into a string, and nothing was lost or doubled | names |
+| The nine tests | pass: the 29 names they hold as text are still found; the one renamed class among them followed | - |
+| Real server | boots as hub and as match server: the mod loader found `Extinction.ExtinctionPlugin`; the helper found `MatchFolder`; `same commands, same map, same start-up order` against the list with its 36 words replaced - the 47 parts in their order, the 19 menu numbers, filters, gates, packet handlers and listeners as before | - |
+| Settings file | `identical`, eleven cases: `Config` under its old names still reads and writes alike | - |
+| Player database | `identical`, four cases: `MatchFolder`, `MatchReports` and `findHistory` are found under their new names and answer as the old ones did; every component name in `answers.txt` is the old one | - |
+| Maps | `identical`, 36 maps: `locationHexes` is found in `Hexes` | - |
+| Rounds | six `ok` with 3620, 1756, 347, 655, 397 and 422 lines: the five fields are found under their new names, once each, and hold what the old ones held in all 101 states; `no class has more than one` | what `code.sh` is there for |
+
+**What the Reviewer does.**
+
+1. Makes the tree a second time: `git archive HEAD src tests` into a
+   folder under `build/`, `java restructure/Rename.java
+   restructure/renames.txt <folder> --move`, then `diff -r
+   --strip-trailing-cr` of that folder's `src` against `src/` and of its
+   nine tests against `tests/*.java`. **No difference** - the commit is
+   the last commit with the list applied and nothing besides. (The line
+   ends are left out of this one comparison because git's export has its
+   own; that the tool kept them shows in the next point.)
+2. `git diff --cached -M --stat HEAD -- src tests`: 46 files, 13 of them
+   shown as renamed, 604 lines in and 604 out. A file that shows all its
+   lines has had its line ends rewritten: a defect.
+3. Reads `restructure/renames.txt` against "The names", line for line -
+   after point 1 the list is the only thing that can be wrong.
+4. Reads the 18 changed lines of `smoke-before.txt` by word, and
+   `plugin.json`.
+5. `restructure/code.sh HEAD --renamed` and `restructure/verify.sh`.
+6. Reads the three places of "What depends on a name at run time" where
+   a record is used.
+7. `grep -rnwE "TeamManager|InviteManager|HexGrid|EvictMapPlugin|EvictTerrainGenerator|ResourceGenerator|EvictRuntimeState|Matchmaking|DiscordModeration|DiscordGuildSetup|WorkerFolder|WorkerReports|DuelMatch|ActiveDuel" src tests/*.java plugin.json`:
+   nothing. (`History` is left out of this line: the word stands in two
+   player texts. The older names in `tests/data-file/Drive.java`,
+   `tests/config-file/` and `restructure/smoke.ps1` are there on purpose,
+   for the old jars.)
+
+**The wrong results that must be caught.** A string that changed
+(texts and numbers). A place that did not follow (the compiler; for a
+name as text the nine tests and the three two-jar checks). A word
+replaced that was another thing (`code.sh --renamed` shows the lines; the
+Reviewer's reading of the five entries with a file list). A field hidden
+by a local of the same new name (`code.sh --renamed`: 114 lines in the
+Chef's wrong tree). A field found under both names or under none (the
+round proof: `in 2 places`, `not-found`). A part built in another order
+(the `parts` lines). A frozen list written anew from the jar instead of
+changed by word (point 4: more than 36 words differ, or the Coder's
+hand-in says so). A stale class in `build/` hiding a place that did not
+follow (step 5 of the order).
+
+### 5c - dead weight in the code
+
+Lines that do nothing, taken out by hand. File names are those after 5b.
+No line of code moves, no name changes, no comment is rewritten except
+the one named under point 5.
+
+**1. Imports of the file's own folder: 25 lines go.** A class of the same
+folder needs no import.
+
+| File | The import lines that go |
+|---|---|
+| `commands/Admin`, `commands/Console` | `Extinction.commands.Commands` |
+| `commands/Player` | `Extinction.commands.Help`, `Extinction.commands.Commands` |
+| `discord/BanLog`, `discord/DiscordStatus` | `Extinction.discord.DiscordFormat`, `...DiscordJson`, `...DiscordWebhook` |
+| `discord/DiscordApi` | `Extinction.discord.DiscordFormat`, `...DiscordJson` |
+| `discord/DiscordCommands` | `Extinction.discord.DiscordFormat`, `...DiscordWebhook` |
+| `discord/DiscordGateway` | `Extinction.discord.DiscordJson` |
+| `round/CoreCapture` | `Extinction.round.Hexes`, `Extinction.round.Attrition` |
+| `round/ExtinctionWave` | `Extinction.round.Hexes`, `Extinction.round.Teams` |
+| `round/RoundEnd`, `round/Rules` | `Extinction.round.Teams` |
+| `round/Teams` | `Extinction.round.StartLoadout`, `Extinction.round.Hexes` |
+| `server/Restart` | `Extinction.server.Ticks` |
+| `shared/PropertiesFile` | `Extinction.shared.PluginLog` |
+
+An import of a type nested in a class of the same folder stays
+(`Extinction.round.Hexes.HexSlot`, `Extinction.players.Leaderboard.Elo`,
+...): without it the short name is not known. That holds for `Hexes`'
+own file too ("Corrections of the outline").
+
+**2. Imports nothing in the file uses: 11 lines go.** `mindustry.gen.Call`
+in `bans/BanMenu`, `matches/menus/Challenges`, `MatchDrafts`, `PlayMenu`
+and `SpectateMenu`, `players/HistoryMenu`, `players/PlayerStats`,
+`vpn/FreeMenu`, `vpn/PlayerLock` - nine files that open their menus
+through `Dialogs` since step 1b. In `round/CoreCapture`:
+`Extinction.round.CoreCapture.CoreMarkerFloor`, its own nested type; and
+`mindustry.world.blocks.storage.CoreBlock`, once the type the file writes
+two ways is written one way - `CoreBlock.CoreBuild` becomes `CoreBuild`
+in its three places (the field `prechanged` and the two listeners in
+`install`); the import of `CoreBlock.CoreBuild` stays.
+`tests/MutesTest.java` imports `java.util.Map` without using it: a test,
+left alone.
+
+**3. Names of the plugin written out in full: 43 places get the short
+name,** and the file an import where it has none. One more of the same
+kind was noted in step 4a: `mindustry.gen.Groups` in `Seeds.generateNow`.
+
+| File | Written out | Times | Import line added |
+|---|---|---|---|
+| `Config` | `Extinction.round.Attrition` | 2 | yes |
+| `Config` | `Extinction.Config` | 1 | no: its own name |
+| `ExtinctionPlugin` | `Extinction.discord.chatlog.ChatLogReporter` | 2 | yes |
+| `ExtinctionPlugin` | `Extinction.discord.chatlog.ChatLogFile` | 2 | yes |
+| `ExtinctionPlugin` | `Extinction.discord.DiscordFormat` | 1 | yes |
+| `ExtinctionPlugin` | `Extinction.commands.Admin` | 1 | no: `Extinction.commands.*` is imported |
+| `bans/BanMenu` | `Extinction.shared.Dialogs` | 2 | no: it is imported |
+| `discord/chatlog/ChatLogCapture` | `Extinction.vpn.PlayerLock` | 1 | yes |
+| `matches/menus/Challenges`, `MatchDrafts`, `PlayMenu`, `SpectateMenu` | `Extinction.shared.Dialogs` | 2 each | yes, each |
+| `matches/worker/Referee` | `Extinction.players.Players` | 1 | yes |
+| `players/HistoryMenu` | `Extinction.shared.Dialogs` | 2 | yes |
+| `players/PlayerStats` | `Extinction.shared.Dialogs` | 1 | yes |
+| `players/Leaderboard` | `Extinction.players.Leaderboard` | 1 | no: its own name |
+| `players/MatchHistory` | `Extinction.players.Leaderboard` | 7 | no: same folder |
+| `players/MatchHistory` | `Extinction.players.MatchHistory` | 3 | no: its own name |
+| `players/PlayerDb` | `Extinction.players.Leaderboard`, `Extinction.players.MatchHistory` | 1 each | no: same folder |
+| `round/RoundEnd` | `Extinction.discord.DiscordFormat` | 2 | yes |
+| `round/RoundEnd` | `Extinction.players.Players` | 1 | yes |
+| `vpn/FreeMenu` | `Extinction.shared.Dialogs` | 2 | yes |
+| `vpn/PlayerLock` | `Extinction.shared.Dialogs` | 1 | yes |
+| `map/Seeds` | `mindustry.gen.Groups` | 1 | yes |
+
+**`Extinction.commands.Player.register(...)` in the plugin stays written
+out:** `Player` is the game's player there. So does the same line in
+`tests/PlayMenuTest.java`. Other names of the game or of Java written
+out in full (`mindustry.game.EventType.ConnectPacketEvent`,
+`java.io.File`, ...) were written so before the restructure and stay.
+
+A new import line goes behind the file's last `import Extinction.` line;
+in a file that has none it becomes the first import, with an empty line
+after it. **No import line is moved:** the code rules ask for no order,
+so the blocks keep theirs - also the six files of 4f whose new imports
+stand at the end. Where a line that goes leaves two empty lines in a
+row, one of them goes too.
+
+**4. Two methods nobody calls go; 43 stay.** They are the 45 of
+"Corrections of the outline".
+
+| Method | Goes or stays | Why |
+|---|---|---|
+| `Teams.assignConnectedPlayers(Predicate)`, with its comment | **goes** | one line that hands on to the method with two arguments. Since 4f the scan lives in `Teams` and calls that one itself; three methods of nearly one name in a row, and this one was the door for a caller that never came |
+| `Secrets.file()`, with its comment | **goes** | public, and it hands out `EnvFile`, a type that nothing outside `shared/` can name since the join of step 3 |
+| `Hexes.belongsToCollapsedHex`, `Hexes.gridDistanceFromCenter` | stay | taking them out takes a constant and two methods of `HexGeometry` with them (`EXTINCTION_HEX_RADIUS_SQUARED`, `closestHexSlotIncludingExtinct`, `gridDistanceFromCenter`) and three numbers out of the texts-and-numbers list. A clean-up of round code of its own, with the round proof, if the owner wants it |
+| `MatchHistory.recordRankedResult` with four arguments | stays | `tests/data-file/Drive.java` calls it by name |
+| the command toolbox: `Command.builder`, `Builder.aliases`, `Builder.both`, `Builder.perm`, `CommandContext.fail` (two), `get`, `getBool`, `getFloat`, `getLong`, `has`, `isConsole`, `player`, `success`, `Commands.all`, `Perm.description`, `Perm.require`, `ArgType.id` | stay | never called, before the restructure or after; parts of a toolbox, not leftovers. Thinning a toolbox is not names and comments |
+| the text toolbox: `Text.cyan`, `gray`, `orange`, `num(float, int)`, `of(String)`, `sendToTeam`, `Text.Colors.hex`, `Text.Msg.usage`, `playerNotFound`, `leaderOnly`, `needPersonalTeam` | stay | the same |
+| `Ticks.minutes`, `Ticks.toSeconds`, `Dialogs.textInput` with seven arguments, `PropertiesFile.getLong`, `EnvFile.has`, `EnvFile.keys`, `DiscordJson.Arr.isEmpty`, `Players.isOnline`, `WorkerExit.hubIp()`, `WorkerExit.hubPort()`, `ChatLogReporter.isConfigured` | stay | the same: small questions of their classes that nobody asks yet |
+
+Doubles are not dead and stay: `Invites`' private `onlinePlayer` beside
+`Teams.onlinePlayer`; `MatchHistory`'s `deliver`, `addColumnIfMissing`
+and `DEFAULT_ELO` beside `PlayerDb`'s; the twins of step 4d. Making two
+one changes who calls whom: not this step. Access is not narrowed either
+(`Teams.assignConnectedPlayers` with two arguments is public and called
+only from inside; `Commands.command()` and `all()`).
+
+**How the Reviewer knows nothing called the two that go.** The compiler:
+a caller in `src/` or in one of the nine tests would not compile. By
+name as text: `grep -rnE "assignConnectedPlayers|Secrets\.file|\bfile\(\)"
+tests restructure` finds nothing today, and must find nothing. The Rhino
+scripts of the three checks ask 19 questions and call `lock`; neither
+method is among them. And the Chef's measurement: in the jar of today no
+class refers to either.
+
+**5. One comment, because its neighbour goes.** The comment over
+`assignConnectedPlayers` with two arguments begins "As above, plus a
+second predicate". It becomes: every connected player who has no team in
+this round gets one; a player the first test accepts is parked on
+derelict as a spectator, one the second accepts on Fallen - locked, or
+still waiting for a verdict -, everyone else is taken in like a fresh
+join.
+
+**6. Two leftovers of layout.** `matches/MatchSlot`: two empty lines in a
+row behind the `package` line, one goes. `Teams`, in the scan's loop:
+the three calls `assignSpectator(player);`, `assignLocked(player);` and
+`handlePlayerJoin(player);` stand at the depth of their `if`; each gets
+the four spaces it lacks.
+
+**Order of work.** Points 1 to 6; `./gradlew jar`, `./check.sh`;
+`restructure/code.sh HEAD`; `restructure/verify.sh`; stage `src/`.
+
+**What proves it.**
+
+| Proof | Must say |
+|---|---|
+| The compiler | builds: no import that went was needed, every short name is known |
+| `restructure/code.sh HEAD` | `DIFFERENT: 2 of 227` - `Extinction/round/Teams.class` and `Extinction/shared/Secrets.class`, and for each a `javap` difference that is one method gone and not one other line. The other 225 the same bytes. Tried by the Chef with points 1 to 4 done by script: exactly this |
+| Texts and numbers | `identical` (tried). Neither method holds a text or a number |
+| `restructure/verify.sh` | `VERIFIED`, nothing written anew |
+| `git diff --cached --stat HEAD` | files of `src/` only - no test, no check; and `git diff --cached HEAD -- src \| grep -c "^[-+]import"`: 36 lines out, 17 in |
+
+What they cannot see and the Reviewer reads: nothing of the code - a
+class file that is the same bytes does the same. He reads the two
+removed methods, the comment of point 5, and that no import line moved.
+
+**The wrong results that must be caught.** An import taken out that was
+needed (the compiler). A short name that now means another class - the
+game's `Player` for the plugin's (`code.sh`: the class differs). A third
+method gone, or a line of a kept method with it (`code.sh`: the `javap`
+difference shows more than one method). A text touched (texts and
+numbers).
+
+### 5d - comments
+
+Comment lines only, in `src/`. No test, no check, no doc. **The measure
+is rule 6 of `docs/CODE_RULES.md`** as it stands since 5a; this section
+does not say it again. It says what the Coder does with it.
+
+**How long a comment is, counted the same way by everyone.** The file
+`restructure/long-comments.awk` (built in 5a with the other tools; it is
+these lines):
+
+```text
+function e() { if (t > 3) print FILENAME ":" s " (" t ")"; r = 0; t = 0 }
+FNR == 1 { e() }
+/^[ \t]*(\/\/|\/\*|\*)/ { if (!r) s = FNR; r++; if ($0 ~ /^[ \t]*(\/\/+|\/\*+|\*+\/?)[ \t]*[^ \t*\/]/) t++; next }
+{ e() }
+END { e() }
+```
+
+`find src -name '*.java' | sort | xargs awk -f restructure/long-comments.awk`
+prints every comment that has more than three lines of text - comment
+lines that stand one under the other are one comment, a line that holds
+only `/**`, `*` or `*/` is not text. On commit 9a60ed2 it prints **111**
+(727 lines of text; 43 of them have six lines or more, 17 have ten or
+more; most in `round/Teams` 10, `round/CoreCapture` 9, `round/Hexes`,
+`round/Elimination` and `commands/Commands` 7 each). All comments
+together: 1,492 with 3,010 lines.
+
+**The work, in this order.**
+
+**1. Every file starts with one sentence.** 77 files have one. These 24
+begin with `package`; each gets its line in front of it, as `//`, the
+way the 77 have it. Where the comment over the class said the same in
+its first sentence, that sentence goes from there; what is left of that
+comment falls under point 3.
+
+| File | First line |
+|---|---|
+| `ExtinctionPlugin` | The plugin: builds every part in order, switches each on, and wires the events that belong to no single part. |
+| `commands/Commands` | How a command is declared, checked and run: the builder, the argument types, the permissions, and the bridge onto the game's command handler. |
+| `discord/DiscordFormat` | Player names and other server text made safe for a Discord message. |
+| `discord/DiscordJson` | A small JSON writer for Discord payloads. |
+| `discord/DiscordWebhook` | Sending and editing one Discord webhook message, one request at a time. |
+| `discord/chatlog/ChatLogFile` | A match server's chat.log: written there line by line, read on the hub from where the last read stopped. |
+| `discord/chatlog/ChatLogMessage` | How the chat mirror looks in Discord: plain lines, and the embeds for a match's start and end and a round's end. |
+| `discord/chatlog/ChatLogReporter` | The Discord chat mirror on the hub: queues every line and posts it, one channel for the hub and one per match-server port. |
+| `discord/chatlog/DiscordBotChannel` | Posts into one Discord channel as the bot. |
+| `discord/chatlog/ChatLogSetup` | Has the bot create the chat mirror's channels: one category, a channel for the hub and one per port. |
+| `map/Seeds` | The next seed, the last seed and the generation switch, and what console 'oregen' does with them. |
+| `map/MapGenerator` | One generation of the hex map, pass by pass, and its sync to connected clients. |
+| `map/Resources` | The resource passes in their order, the noise they share, and the count of what was placed. |
+| `players/Players` | An online player: found by name or UUID, and how a name is shown. |
+| `round/CoreCapture` | Taking a core: the five seconds the hex stands empty, the wipe, and the new core. |
+| `round/Hexes` | The hexes of a round and who owns them; the grid's measures and its distance math. |
+| `round/Invites` | /invite: Fallen players ask to join a team, and the team's leader lets them in. |
+| `round/StartLoadout` | The start package a new team gets around its first core. |
+| `round/Teams` | Who is on which team: a new player's team and start hex, reconnects, the leader, and the scan that places connected players. |
+| `shared/MessageIdFilter` | Cuts the message ids some modified clients append to chat out of the console log, and only there. |
+| `shared/PluginLog` | Log lines with the plugin's [EvictMapGenerator] prefix. |
+| `shared/PropertiesFile` | Reading and writing .properties files: folders made, errors logged, typed getters with a default. |
+| `shared/Secrets` | The secrets file config/evict.env: read, never written, and the names of its keys. |
+| `shared/Text` | Coloured chat text built from fragments, and the standard messages. |
+
+Four first lines that exist are no longer true and are put right:
+
+| File | Today | Becomes |
+|---|---|---|
+| `commands/Console` | "one entry each, nothing else" | one entry each; the methods under `register` serve single entries |
+| `server/Restart` | points at `docs/RESTART_LOOP.md`, which does not exist | points at `docs/GAMEPLAY.md`, "Console commands" |
+| `matches/worker/Referee` | names roster, joins and leaves, victory, surrender, result | also the mode's rules for the round, and no contest |
+| `matches/MatchFolder` | describes the hub's side only | also says that `AdminSync`, in the same file, is read on the match server |
+
+**2. What is no longer true is put right.** Line numbers are those of
+commit 9a60ed2; 5b moves no line, 5c takes a few out above some of
+them, so the quoted words are the handle. Where a comment both is untrue
+and is too long, it is written once, to rule 6.
+
+| Where | What it says | What is true |
+|---|---|---|
+| `round/Teams` 31-56, the comment over the class | "Phase 1 of the Evict round system", then capture, elimination, victory and the round reset as its own | goes whole. The first line says what the file holds |
+| `round/CoreCapture` 27-51, its last five lines | "only asks TeamManager for shared round/team state (slots, victory, elimination)"; "TeamManager calls back for" three methods | the hexes are `Hexes`', victory is `RoundEnd`'s, elimination `Elimination`'s. `Elimination` calls `placeCore` (a surrender gives Fallen its cores back) and `explodeCore` (a team that is out), `Teams` calls `clearBuildingsInHex` (a new start hex is wiped first) |
+| `round/Hexes` 20-24, over the class | "Shared hex-grid geometry" and nothing else | the file holds the round's hexes and their owners too; the sentence about the measures goes to the constants it is about |
+| `round/Hexes` 345-355 (`HexSlot`), 379-385 (`HexGeometry`) | "Owned jointly by ... so it lives as its own top-level type instead of nested in TeamManager"; "keeps this math out of TeamManager" | both clauses go: they tell where the code once was |
+| `round/ExtinctionWave` 209 | "TeamManager skips extinct slots when counting" | `Hexes` leaves extinct hexes out of its counts, `RoundEnd` out of the victory check |
+| `map/Layout` 132-137 | `TeamManager.locationHexes` (after 5b: `Teams.locationHexes`) | `Hexes.locationHexes` |
+| `map/Layout` 421 | "the normal 25/25/25/25 probabilities" | the chances are settings (`wall.*`); 25 each is their default |
+| `map/MapGenerator` 24-28, over the class | "owns geometry, wall templates, resources and neutral core placement" | it owns none of them since 4d; goes, the first line stands |
+| `map/MapGenerator` 33, 116 | the flag `refreshingWorldIndexes` and `refreshWorldIndexes()` have no comment | one line each: the method fires a `WorldLoadEvent` so the game rebuilds its own indexes over the new terrain; the flag is up meanwhile, so the plugin's listener for that event does not generate again |
+| `map/Resources` 17-28, over the class | "Evict-style resource generator", then what the ore and water passes do | those passes are `Ores` and `Liquids` since 4d; goes, the first line stands |
+| `map/Resources` 31-37, 95-97 | "Independent seed stream" above `DIRECTIONS_8`; "fallback patch growth" above helpers that water and tar use too | each banner names what stands under it, or goes |
+| `map/Liquids` 70-72; `map/Ores` 104-120 | the banner "Global noise generation" above the bounded water patches; `generateOreNoise`, the main pass, without a banner under "Tiny fairness corrections" | the same: a banner that names the wrong thing is put right, the main pass gets its own |
+| `map/Walls`, at the sort of the edges | a tie-break between two edges that claim one tile | one line: no tile is ever claimed by two edges (an edge reaches 2.81 tiles from its wall line and 39 from a centre; two wall lines meet 42.7 from each centre), so the comparator decides nothing. The code stays |
+| `commands/Commands` 21-30 | "so the ~319-line hand-rolled `ConsoleCommands.register()` becomes a list of declarations" | the class is gone since 4a; the clause goes |
+| `discord/DiscordFormat` 18 | `Extinction.DiscordStatus` | `DiscordStatus` |
+| `server/Metrics` 14 | "Worker chat, playtime and ban requests share this background status poll" over `ADVERTISED_COUNT_REFRESH_MILLIS` | how often the count for the server list is worked out anew |
+| `ExtinctionPlugin` 66 | "Plugin lifecycle and direct event wiring" | becomes the first line of point 1 |
+| `ExtinctionPlugin` 316 | "the chat.log files the duel manager tails" | `MatchReports` reads them |
+| `ExtinctionPlugin` 618-625, over `generate` | "(duel restart, oregen gen)" as the callers that regenerate in place | the Coder reads who calls `generate(seed, true)` today and names that; `TrainingRestart` reloads the world |
+| `ExtinctionPlugin` 688 | "anyone who is not one of the two duelists is a viewer" | anyone who is not in the match's roster |
+| `ExtinctionPlugin`, the comments in the field block | several describe code that 4f took out of the file | each is read against what the field's class does now; one line each |
+| `round/RoundEnd` 473, `handleRoundVictory` | no comment; it stands beside `handleVictory` in the plugin and in `Referee` | one line: the hub's end of a round - what it does, in the order it does it -, and that on a match server the plugin hands the victory to the `Referee` instead |
+| `round/Teams` 81-83, 177-223 | the scan's three constants and its three methods have no comment | one line for the constants (first after one tick, then every 15 ticks, 120 times: 30 seconds), one for each method |
+| `round/RoundTime`, `beginRound` | no comment, beside `startRound`, which has one | one line: what it resets, and that it runs with the other parts' `beginRound`, after `startRound` |
+| `Config`, over the strict half | says how the two halves differ, not why they are two | one line: one write for all keys would change the file on disk after a bad value; details in `docs/GAMEPLAY.md`, "Properties-only settings" |
+| `Config`, over `OreKind` | nothing about the keys | the shape of the key - `ore.<kind>.` and then `scale`, `threshold`, `octaves` or `falloff` -, so a search for `ore.copper.scale` leads here |
+
+Two words run through many comments:
+
+- **"duel".** 63 comment lines say it. Where the match-server role or
+  any /play match is meant, the comment says so: "duel worker" becomes
+  "match server", "in a duel" and "in duel mode" become "on a match
+  server" or "in a match", "duelists" becomes "the players of the match"
+  or "participants". It stays where a 1v1 or Ranked is really meant
+  (`MatchMode` 12 and 96, `MatchChat` 1 and 33, `MatchHandshake` 130) and
+  in every name of a file or switch (`duel.properties`,
+  `duel-workers/duel-<port>`, `-Devict.duelWorker=true`).
+- **"Evict".** Ten comment lines use it for the game or its round
+  ("an Evict round", "Evict-style", "the real Evict core range"). The
+  game is Extinction: the word goes or becomes "Extinction". It stays in
+  the log prefix and in file names. "worker" for a match server stays
+  everywhere: it is the code's word.
+
+Besides the tables, every comment of every file is read once against
+the code under it. What the Coder finds beyond the tables he puts right
+by the same rule and names in the hand-in.
+
+**3. Every comment of more than three lines is cut to rule 6.** The 111
+the measure prints, and those of the tables above. How the Coder decides
+what survives - for each such comment, sentence by sentence:
+
+| The sentence is | It |
+|---|---|
+| what the thing is | stays, as one sentence. If the name already says it, it goes |
+| **a guard**: a reason without which someone would undo the code - why not the obvious way, what breaks otherwise, which order, which thread, what must run while the game is paused, what a format has to stay compatible with | **stays, always, as one sentence each.** A guard is never cut to reach three lines |
+| the story of the bug or of an earlier shape ("no longer", "used to", "the former", "replaces hundreds of", version numbers, dates) | goes. Its place is the commit message, and that commit is in the history |
+| how the game works inside, further than the guard needs | goes |
+| what the code under it says again: what each parameter is, what is returned, an example call | goes |
+| a rule of the game at the length of a paragraph | goes to one line with a pointer when `docs/GAMEPLAY.md` has it; when it has not, the comment is cut all the same and the Coder names it in the hand-in, with the file and the lines of the commit before 5d - step 6 writes it |
+
+Then the comment is written as `//` lines, the way the newer files have
+it. A comment of at most three lines that is true stays as it is, in
+whatever form: nothing is rewritten for taste. Where the guards of one
+comment do not fit into three lines, it takes the lines they need, one
+reason a line, and the Coder names it in the hand-in with the count -
+the rules are recommendations and a reviewer judges; a lost guard is a
+defect.
+
+The measure, by the owner's own example - twelve lines in
+`server/Metrics` over `refreshAdvertisedPlayerCount` become two: the
+player count the server list shows, hub plus every match server; and
+that it runs from the update trigger because a `Time.run` chain dies on
+every map reload. The story of the frozen count, `Logic.reset()` and the
+"totalPlayers" setting are gone; the one reason that keeps someone from
+turning it back into a `Time.run` chain is there.
+
+**The 24 longest - eight lines of text or more - and what must survive
+in each,** so that the guards of the comments most at risk are named by
+the Chef, not found by chance. 17 of them have ten lines or more.
+"Nothing" means: no guard, the first line of the file says what it is.
+
+| Comment (lines of 9a60ed2) | The guards that stay |
+|---|---|
+| `shared/MessageIdFilter` 5, over the class | the message itself is never changed: the clients use the id among themselves. It wraps the log formatter, not the log handler, because only there the id still stands at the end of the argument. Every logged text argument is checked, names too; the test is two characters inside one range |
+| `discord/chatlog/ChatLogReporter` 19, over the class | a bot and not a webhook, for the rate the hub channel needs. One message a second per channel: the bot's own limit, so no 429. Nothing is dropped to keep up - lines waiting are merged into one message; only a full queue loses lines, counted and marked. The embeds ride the same queue, so they stay in order, and are never merged. Lines may be queued from any thread; sending is on the main thread |
+| `round/CoreCapture` 383, over `explodeCore` | a real `kill()`, not `removeNet`: only then each client keeps the blueprint to rebuild from. `fade` spreads the removals over ticks - a team's whole base in one tick desynced clients; without it all in this tick (the second wipe). `onlyTeam` keeps a surrender from wiping a neighbour's buildings; `null` clears every team's on purpose. Cores are never removed here, so the fade needs no event switch |
+| `round/CoreCapture` 27, over the class | the four steps and their times stay as the file's map (`handleCoreChange` now, `startCapture` now, `captureClearHex` one tick later, `replaceCapturedCore` five seconds later with retries). Nothing waits by blocking: each step schedules the next. `captureStepValid()` is the one test whether this is still the live capture. Who calls in from outside: the table of point 2 |
+| `round/Teams` 31, `map/Resources` 17, over the class | nothing (point 2) |
+| `shared/Secrets` 89, over `EnvFile` | secrets do not go through a command (it lands in the log) or the settings file (the plugin rewrites it and copies it to match servers): this file is only read. It is created once from the template and never touched again, with the rights of every other config file on purpose - an admin edits it over FTP or a panel |
+| `discord/chatlog/ChatLogSetup` 18, over the class | a channel or category of the same name is adopted, not made twice: running it again adds only what is missing. Every channel denies viewing to everyone - they carry all chat - and allows the bot, which the deny would lock out. It blocks: the caller runs it off the main thread; requests are paced and a 429 is waited out |
+| `discord/chatlog/DiscordBotChannel` 13, over the class | one request in flight; a 429 is honoured; a hard rejection marks the channel broken instead of retrying for ever; a new token mends it without a restart. Why a bot: one pointer to `ChatLogReporter`, not said twice |
+| `commands/Commands` 257, over `Command` | nothing; the example call goes |
+| `discord/DiscordWebhook` 16, over the class | the first send creates the message and asks Discord for its id, every later one edits it - an edit notifies nobody. Java's own `HttpClient`, because Arc's `Http` cannot send a PATCH |
+| `discord/chatlog/ChatLogFile` 65, over the reader | read from two places, the status poll and the main thread at a match's end; one lock over reading and handing on, so no range is read twice or out of order. The place is reset when a port's server is spawned |
+| `shared/Text` 9, over the class | nothing; every colour method closes its own tag, `add` appends raw markup |
+| `discord/DiscordFormat` 7, over the class | everything a player typed goes through `playerName`. Mentions are not filtered here: the payload's `allowed_mentions` switches them off, which no clever name gets past |
+| `map/MapGenerator` 35, over `generate` | `syncToClients` is false inside a world load: the world the server sends already carries the terrain, and the per-tile flood on top of it dropped players with "(error)" at a match's end. True only when the map is regenerated in place |
+| `discord/chatlog/ChatLogFile` 14, over the writer | one line per event, time, a tab, the text: the hub cuts everything up to the first tab, so the shape must stay. The match server only appends and never talks to Discord; the hub deletes an old file when it spawns the server |
+| `discord/chatlog/ChatLogReporter` 610, over the setup | the calls to Discord block, so they run on a thread of their own; the ids are stored on the main thread. What was created before a failure is stored too |
+| `map/Walls` 29 | nothing: the points are data. "Updated points" and "the former polygon points" are the story of an earlier shape and go; what the points are - offsets from the hex centre - stays |
+| `round/Hexes` 345, over `HexSlot` | nothing (point 2) |
+| `round/Invites` 17, over the class | the five rules are rules of the game: a pointer to `docs/GAMEPLAY.md` when it has them, else the hand-in |
+| `server/Metrics` 43 | the example above |
+| `round/RoundEnd` 243, over `eligibleEarlyEndTeam` | it is a property of the map, not of who asks - that is why a Fallen player may call `/over`. Two teams cannot both qualify; if they ever did, it answers none rather than pick a winner |
+| `round/Teams` 608, in the start of a new team | a reconnect never comes here, so the package is not given twice. The hex is wiped first, as a capture wipes it; the event switch keeps the removal of Fallen's core from being taken for a capture |
+| `round/Teams` 780, over the colour pick | when no colour is far enough from those in play, the one farthest is taken rather than none; `null` only when no team number is left |
+
+The same guards turn up in more than one place - the sync flag stands in
+`MapGenerator`, in the plugin's `generate` and in its `WorldLoadEvent`
+listener; "the hub is the single writer" in `PlayerDb` and in the
+plugin. Each place keeps its one line.
+
+**Order of work.** Folder by folder, the folders in the order of the
+tree, so that the hand-in and the Reviewer's reading follow the same
+path. After each folder: `./gradlew jar` and `restructure/code.sh HEAD`.
+At the end `./check.sh`, `restructure/verify.sh --quick`, the measure;
+stage `src/`.
+
+**The hand-in.** (1) What the measure still prints, each with the number
+of guards that keep it over three lines. (2) Every rule of the game that
+was cut from a comment and is not in `docs/GAMEPLAY.md`: file, lines of
+the commit before 5d, one line. (3) What was put right beyond the
+tables of point 2. The Chef moves (2) into "Collected for step 6" at the
+sign-off.
+
+**What proves it.**
+
+| Proof | Must say |
+|---|---|
+| `restructure/code.sh HEAD` | `same code: 227 of 227 classes`. A comment does not reach a class; compiled without line numbers the classes are the same bytes. Tried in a copy with the twelve lines of `Metrics` cut to two: all 227 the same bytes. Compiled with line numbers left in, `Metrics.class` differs although no code changed - which is why `code.sh` leaves them out |
+| Texts and numbers (`verify.sh --quick`) | `identical`. A text that was touched beside a comment - a string on the next line - shows here and in the class |
+| `git diff --cached --stat HEAD` | files of `src/` only |
+| the lines the diff changed, the command below this table | nothing: every changed line is a comment line or an empty one. (A comment that shares its line with code would show here; `code.sh` is the proof either way) |
+| the measure | only the comments of the hand-in |
+
+```text
+git diff --cached HEAD -- src | grep "^[-+]" | grep -vE "^(\+\+\+|---)" | grep -vE "^[-+][ 	]*(//|/\*|\*|$)"
+```
+
+The Coder runs `verify.sh --quick`; the Reviewer runs
+`restructure/verify.sh` in full once - not because 5d could change what
+a server does, but because it is the last sub-step and the state step 6
+starts from.
+
+**What the Reviewer reads.** Only comments, and for one thing above all:
+for each of the 111, the old text beside the new - is there a reason in
+the old that the new has lost? The 24 against the table. Then the 24
+first lines against point 1, the tables of point 2, the hand-in. He does
+not judge wording that is true and short.
+
+**The wrong results that must be caught.** A guard that went with the
+story around it (the Reviewer's reading; nothing else sees it - this is
+the one risk of 5d). A comment that is short and now untrue. A line of
+code touched (`code.sh`). A text touched (texts and numbers). A rule of
+the game cut and not handed in (the Reviewer's reading of the comments
+that pointed at nothing in `docs/GAMEPLAY.md`).
+
+### What no check sees, in all of step 5
+
+- **Whether a name is good.** The Reviewer judges the list of 5b once,
+  in 5a, before a line of code carries it: can a person who knows the
+  game find the thing by that name.
+- **Whether a comment still tells what it must.** 5d, by reading.
+- **Code no scene reaches** (named by the Reviewer of 4f: the round-end
+  report's text for Discord, `restart.onRoundEnded()`, the count for the
+  server list on a live server, `setStillCompeting`, the order of the
+  scan's two tests on a match server, `generate()` with players
+  connected). For 5b the code comparison covers all of it, reached or
+  not; for 5c and 5d the class files do.
+- **A `js` line an admin typed by hand.** "For the owner".
+
+### Left as it is, on purpose
+
+Seen while planning; none of it is names or comments, each is a change
+of its own if the owner wants it.
+
+- The 43 methods nobody calls that stay (5c, point 4), `Hexes`' two
+  among them.
+- The doubles and the public methods that could be private (5c, point 4).
+- `RoundEnd.matchServer` beside `Elimination.inMatch`: two switches for
+  one fact, one read from the launch switch, one set by the plugin.
+- `Referee.install` sets three references and registers nothing with the
+  game, unlike every other `install()`. A spectator reads two greetings
+  that are nearly one.
+- `commands/Console`: `Log` beside `PluginLog`; the `chatlog` entry and
+  its two pieces of work.
+- `tests/PlayMenuTest.java` creates two players nobody clicks and fills
+  a list nothing reads; `tests/MutesTest.java` imports `java.util.Map`
+  for nothing. Tests are checks: step 5 changes them only where a name
+  forces it.
+- In `Config`: the moved fields that do not mirror their keys;
+  `setOreSettings` still refuses a missing ore kind nobody can pass.
+- In the generators: `Layout.startHexSlots` and `filledHexSlots` handed
+  the layout's own fields; `first` and `last` in the thin-wall template;
+  an ore's richness multiplied by 0; the sort in `Walls` that decides
+  nothing (5d says so in a line).
+- The size hints of `check.sh` for the files under 100 lines.
+- `restructure/` and the three two-jar checks under `tests/` keep their
+  older names (`WorkerFolder`, `EvictSettings`, `PlayerDataManager`) for
+  the old jars. They go when `restructure/` goes.
+
 ## Target tree
 
 Written by the Chef in step 1, brought up to date for step 1b and for the
@@ -6565,6 +7572,51 @@ step 5.
   installed and the bundled one is 25. It names `WorkerFolder.refreshJars()`
   and `EvictMapPlugin`. The Pure sentence is open point 6.
 
+From the plan of step 5 (2026-11-29). The owner asked for a full pass
+over `docs/CODE_RULES.md` and `CLAUDE.md` in step 6, once the names are
+final; these are the places where a rule and the tree after step 5 part:
+
+- `CLAUDE.md` lines 9 and 56 get their two new names in the commit of 5b
+  (`ExtinctionPlugin`, `MatchFolder.refreshJars()`); the rest of the file
+  is step 6.
+- `docs/GAMEPLAY.md` lines 46, 60, 84, 93, 98, 131, 165 and 190 name
+  classes 5b renames: `TeamManager` (`Teams`; but see the bullet above
+  for what is `RoundEnd`'s and `Hexes`' now), `Matchmaking` (`PlayMenu`),
+  `WorkerFolder` and `WorkerReports` (`MatchFolder`, `MatchReports`),
+  `HexGrid.HEX_RADIUS` (`Hexes.HEX_RADIUS`), `DiscordModeration`
+  (`DiscordCommands`), `DiscordGuildSetup` (`ChatLogSetup`).
+- Rule 1 and rule 2 of `docs/CODE_RULES.md` hold after 5b: two files at
+  the top, 14 folders, no file called `*Manager`, `*Helper` or `*Util`;
+  rule 2's example `Teams` exists from 5b on.
+- Rule 3 against the tree: the `chatlog` entry of `commands/Console`
+  does work that is not a command's text (its `setup` arm, the port
+  range) and five methods stand under `register`; `matches/worker/MatchChat`
+  registers `/t` itself on a match server; and "a value set once lives in
+  the properties file, without a command" stands against console
+  `discordstatus <url>`, `banlog <webhook-url>` and `chatlog hub <id>`.
+- Rule 4 against the tree: "a new setting is one new field - no getter,
+  no setter" holds for one half of `Config`. The other half has a
+  checker per group (`setWallPercentages`, `setOreSettings`, ...), the
+  four `compact...Settings()`, three chat-mirror methods, and its own
+  read and write (open point 7).
+- Rule 5 against the tree: a part is switched on by `install()` (twelve
+  calls), by `start()` (`playerDb`, `banLog`, `discordStatus`, `vpnScan`,
+  `chatLogReporter`, `discordCommands`), by `installChatFilter()`
+  (`chatLogCapture`, `matchChat`) or by `load()` (`Config`, `adminSync`);
+  `Referee.install` registers nothing with the game; and `bootstrap()`
+  introduces six parts of the round to each other by setters, which the
+  rule does not mention.
+- Rule 6 holds after 5d but for the comments its hand-in lists. What 5d
+  cut from a comment and `docs/GAMEPLAY.md` does not have is added below
+  this line by the Chef at the sign-off of 5d.
+- "Sizes worth a second look": after step 5 `check.sh` still hints at
+  eleven files under 100 lines (`commands/Admin`, `discord/DiscordJson`,
+  `map/Seeds`, `matches/MatchSlot`, `matches/worker/MatchChat`,
+  `moderation/BannedWords`, `round/FullAssault`, `server/Js`,
+  `server/Metrics`, `shared/PluginLog`, `shared/PropertiesFile`). Hints,
+  not rules; whether the text of the rule should say what is done with
+  them is the owner's.
+
 ### 6. Open points
 
 1. **Renaming `EvictMapPlugin` to `ExtinctionPlugin`** needs the `"main"` line in
@@ -6643,3 +7695,15 @@ Not part of the steps above. Nothing here starts until the owner says so.
 5. **Clutter on the owner's machine, not in the repo:** `bin/` (165 MB, an IDE
    output folder that copied the project into itself), `.tools/` (145 MB, a
    second Gradle), `.github/modernize/`.
+6. **A home on GitHub, after the model of the Fish-Community organization.**
+   Done by the owner on 2026-11-29: the repo is
+   `https://github.com/Extinction-Community/Extinction` (moved from his
+   personal account and renamed; the old addresses redirect; `origin` points
+   at the new one). The plugin stays one repo. Several people write code now:
+   after the restructure is merged, a change is a branch and a pull request,
+   not a commit on `main`. Pull request 38 ("Build checkpoints", from a fork)
+   is open and is adapted after the restructure. The workflow builds on
+   `push` only; `pull_request:` has to be added (with point 2). Open, only if he asks: a
+   `.github` repo for the organization's profile page (what Extinction is,
+   Discord link, server address), a website repo later. No backend repo - the
+   hub is the single database writer.

@@ -9,7 +9,6 @@ import Extinction.discord.chatlog.ChatLogReporter;
 import Extinction.matches.MatchMode;
 import Extinction.matches.MatchResult;
 import Extinction.matches.MatchSlot;
-import Extinction.matches.WorkerFolder;
 import arc.util.Log;
 import mindustry.gen.Player;
 
@@ -85,7 +84,7 @@ public class Drive {
     private static String step = "";
     private static String answeredStep = "";
 
-    // The slot WorkerReports is given for whatever port it asks.
+    // The slot MatchReports is given for whatever port it asks.
     private static volatile MatchSlot currentSlot;
 
     public static void main(String[] arguments) throws Exception {
@@ -139,7 +138,8 @@ public class Drive {
         end(false);
 
         // Finished matches, as a match server reports them through its result file.
-        Object reports = build("Extinction.matches.WorkerReports", hub);
+        Object reports = build(exists("Extinction.matches.MatchReports")
+                ? "Extinction.matches.MatchReports" : "Extinction.matches.WorkerReports", hub);
         String[][] duel = {{"Alice"}, {"Bob"}};
         String[][] twoTeams = {{"Alice", "Carol"}, {"Bob", "Dave"}};
         String[][] everyone = {{"Alice"}, {"Bob"}, {"Carol"}, {"Dave"}};
@@ -242,7 +242,7 @@ public class Drive {
         answer("findPlayerInfoByUuid uuid-alice", hub, ask(hub, "findPlayerInfoByUuid", ALICE));
         answer("findPlayerInfoByUuid uuid-ghost", hub, ask(hub, "findPlayerInfoByUuid", "uuid-ghost"));
         answer("topRankedByElo 10", hub, ask(hub, "topRankedByElo", 10));
-        answer("findDuelHistory uuid-bob", hub, ask(hub, "findDuelHistory", BOB));
+        answer("findDuelHistory uuid-bob", hub, ask(hub, historyQuestion(hub), BOB));
         snapshot(hub);
         settle(hub);
         end(false);
@@ -293,7 +293,7 @@ public class Drive {
         call(matchServer, "addExternalPlaytime", ALICE, "Alice", 1000L);
         settle(matchServer);
         answer("searchPlayerInfo 'ali'", matchServer, ask(matchServer, "searchPlayerInfo", "ali"));
-        answer("findDuelHistory uuid-bob", matchServer, ask(matchServer, "findDuelHistory", BOB));
+        answer("findDuelHistory uuid-bob", matchServer, ask(matchServer, historyQuestion(matchServer), BOB));
         snapshot(matchServer);
         settle(matchServer);
         end(false);
@@ -384,13 +384,13 @@ public class Drive {
     private static void report(Object reports, MatchMode mode, String[][] teams, MatchResult result) throws Exception {
         MatchSlot slot = slot(RESULT_PORT, mode, teams);
         currentSlot = slot;
-        result.write(new File(WorkerFolder.dir(RESULT_PORT), "result.properties"));
+        result.write(new File(matchFolder(RESULT_PORT), "result.properties"));
         on(reports, "logResult", slot);
     }
 
     // A match server's last status file in its folder, then the hub credits the playtime in it.
     private static void credit(Object reports, MatchSlot slot, String playtime, String players) throws Exception {
-        File folder = WorkerFolder.dir(slot.port);
+        File folder = matchFolder(slot.port);
         Files.createDirectories(folder.toPath());
         Files.writeString(
                 new File(folder, "status.properties").toPath(),
@@ -737,6 +737,28 @@ public class Drive {
         } catch (ClassNotFoundException missing) {
             return false;
         }
+    }
+
+    // A match server's folder for a port: the static dir(int) of MatchFolder where that class exists, else of
+    // WorkerFolder, its name before step 5 of the restructure.
+    private static File matchFolder(int port) throws Exception {
+        Class<?> holder = Class.forName(exists("Extinction.matches.MatchFolder")
+                ? "Extinction.matches.MatchFolder" : "Extinction.matches.WorkerFolder");
+        return (File) invoke(null, holder.getMethod("dir", int.class), new Object[]{port});
+    }
+
+    // The question for a player's matches: findHistory where a data object has a public method of that name, else
+    // findDuelHistory, its name before step 5 of the restructure.
+    private static String historyQuestion(Server server) {
+        for (Object object : server.objects) {
+            for (Method method : object.getClass().getDeclaredMethods()) {
+                if (method.getName().equals("findHistory") && Modifier.isPublic(method.getModifiers())) {
+                    return "findHistory";
+                }
+            }
+        }
+
+        return "findDuelHistory";
     }
 
     // The Leaderboard among the data objects, else one built on them.

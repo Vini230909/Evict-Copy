@@ -124,7 +124,7 @@ var R = (function () {
         return String(type.getName()).indexOf("Extinction.") == 0;
     }
 
-    // A class of the round itself, not one nested in another: TeamManager, HexGrid, RoundTime and their like.
+    // A class of the round itself, not one nested in another: Teams, Hexes, RoundTime and their like.
     function isRoundClass(type) {
         var name = String(type.getName());
         return name.indexOf("Extinction.round.") == 0 && name.indexOf("$") < 0;
@@ -184,13 +184,27 @@ var R = (function () {
         return holdersNow;
     }
 
-    // Every holder that has a field of this name, with the field.
+    // Fields that step 5 of the restructure gave another name: the name a jar from before it has, and the name
+    // of now. Such a field is looked for under both and written under the first, so one transcript fits both jars.
+    // The table goes when restructure/ goes.
+    var renamed = {
+        duelMode: "inMatch",
+        duelSurrenderRestoresFallenCores: "matchSurrenderRestoresFallenCores",
+        duelEliminationHandler: "matchEliminationHandler",
+        duelMinimumTeams: "matchMinimumTeams",
+        inviteManager: "invites"
+    };
+
+    // Every holder that has a field of this name - or of the name it has since step 5 -, with the field.
     function places(name) {
         var result = [];
         var all = holders();
+        var names = renamed[name] ? [name, renamed[name]] : [name];
         for (var i = 0; i < all.length; i++) {
-            var field = declaredField(all[i], name);
-            if (field != null) result.push({part: all[i], field: field});
+            for (var n = 0; n < names.length; n++) {
+                var field = declaredField(all[i], names[n]);
+                if (field != null) result.push({part: all[i], field: field});
+            }
         }
         return result;
     }

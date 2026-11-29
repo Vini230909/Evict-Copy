@@ -1,0 +1,81 @@
+# the 13 files: file | <path today> | <path afterwards>
+file | src/Extinction/EvictMapPlugin.java | src/Extinction/ExtinctionPlugin.java
+file | src/Extinction/round/TeamManager.java | src/Extinction/round/Teams.java
+file | src/Extinction/round/InviteManager.java | src/Extinction/round/Invites.java
+file | src/Extinction/round/HexGrid.java | src/Extinction/round/Hexes.java
+file | src/Extinction/map/EvictTerrainGenerator.java | src/Extinction/map/MapGenerator.java
+file | src/Extinction/map/ResourceGenerator.java | src/Extinction/map/Resources.java
+file | src/Extinction/map/EvictRuntimeState.java | src/Extinction/map/Seeds.java
+file | src/Extinction/matches/menus/Matchmaking.java | src/Extinction/matches/menus/PlayMenu.java
+file | src/Extinction/players/History.java | src/Extinction/players/HistoryMenu.java
+file | src/Extinction/discord/DiscordModeration.java | src/Extinction/discord/DiscordCommands.java
+file | src/Extinction/discord/chatlog/DiscordGuildSetup.java | src/Extinction/discord/chatlog/ChatLogSetup.java
+file | src/Extinction/matches/WorkerFolder.java | src/Extinction/matches/MatchFolder.java
+file | src/Extinction/matches/WorkerReports.java | src/Extinction/matches/MatchReports.java
+# classes and nested types: name | <where> | <old> | <new> | <also in comments: yes or no>
+name | * | EvictMapPlugin | ExtinctionPlugin | yes
+name | * | TeamManager | Teams | yes
+name | * | InviteManager | Invites | yes
+name | * | HexGrid | Hexes | yes
+name | * | EvictTerrainGenerator | MapGenerator | yes
+name | * | ResourceGenerator | Resources | yes
+name | * | EvictRuntimeState | Seeds | yes
+name | * | Matchmaking | PlayMenu | yes
+name | * | History | HistoryMenu | no
+name | * | DiscordModeration | DiscordCommands | yes
+name | * | DiscordGuildSetup | ChatLogSetup | yes
+name | * | WorkerFolder | MatchFolder | yes
+name | * | WorkerReports | MatchReports | yes
+name | * | DuelMatch | PlayedMatch | yes
+name | * | ActiveDuel | ActiveMatch | yes
+# what holds an object of a renamed class
+name | * | teamManager | teams | yes
+name | * | inviteManager | invites | yes
+name | * | setInviteManager | setInvites | yes
+name | * | hexGrid | hexes | yes
+name | * | terrainGenerator | mapGenerator | yes
+name | src/Extinction/commands/Console.java,src/Extinction/map/EvictRuntimeState.java | terrain | mapGenerator | no
+name | * | runtime | seeds | no
+name | * | matchmaking | playMenu | no
+name | src/Extinction/EvictMapPlugin.java,src/Extinction/commands/Player.java | history | historyMenu | no
+name | * | discordModCommands | discordCommands | yes
+name | src/Extinction/moderation/Mutes.java,src/Extinction/moderation/Warnings.java | data | storedPlayers | no
+# duel -> match, worker
+name | * | duelWorker | matchServer | no
+name | * | duelWorkerReferee | referee | yes
+name | * | duelChat | matchChat | yes
+name | * | isDuelSpectator | isMatchSpectator | yes
+name | * | duelMode | inMatch | yes
+name | * | setDuelMode | setInMatch | yes
+name | * | duelSurrenderRestoresFallenCores | matchSurrenderRestoresFallenCores | yes
+name | * | setDuelSurrenderRestoresFallenCores | setMatchSurrenderRestoresFallenCores | yes
+name | * | duelEliminationHandler | matchEliminationHandler | yes
+name | * | setDuelEliminationHandler | setMatchEliminationHandler | yes
+name | * | duelMinimumTeams | matchMinimumTeams | yes
+name | * | setDuelMinimumTeams | setMatchMinimumTeams | yes
+name | * | setDuelFfaReducedStartDistance | setMatchFfaReducedStartDistance | yes
+name | * | FFA_DUEL_MINIMUM_START_DISTANCE | FFA_MINIMUM_START_DISTANCE | yes
+name | * | freeEliminatedDuelTeam | freeEliminatedTeam | yes
+name | * | activeDuelByUuid | activeMatchByUuid | yes
+name | * | activeDuels | activeMatches | yes
+name | * | tryReturnToActiveDuel | tryReturnToActiveMatch | yes
+name | * | viewDuel | viewMatch | yes
+name | * | connectedDuelPlayers | connectedMatchPlayers | yes
+name | * | cachedConnectedDuelPlayers | cachedConnectedMatchPlayers | yes
+name | * | duelPlayers | matchPlayers | no
+name | src/Extinction/matches/Matches.java,src/Extinction/matches/menus/SpectateMenu.java | duels | active | no
+name | src/Extinction/matches/menus/SpectateMenu.java | duel | match | no
+name | * | findDuelHistory | findHistory | yes
+name | * | loadDuelHistory | loadHistory | yes
+# names that say what the thing was before a cut
+name | * | assignConnectedPlayersAndRecordStats | scanConnectedPlayers | yes
+name | * | generateTerrain | generateNow | yes
+name | * | announceEliminationIfNeeded | eliminateIfOut | yes
+name | * | oldSuffix | modeSuffix | yes
+name | * | setWallPercentagesWithoutSaving | setWallPercentages | yes
+name | * | setUnitBuildSpeedMultiplierWithoutSaving | setUnitBuildSpeedMultiplier | yes
+name | * | setWaterSettingsWithoutSaving | setWaterSettings | yes
+name | * | setOreSettingsWithoutSaving | setOreSettings | yes
+name | * | setBannedBlockNamesWithoutSaving | setBannedBlockNames | yes
+# one text, in a string: text | <one file> | <old text> | <new text>
+text | tests/ModerationDiscordTest.java | Extinction.discord.DiscordModeration$Interaction | Extinction.discord.DiscordCommands$Interaction
