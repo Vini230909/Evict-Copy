@@ -29,7 +29,7 @@ happened.
   the three roles in `.claude/agents/` — see `docs/CODE_RULES.md`, "Who does
   what".
 - A change is a branch and a pull request against `main`. Nobody commits on
-  `main`; only the owner merges.
+  `main`; only the owners merge.
 - One commit per task, not one per file or sub-step.
 - No `Co-Authored-By` line in a commit message.
 - English everywhere outside the chat with the owner: code, comments, docs,

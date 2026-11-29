@@ -88,9 +88,9 @@ owner talks to:
 - **Reviewer** sees only the result: behaviour unchanged, nothing lost, code
   readable. One pass per step.
 
-A change reaches `main` as a pull request. The Reviewer reads it before the
-owner merges it, and only the owner merges. GitHub builds the jar on every
-push; the owner copies it to the server and plays a round. Only then is a
-change really done — no session can verify that part.
+A change reaches `main` as a pull request. The Reviewer reads it before it is
+merged, and only the owners merge. GitHub builds the jar on every push; the
+owner copies it to the server and plays a round. Only then is a change really
+done — no session can verify that part.
 
 This file and `check.sh` change only when the owner asks.

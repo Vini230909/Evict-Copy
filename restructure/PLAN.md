@@ -7122,7 +7122,7 @@ happened.
   the three roles in `.claude/agents/` — see `docs/CODE_RULES.md`, "Who does
   what".
 - A change is a branch and a pull request against `main`. Nobody commits on
-  `main`; only the owner merges.
+  `main`; only the owners merge.
 - One commit per task, not one per file or sub-step.
 - No `Co-Authored-By` line in a commit message.
 - English everywhere outside the chat with the owner: code, comments, docs,
@@ -7319,7 +7319,7 @@ If your change alters how the game behaves, change
 
 ## What happens to a pull request
 
-It is read before it is merged, and only Vini2309 merges. One pull request is
+It is read before it is merged, and only the owners merge. One pull request is
 one change. Everything in English: code, comments, commit messages.
 ````
 
@@ -7443,10 +7443,10 @@ owner talks to:
 ```
 
 ```text
-A change reaches `main` as a pull request. The Reviewer reads it before the
-owner merges it, and only the owner merges. GitHub builds the jar on every
-push; the owner copies it to the server and plays a round. Only then is a
-change really done — no session can verify that part.
+A change reaches `main` as a pull request. The Reviewer reads it before it is
+merged, and only the owners merge. GitHub builds the jar on every push; the
+owner copies it to the server and plays a round. Only then is a change really
+done — no session can verify that part.
 ```
 
 **Each new claim, and what confirms it:**
@@ -9117,6 +9117,12 @@ Given on 2026-11-29. They bind the Chef's plans for those steps.
   built badly. The material is in this plan (the open points, the old bugs
   left on purpose, the "cannot see" lists, the Reviewers' notes) and must be
   taken out of it before step 7c deletes `restructure/`.
+
+**Who merges - changed by the owner on 2026-11-29, after 6b was committed:**
+not he alone. The owners merge - the three the `LICENSE` names.
+`CONTRIBUTING.md`, `CLAUDE.md` and `docs/CODE_RULES.md` say "only the owners
+merge". Where this plan still says "only the owner merges" or "only he
+merges" (step 7d, the pull request's text), read "the owners".
 
 **Step 7, the end**
 

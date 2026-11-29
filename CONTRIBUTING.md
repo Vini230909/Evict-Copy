@@ -34,5 +34,5 @@ If your change alters how the game behaves, change
 
 ## What happens to a pull request
 
-It is read before it is merged, and only Vini2309 merges. One pull request is
+It is read before it is merged, and only the owners merge. One pull request is
 one change. Everything in English: code, comments, commit messages.
