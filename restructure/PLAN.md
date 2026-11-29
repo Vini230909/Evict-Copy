@@ -79,7 +79,7 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 5b | The renames: 13 files and 61 names, applied from the list; `plugin.json` names the new main class | done |
 | 5c | Dead weight in the code: imports that do nothing, names written out in full, two methods nobody calls | done |
 | 5d | Comments: a first sentence for every file, what is no longer true, what is longer than rule 6 allows | done |
-| 6 | Docs, two commits: 6a the spec `GAMEPLAY.md` true to the tree; 6b what the owner reads first - a short `README.md`, `CLAUDE.md`, a new `CONTRIBUTING.md`, the code rules | planned, see "Step 6" |
+| 6 | Docs, two commits: 6a the spec `GAMEPLAY.md` true to the tree; 6b what the owner reads first - a short `README.md`, `CLAUDE.md`, a new `CONTRIBUTING.md`, the code rules | done |
 | 7 | The end: 7a version 1.16.0 and the last word of every check (a commit); 7b the owner plays the jar on the server; 7c the restructure's tools leave (a commit); 7d push and pull request | planned, see "Step 7" |
 
 One commit per row: each of 4a to 4f is planned, built, reviewed and
@@ -7118,8 +7118,9 @@ One jar, two roles:
 The owner talks to one session, and that session tells him in plain words what
 happened.
 
-- A small fix is made directly. Everything beyond that runs through the three
-  roles in `.claude/agents/` — see `docs/CODE_RULES.md`, "Who does what".
+- A small fix is made without the roles. Everything beyond that runs through
+  the three roles in `.claude/agents/` — see `docs/CODE_RULES.md`, "Who does
+  what".
 - A change is a branch and a pull request against `main`. Nobody commits on
   `main`; only the owner merges.
 - One commit per task, not one per file or sub-step.
@@ -7138,8 +7139,8 @@ checks are in `restructure/PLAN.md`.
 ```
 
 Needs a JDK 17 with `JAVA_HOME` pointing at it; `./gradlew` fetches its own
-Gradle. The tests are `tests/test-*.ps1` (PowerShell 7, `pwsh`); they run
-against the classes of the last build. GitHub builds the jar on every push
+Gradle. The tests are `tests/test-*.ps1` (PowerShell 7, `pwsh`, Windows only);
+they run against the classes of the last build. GitHub builds the jar on every push
 (`.github/workflows/build.yml`).
 
 The version stands in two places that must match: `version` in `plugin.json`
@@ -7217,6 +7218,9 @@ that file first**
 - "Restructuring is move-only ... 'Improve while moving' is two
   changes."
 - "Build after every code change; fix compile errors immediately."
+- "... the owner copies it to the server and tests." The copying stays under
+  "The server"; that a change is only done once he has played it is said in
+  the code rules, "Who does what".
 
 **Gone, because it goes stale**
 
@@ -7274,44 +7278,90 @@ progress".
 
 New, at the top of the repository, for people.
 
+The owner approved this text on 2026-11-29. It follows Fish-Community's
+file in shape and is shorter. He struck the step "test it on a Mindustry
+server of your own": he does not recommend testing locally.
+
 ````markdown
-# Contributing to Extinction
+# Contributing
 
-Changes are welcome. If it is more than a small fix, talk to us first on
-[Discord](https://discord.gg/ytT9caGCjj), so that nobody builds something twice.
+What kind of change do you want to make?
 
-Extinction is not open source: read [LICENSE](LICENSE) first. A fork is for
-preparing a pull request to this repository.
+## A small change, like fixing a text
 
-## How a change gets in
+You can do it entirely on the GitHub website. You need a GitHub account.
 
-1. Fork the repository and make a branch for your change.
-2. Build it and run the check (below).
-3. Open a pull request against `main`. Say what a player or an admin will
-   notice.
-4. The project's Reviewer reads every pull request before it is merged. Only
-   the owner merges.
+1. Open the file you want to change. If you do not know which one, use GitHub's
+   search.
+2. Click the edit icon. If GitHub asks you to create a fork, do that.
+3. Make your change and click "Commit changes...".
+4. Say what you changed, click "Propose changes" and create the pull request.
 
-One pull request is one change. Moving code and changing what it does are two
-pull requests.
+## A bigger change
 
-## Build
+Talk to us first on [Discord](https://discord.gg/ytT9caGCjj), so that nobody
+builds something twice. Then read [docs/CODE_RULES.md](docs/CODE_RULES.md).
 
-You need a JDK 17. Gradle comes with the repository.
+1. Fork this repository and clone your fork.
+2. Make a branch for your change.
+3. Build it. You need a JDK 17; Gradle comes with the repository.
 
-```bash
-./gradlew jar   # → build/libs/EvictMapGenerator.jar
-./check.sh      # must end with GREEN
-```
+   ```bash
+   ./gradlew jar   # → build/libs/EvictMapGenerator.jar
+   ./check.sh      # must end with GREEN
+   ```
 
-## The rules
+4. Commit, push, and open a pull request against `main`. Say what a player or an
+   admin will notice.
 
-- [docs/CODE_RULES.md](docs/CODE_RULES.md) — how the code is shaped: where a
-  file goes, what it is called, how long a comment is.
-- [docs/GAMEPLAY.md](docs/GAMEPLAY.md) — how the game behaves. If your change
-  alters that, change this file in the same pull request.
-- Everything in English: code, comments, commit messages, pull requests.
+If your change alters how the game behaves, change
+[docs/GAMEPLAY.md](docs/GAMEPLAY.md) in the same pull request.
+
+## What happens to a pull request
+
+It is read before it is merged, and only Vini2309 merges. One pull request is
+one change. Everything in English: code, comments, commit messages.
 ````
+
+### 6b - `LICENSE`, the whole text
+
+Ordered and approved by the owner on 2026-11-29 (his answers 1 to 3): the
+credits stand here and not in the README; using the plugin needs his
+permission, changing the code to contribute does not; "Evict" is
+"Extinction". The file becomes this and nothing else. It is the fifth file
+of 6b.
+
+````markdown
+© Vini2309. All Rights Reserved.
+2026
+
+This plugin is not open source.
+
+You may read the code, fork it, change it and run it privately. A pull request
+to this repository needs no permission. What you contribute becomes part of the
+project under these terms.
+
+Running a public server with it, or passing it on - changed or not - needs my
+written permission first. Ask me.
+
+Extinction is run by actualquak, Vini2309 and Virogens. All three are owners of
+the server and the project, equally — nobody is above the others. Copyright and
+all rights to this code are held by Vini2309.
+
+No warranty of any kind. Use at your own risk.
+````
+
+All of 6b has the owner's go (2026-11-29): `README.md`, `CONTRIBUTING.md`,
+`LICENSE`, the new `CLAUDE.md`, the rule changes. On the licence he said what
+he means: nobody is to run a public server of their own with the plugin;
+private use does not concern him. The two paragraphs above say that.
+
+**The hint for small files goes** - his decision: a hint nobody acts on is
+either a wrong check or wrong files, and it is the check. `check.sh` loses
+the line `SMALL=100 ...` and the line that prints `- part of a neighbour?`;
+nothing else in it changes. The hints for a file over 1000 lines, for a
+folder with more than 12 files and for files at the top stay. `check.sh` is
+the sixth file of 6b. After it `./check.sh` prints no hint for a small file.
 
 ### 6b - `docs/CODE_RULES.md`, every change
 
@@ -7369,13 +7419,11 @@ The whole new text of each:
    other classes, none that only forwards.
 ```
 
-**"Sizes worth a second look"** - two sentences more, behind the three
-bullets:
-
-```text
-A hint is a question, not an order. A short file that is a topic of its own
-(`commands/Admin`, `server/Js`) is right as it is.
-```
+**"Sizes worth a second look"** - the middle bullet goes ("A file under
+about 100 lines is probably part of its neighbour."), by the owner's
+decision; the other two bullets and the sentence above them stay. Nothing is
+added: whether a short file is a topic of its own is rule 2's question and
+the Reviewer's judgement, not a count of lines.
 
 **"Changing code"**, its last bullet:
 
@@ -7389,9 +7437,9 @@ three roles. The three bullets for Chef, Coder and Reviewer and the last
 line stay:
 
 ```text
-A small fix is made directly. Everything beyond that runs through three roles
-(`.claude/agents/`), started one after another by the session the owner talks
-to:
+A small fix is made without the roles. Everything beyond that runs through
+three roles (`.claude/agents/`), started one after another by the session the
+owner talks to:
 ```
 
 ```text
@@ -7414,7 +7462,7 @@ change really done — no session can verify that part.
 | rule 5: `install()` or `start()` | twelve calls of `install()` and six of `start()` in the plugin file. `start()`: `PlayerDb` (schema, shutdown hook), `BanLog` and `DiscordStatus` (the stored webhook), `VpnScan` (key and cache), `ChatLogReporter` (token and channels), `DiscordCommands` (token, connection) |
 | rule 5: an event whose place matters is wired in the plugin | the six listeners at the end of `init()`, behind the update trigger: they must come after the join and leave lists |
 | rule 5: introduced to each other there | the six setter calls at the end of `bootstrap()` |
-| sizes: `check.sh` prints hints and never fails for them | `check.sh`: 1000, 100, 12; only the version sets RED |
+| sizes: `check.sh` prints hints and never fails for them | `check.sh`: 1000 and 12, after the small-file hint has gone; only the version sets RED |
 | changing code: the tests | the nine `tests/test-*.ps1` |
 
 Two calls are named `installChatFilter()` (`ChatLogCapture`, `MatchChat`)
@@ -9048,6 +9096,28 @@ Given on 2026-11-29. They bind the Chef's plans for those steps.
 - A pass over `docs/CODE_RULES.md` against the tree as it is after step 5; he
   said many rules are outdated.
 
+**Step 6b, the owner's answers of 2026-11-29 to "For the owner, before 6b"**
+
+- Credits: none in `README.md`; the three owners are named in `LICENSE` only.
+- `LICENSE` changes: using the plugin (running it on a server of one's own)
+  needs his permission; reading, forking and changing the code to contribute
+  does not. "Evict is run by ..." becomes "Extinction is run by ...". The new
+  wording is agreed with him in the chat before it is placed.
+- `CONTRIBUTING.md` is rewritten after the model of Fish-Community's file -
+  "What kind of change do you want to make?", a small change through the
+  GitHub website, a bigger change by fork and clone - but shorter and aimed at
+  the pull request. The wording is agreed with him in the chat; the text in
+  "6b - `CONTRIBUTING.md`, the whole text" above is superseded by it.
+- The size hints: "then the check is wrong or the files are wrong". A hint
+  nobody acts on is not acceptable to him. To settle before 6b is committed:
+  either the hint for small files leaves `check.sh` and the rules, or the
+  hinted files are joined to a neighbour.
+- He wants a talk at the very end, after everything else: what is wrong with
+  the code, what could be better, what should be new, what was planned or
+  built badly. The material is in this plan (the open points, the old bugs
+  left on purpose, the "cannot see" lists, the Reviewers' notes) and must be
+  taken out of it before step 7c deletes `restructure/`.
+
 **Step 7, the end**
 
 - The version becomes **1.16.0** (`plugin.json` and the start-up line).
@@ -9063,6 +9133,45 @@ Given on 2026-11-29. They bind the Chef's plans for those steps.
   decided then.
 - The cleanup list below: yes, gone through together with the owner then.
 - A `.github` profile repo for the organization: yes, after everything else.
+
+## Collected for the owner's final talk
+
+He asked for a talk at the very end: what is wrong with the code, what could
+be better, what should be new, what was planned or built badly. Notes from
+the Reviewers of steps 6a and 6b that no step acts on (the earlier ones are in
+"Target tree", the open points, and each step's "Left as it is"):
+
+- `docs/GAMEPLAY.md` as committed differs from the texts of "Step 6a" above in
+  six sentences: the Reviewer of 6a found them saying more than the code does
+  (true/false keys, Fallen's win, the ore guarantee, "no console command",
+  the second half's groups, what a Fallen player may do). The file is right.
+- A mistyped true/false value in the settings file (`ture`, `on`, empty)
+  switches the word filter, the VPN scan or the VPN lock off, silently, and
+  writes `false` back.
+- `Config` still reads older key spellings the spec does not list: three for
+  attrition, five for water. A bad value in an old `water.*` key ends the
+  load of the second half even when the current key is present.
+- The ore guarantee is an aim, not a promise: a repair patch can take another
+  ore's tiles and nothing is counted again. No ore lies within 4 tiles of a
+  hex center.
+- `MatchFolder.refreshJars`: a failed copy is only logged and the old server
+  jar stays; the comment there promises a refresh at the next spawn that the
+  code does not make.
+- Sandbox has no start gate, though the spec says all modes run one.
+- A match server opens the hub's player database with an ordinary connection,
+  not a read-only one; that it never writes rests on guards in the code.
+- A pull request from a fork gets no build (`build.yml` runs on `push` only),
+  and `CONTRIBUTING.md` now invites exactly such pull requests.
+- Nothing says who raises the version or when; two pull requests that both
+  raise it collide.
+- `docs/CODE_RULES.md`, "Who does what", and `CLAUDE.md` speak of roles and
+  "the session the owner talks to"; a human contributor, or another
+  developer's session, cannot tell what binds them.
+- The tests run on Windows only (`javac.exe`, `;` as class-path separator).
+- The VPN prefetch listener is wired in the plugin file although it serves one
+  feature (rule 5).
+- The role files in `.claude/agents/` are written for a restructure
+  ("Behaviour never changes", "Move text unchanged").
 
 ## Cleanup the owner raised
 

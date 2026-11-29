@@ -1,73 +1,80 @@
 # CLAUDE.md — Extinction
 
-Server-side Mindustry plugin (game v157.4, Java 17 source) for persistent PvP on a
-procedurally generated hex map. Runs on a dedicated server; clients install nothing.
-Extinction started as a copy of the retired Evict plugin, so the code still says
-"Evict" in many places; the project's name is Extinction.
-
-Current version **1.15.32** — `plugin.json` `version` and the startup revision string
-in `ExtinctionPlugin` must always match.
+Server-side Mindustry plugin (game v157.4, Java 17) for persistent PvP on a
+procedurally generated hex map. It runs on a dedicated server; clients install
+nothing. Extinction started as a copy of the retired Evict plugin: its jar, its
+log lines and its files on the server still carry the name "Evict". The
+project's name is Extinction.
 
 One jar, two roles:
-- **Hub** — the normal FFA server players connect to.
-- **Worker** — an on-demand match server launched with `-Devict.duelWorker=true`;
-  runs the normal game plus the `Referee` for one `/play` match and
-  self-terminates (`System.exit`) when empty.
+- **Hub** — the server players connect to, with the round everyone plays.
+- **Match server** ("worker" in the code) — started by the hub for one `/play`
+  match, with `-Devict.duelWorker=true`. It runs the same game plus the
+  `Referee`, and exits by itself when it is empty.
 
 ## Read first, every session
 
-1. `docs/CODE_RULES.md` — how the code is shaped and who does what. They are
-   recommendations a reviewer judges; the build is the one hard gate. The rules
-   and `./check.sh` are edited only when the owner asks.
-2. The section of `docs/GAMEPLAY.md` that the task touches — the canonical spec
-   of how the game behaves. Keep it in sync when behaviour changes.
+1. `docs/CODE_RULES.md` — how the code is shaped and how a change is made.
+2. The section of `docs/GAMEPLAY.md` that the task touches — the spec of how the
+   game behaves. Keep it in sync when behaviour changes.
 3. Only then the code files the task touches. There is no code map: the file
    tree under `src/Extinction/` is the map.
 
 ## How work runs
 
-The owner talks to one session. That session hands each step to the roles in
-`.claude/agents/`, one after another, and tells the owner in plain words what
-happened:
+The owner talks to one session, and that session tells him in plain words what
+happened.
 
-- **Chef** plans the step and signs it off. Writes no code.
-- **Coder** builds exactly one step.
-- **Reviewer** judges the result: behaviour unchanged, nothing lost, readable.
-
-Review is internal, not on GitHub. GitHub builds the jar on every push
-(`.github/workflows/build.yml`); the owner copies it to the server and tests.
+- A small fix is made without the roles. Everything beyond that runs through
+  the three roles in `.claude/agents/` — see `docs/CODE_RULES.md`, "Who does
+  what".
+- A change is a branch and a pull request against `main`. Nobody commits on
+  `main`; only the owner merges.
+- One commit per task, not one per file or sub-step.
+- No `Co-Authored-By` line in a commit message.
+- English everywhere outside the chat with the owner: code, comments, docs,
+  commit messages, branch names, pull requests.
 
 **A restructure is in progress on branch `restructure`.** Its plan, its state and its
 checks are in `restructure/PLAN.md`.
 
-## Build & deploy
+## Build
 
 ```bash
 ./gradlew jar   # → build/libs/EvictMapGenerator.jar
-./check.sh      # GREEN, or RED when plugin.json and the startup line disagree; sizes are hints
+./check.sh      # GREEN, or RED when plugin.json and the start-up line disagree; sizes are hints
 ```
 
-No system `java`/`gradle` on this machine — point `JAVA_HOME` at the VSCode Java
-extension's bundled JDK first (glob `~/.vscode/extensions/redhat.java-*/jre/*`).
-Build after every code change; fix compile errors immediately.
+Needs a JDK 17 with `JAVA_HOME` pointing at it; `./gradlew` fetches its own
+Gradle. The tests are `tests/test-*.ps1` (PowerShell 7, `pwsh`, Windows only);
+they run against the classes of the last build. GitHub builds the jar on every push
+(`.github/workflows/build.yml`).
+
+The version stands in two places that must match: `version` in `plugin.json`
+and the start-up line in `ExtinctionPlugin` (`Code revision <version>.`). A
+version is finished when the build is clean, `./check.sh` says GREEN and every
+changed and new file is in the commit.
+
+## The server
 
 Deploy is done by the owner: copy the jar into the server's `config/mods/` and
-restart — nothing else. `duel-workers/` must **not** be deleted: every worker spawn
-re-copies `config/mods` into its folder and `MatchFolder.refreshJars()` updates stale
-server jars on hub startup, so workers pick up a new plugin automatically. The
-server console is not a shell: set the port with `config port <n>`, host with
-`host evict-map pvp`; `oregen auto` defaults ON, so hosting auto-generates a round.
+restart. Nothing else.
 
-## Working rules
-
-- Preserve existing gameplay unless a gameplay change is explicitly requested.
-- Restructuring is move-only: same commands, same properties file, same output.
-  "Improve while moving" is two changes.
-- The hub is the single DB writer. Workers report results via files and never
-  touch SQLite.
-- Before declaring a version finished: clean build, check GREEN, startup revision
-  matches `plugin.json`, every changed and newly required file included.
+- `duel-workers/` is left alone. Every match server's folder gets `config/mods`
+  and `config/maps` copied in each time it is started, and when the hub starts,
+  `MatchFolder.refreshJars()` brings the server jar in every folder up to date.
+  So match servers pick up a new plugin by themselves; deleting the folder
+  gains nothing and loses their logs.
+- The plugin does not host the hub and does not set its port: that is the
+  server's own configuration. Whenever a world loads, the plugin builds the hex
+  map on it and a round begins (`oregen auto`, on by default, not saved).
+- A match server is hosted by the hub, which types `config port <port>` and
+  `host <map> pvp` into it.
+- The hub is the only writer of the player database. A match server reads it
+  and reports its results through files.
 
 ## Other docs
 
+- `CONTRIBUTING.md` — for people who want to change something: fork, build,
+  pull request.
 - `docs/CHATLOG_SETUP.md` — operator walkthrough for the Discord chat mirror.

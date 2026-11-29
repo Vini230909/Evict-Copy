@@ -9,7 +9,6 @@ cd "$(dirname "$0")"
 
 ROOT=src/Extinction
 BIG=1000      # a file this long probably holds two topics
-SMALL=100     # a file this short is probably part of its neighbour
 FULL=12       # a folder this full is probably two features
 RED=0
 
@@ -29,7 +28,6 @@ hint() { echo "  hint  $1"; HINTS=$((HINTS + 1)); }
 while read -r file; do
     count=$(wc -l < "$file" | tr -d '[:space:]')
     [ "$count" -gt "$BIG" ] && hint "$file has $count lines - two topics?"
-    [ "$count" -lt "$SMALL" ] && hint "$file has $count lines - part of a neighbour?"
 done < <(find "$ROOT" -name '*.java' | sort)
 
 while read -r dir; do
