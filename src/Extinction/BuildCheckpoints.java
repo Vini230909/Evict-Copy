@@ -29,7 +29,7 @@ public final class BuildCheckpoints {
     public void scheduleDomeRush(Team team) {
         if (!buildOrders.containsKey(team.id))
             buildOrders.put(team.id, new Queue<Step>());
-            completedStepsLog.put(team.id, Text.of());
+        completedStepsLog.put(team.id, Text.of());
         Queue<Step> queue = buildOrders.get(team.id);
         queue.addLast(new BlockStep(Blocks.blastDrill, "First airblast"));
         queue.addLast(new BlockStep(Blocks.differentialGenerator, "Differential generator"));
@@ -48,7 +48,7 @@ public final class BuildCheckpoints {
     }
 
     public void popStep(Team team) {
-        buildOrders.get(team.id).removeFirst().announce(team);
+        announce(team, buildOrders.get(team.id).removeFirst());
     }
 
     public void handleBlockBuilt(BlockBuildEndEvent e) {
@@ -86,39 +86,24 @@ public final class BuildCheckpoints {
         scheduleDomeRush(team);
     }
 
-    private class Step {
-        private final String name;
-
-        public Step(String name) {
-            this.name = name;
-        }
-
-        public void announce(Team team) {
-            // TODO: checkpoint highscores or even world records?
-            Text newLog = completedStepsLog.get(team.id);
-            newLog = newLog
-                    .accent(name + ": ")
-                    .white(RoundTime.formatDuration(teamManager.roundRuntimeMillis()))
-                    .add("\n");
-            completedStepsLog.put(team.id, newLog);
-        }
+    private void announce(Team team, Step step) {
+        // TODO: checkpoint highscores or even world records?
+        Text newLog = completedStepsLog.get(team.id);
+        newLog = newLog
+                .accent(step.name() + ": ")
+                .white(RoundTime.formatDuration(teamManager.roundRuntimeMillis()))
+                .add("\n");
+        completedStepsLog.put(team.id, newLog);
     }
 
-    private class BlockStep extends Step {
-        private final Block block;
-
-        public BlockStep(Block block, String name) {
-            super(name);
-            this.block = block;
-        }
+    private interface Step {
+        String name();
     }
 
-    private class UnitStep extends Step {
-        private final ObjectSet<UnitType> units;
-
-        public UnitStep(ObjectSet<UnitType> units, String name) {
-            super(name);
-            this.units = units;
-        }
+    private record BlockStep(Block block, String name) implements Step {
     }
+
+    private record UnitStep(ObjectSet<UnitType> units, String name) implements Step {
+    }
+
 }
