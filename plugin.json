@@ -3,6 +3,6 @@
   "author": "Vini2309",
   "main": "Extinction.ExtinctionPlugin",
   "description": "Server-side Evict-style Mindustry PvP plugin with procedural hex maps, captures, claims, split persistent attrition, Extinction and async SQLite player statistics.",
-  "version": "1.15.32",
+  "version": "1.16.0",
   "minGameVersion": "157.4"
 }

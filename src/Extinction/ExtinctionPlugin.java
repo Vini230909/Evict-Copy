@@ -494,7 +494,7 @@ public class ExtinctionPlugin extends Plugin {
         Events.on(PlayerLeave.class, e -> chatLogCapture.handleLeave(e.player));
 
         Log.info(
-                "[EvictMapGenerator] Loaded. Code revision 1.15.32. Use 'help' for the commands and 'oregen' for the generator settings."
+                "[EvictMapGenerator] Loaded. Code revision 1.16.0. Use 'help' for the commands and 'oregen' for the generator settings."
         );
     }
 

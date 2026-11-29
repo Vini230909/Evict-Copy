@@ -944,7 +944,7 @@
 1	"[EvictMapGenerator] Hub chat mirror wired up. 'chatlog test' verifies every channel."
 1	"[EvictMapGenerator] Loaded @ synced admin(s)."
 1	"[EvictMapGenerator] Loaded persistent settings: coreAttrition=@; rangeAttrition=@; walls=@; water=@; extinctionTerrain=@; unitBuildSpeed=@; bannedBlocks=@; ores=@"
-1	"[EvictMapGenerator] Loaded. Code revision 1.15.32. Use 'help' for the commands and 'oregen' for the generator settings."
+1	"[EvictMapGenerator] Loaded. Code revision 1.16.0. Use 'help' for the commands and 'oregen' for the generator settings."
 1	"[EvictMapGenerator] Match result (@): winner=@ loser=@."
 2	"[EvictMapGenerator] Next seed: @"
 1	"[EvictMapGenerator] No bot token is loaded yet - nothing will be posted until @ is set in @ and 'chatlog reload' has run."
