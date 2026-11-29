@@ -4,6 +4,7 @@ package Extinction.matches.menus;
 import Extinction.matches.MatchMode;
 import Extinction.matches.Matches;
 import Extinction.players.Players.PlayerNames;
+import Extinction.shared.Dialogs;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 
 import arc.util.Time;
-import mindustry.gen.Call;
 import mindustry.gen.Player;
 import mindustry.ui.Menus;
 
@@ -93,7 +93,7 @@ public final class Challenges {
                 new Selection(mode, targetUuids)
         );
 
-        Extinction.shared.Dialogs.menu(
+        Dialogs.menu(
                 player.con,
                 selectionMenuId,
                 "[accent]" + mode.label(),
@@ -159,7 +159,7 @@ public final class Challenges {
                         + "[accent].[]"
         );
 
-        Extinction.shared.Dialogs.menu(
+        Dialogs.menu(
                 opponent.con,
                 challengeMenuId,
                 "[accent]" + mode.label() + " Challenge",

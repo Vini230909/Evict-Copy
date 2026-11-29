@@ -2,7 +2,6 @@
 package Extinction.commands;
 
 import Extinction.round.FullAssault;
-import Extinction.commands.Help;
 import Extinction.players.HistoryMenu;
 import Extinction.players.Leaderboard;
 import Extinction.matches.menus.PlayMenu;
@@ -11,7 +10,6 @@ import Extinction.round.RoundEnd;
 import Extinction.round.RoundTime;
 import Extinction.matches.menus.SpectateMenu;
 import Extinction.matches.worker.TrainingRestart;
-import Extinction.commands.Commands;
 import Extinction.round.Invites;
 
 import arc.util.CommandHandler;

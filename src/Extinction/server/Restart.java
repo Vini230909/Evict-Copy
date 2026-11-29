@@ -4,7 +4,6 @@ package Extinction.server;
 import Extinction.matches.Matches;
 import Extinction.shared.Text;
 import Extinction.shared.PluginLog;
-import Extinction.server.Ticks;
 import Extinction.round.RoundTime;
 
 import arc.util.Align;

@@ -1,7 +1,6 @@
 // One slot of the match worker pool: its port, process, mode and roster, snapshotted at spawn.
 package Extinction.matches;
 
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

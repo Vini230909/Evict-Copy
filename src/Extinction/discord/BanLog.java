@@ -7,9 +7,6 @@ import Extinction.bans.Evasion;
 import Extinction.moderation.WordFilter;
 import Extinction.shared.MessageIdFilter;
 import Extinction.shared.PluginLog;
-import Extinction.discord.DiscordFormat;
-import Extinction.discord.DiscordJson;
-import Extinction.discord.DiscordWebhook;
 import Extinction.vpn.PlayerLock;
 import Extinction.vpn.VpnVerdict;
 

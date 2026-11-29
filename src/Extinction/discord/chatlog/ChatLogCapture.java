@@ -2,6 +2,7 @@
 package Extinction.discord.chatlog;
 
 import Extinction.discord.DiscordFormat;
+import Extinction.vpn.PlayerLock;
 
 import arc.util.CommandHandler;
 import mindustry.Vars;
@@ -126,7 +127,7 @@ public final class ChatLogCapture {
 
     private String name(Player player) {
         String name = DiscordFormat.playerName(
-                Extinction.vpn.PlayerLock.stripPrefix(player.name)
+                PlayerLock.stripPrefix(player.name)
         );
 
         return locked.test(player) ? "🔒 " + name : name;

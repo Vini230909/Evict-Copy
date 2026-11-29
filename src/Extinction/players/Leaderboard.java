@@ -122,7 +122,7 @@ public final class Leaderboard {
             }
         }
 
-        return Extinction.players.Leaderboard.Elo.STARTING_ELO;
+        return Leaderboard.Elo.STARTING_ELO;
     }
 
     /**

@@ -4,6 +4,7 @@ package Extinction.matches.menus;
 import Extinction.matches.MatchMode;
 import Extinction.matches.Matches;
 import Extinction.players.Players.PlayerNames;
+import Extinction.shared.Dialogs;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -12,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 
 import arc.util.Time;
-import mindustry.gen.Call;
 import mindustry.gen.Player;
 import mindustry.ui.Menus;
 
@@ -174,7 +174,7 @@ public final class MatchDrafts {
                     "Pick as many players as you want, then press Done.";
         };
 
-        Extinction.shared.Dialogs.menu(
+        Dialogs.menu(
                 challenger.con,
                 pickMenuId,
                 title,
@@ -336,7 +336,7 @@ public final class MatchDrafts {
             Player invitee = PlayMenu.onlinePlayerByUuid(uuid);
             draftChallengerByInviteeUuid.put(uuid, draft.challengerUuid);
 
-            Extinction.shared.Dialogs.menu(
+            Dialogs.menu(
                     invitee.con,
                     inviteMenuId,
                     "[accent]" + draft.mode.label() + " invite",

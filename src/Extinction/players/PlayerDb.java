@@ -23,7 +23,7 @@ public final class PlayerDb {
 
     private static final File DATABASE_FILE =
             new File("config/evict-players.db");
-    private static final int DEFAULT_ELO = Extinction.players.Leaderboard.Elo.STARTING_ELO;
+    private static final int DEFAULT_ELO = Leaderboard.Elo.STARTING_ELO;
 
     /**
      * Database every read goes to. Defaults to this server's own DB. A duel
@@ -185,7 +185,7 @@ public final class PlayerDb {
                             + ")"
             );
 
-            Extinction.players.MatchHistory.createSchema(statement);
+            MatchHistory.createSchema(statement);
         }
 
         Log.info(

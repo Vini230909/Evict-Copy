@@ -77,7 +77,7 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 4f | `EvictMapPlugin`, last: eight pieces to the six files they belong to; the start-up order stays | done |
 | 5a | Names and comments, first: the checks learn the second names; the rename list and the code comparison are built. No code of the plugin | done |
 | 5b | The renames: 13 files and 61 names, applied from the list; `plugin.json` names the new main class | done |
-| 5c | Dead weight in the code: imports that do nothing, names written out in full, two methods nobody calls | planned, see "Step 5" |
+| 5c | Dead weight in the code: imports that do nothing, names written out in full, two methods nobody calls | done |
 | 5d | Comments: a first sentence for every file, what is no longer true, what is longer than rule 6 allows | planned, see "Step 5" |
 | 6 | Docs: `GAMEPLAY.md` readable, `CLAUDE.md`, a short `README.md` | open |
 | 7 | Version, clean build, all checks, push | open |

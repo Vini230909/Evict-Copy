@@ -1,9 +1,6 @@
 // The REST half of Discord's slash commands: registering them, listing servers and roles, and answering one.
 package Extinction.discord;
 
-import Extinction.discord.DiscordFormat;
-import Extinction.discord.DiscordJson;
-
 import arc.util.serialization.Jval;
 
 import java.net.URI;

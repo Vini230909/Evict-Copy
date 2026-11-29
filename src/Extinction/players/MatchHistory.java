@@ -166,8 +166,8 @@ public final class MatchHistory {
                         case "ranked" -> {
                             StatTally winner = tally(tallies, row.winnerUuids());
                             StatTally loser = tally(tallies, row.loserUuids());
-                            Extinction.players.Leaderboard.Elo.Result result =
-                                    Extinction.players.Leaderboard.Elo.apply(winner.elo, loser.elo);
+                            Leaderboard.Elo.Result result =
+                                    Leaderboard.Elo.apply(winner.elo, loser.elo);
 
                             winner.rankedWins++;
                             loser.rankedLosses++;
@@ -318,7 +318,7 @@ public final class MatchHistory {
             String winnerName,
             String loserUuid,
             String loserName,
-            Consumer<Extinction.players.Leaderboard.Elo.Result> outcome
+            Consumer<Leaderboard.Elo.Result> outcome
     ) {
         if (
                 winnerUuid == null
@@ -332,7 +332,7 @@ public final class MatchHistory {
         long playedAtMillis = System.currentTimeMillis();
 
         db.enqueue(() -> {
-            Extinction.players.Leaderboard.Elo.Result elo = applyRankedResult(
+            Leaderboard.Elo.Result elo = applyRankedResult(
                     winnerUuid,
                     safeName(winnerName),
                     loserUuid,
@@ -451,7 +451,7 @@ public final class MatchHistory {
         ));
     }
 
-    private Extinction.players.Leaderboard.Elo.Result applyRankedResult(
+    private Leaderboard.Elo.Result applyRankedResult(
             String winnerUuid,
             String winnerName,
             String loserUuid,
@@ -461,7 +461,7 @@ public final class MatchHistory {
         try (Connection connection = db.connect()) {
             // Read both ratings before either is written, so the calculation
             // uses the pre-match ratings for both players.
-            Extinction.players.Leaderboard.Elo.Result elo = Extinction.players.Leaderboard.Elo.apply(
+            Leaderboard.Elo.Result elo = Leaderboard.Elo.apply(
                     Leaderboard.currentElo(connection, winnerUuid),
                     Leaderboard.currentElo(connection, loserUuid)
             );
@@ -575,7 +575,7 @@ public final class MatchHistory {
         try (Connection connection = db.connect()) {
             updateOutcome(connection, winnerUuid, true, "normal");
 
-            for (String uuid : Extinction.players.MatchHistory.splitUuids(participantUuidsPacked)) {
+            for (String uuid : MatchHistory.splitUuids(participantUuidsPacked)) {
                 if (!uuid.equals(winnerUuid)) {
                     updateOutcome(connection, uuid, false, "normal");
                 }
@@ -631,11 +631,11 @@ public final class MatchHistory {
             String loserTeamLabel
     ) throws SQLException {
         try (Connection connection = db.connect()) {
-            for (String uuid : Extinction.players.MatchHistory.splitUuids(winnerUuidsPacked)) {
+            for (String uuid : MatchHistory.splitUuids(winnerUuidsPacked)) {
                 updateOutcome(connection, uuid, true, "normal");
             }
 
-            for (String uuid : Extinction.players.MatchHistory.splitUuids(loserUuidsPacked)) {
+            for (String uuid : MatchHistory.splitUuids(loserUuidsPacked)) {
                 updateOutcome(connection, uuid, false, "normal");
             }
 

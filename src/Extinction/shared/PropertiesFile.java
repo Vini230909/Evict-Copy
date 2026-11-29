@@ -1,7 +1,5 @@
 package Extinction.shared;
 
-import Extinction.shared.PluginLog;
-
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;

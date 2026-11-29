@@ -7,7 +7,6 @@ import Extinction.shared.Dialogs;
 
 import mindustry.Vars;
 import mindustry.gen.AdminRequestCallPacket;
-import mindustry.gen.Call;
 import mindustry.gen.Groups;
 import mindustry.gen.Player;
 import mindustry.net.Packets.AdminAction;
@@ -223,7 +222,7 @@ public final class BanMenu {
         rows.add(new String[]{"[red]Cancel"});
         pickerTargetsByAdminUuid.put(admin.uuid(), targets);
 
-        Extinction.shared.Dialogs.menu(
+        Dialogs.menu(
                 admin.con,
                 pickerMenuId,
                 "[scarlet]Ban a player",
@@ -257,7 +256,7 @@ public final class BanMenu {
         reasonTargetByAdminUuid.put(admin.uuid(), target);
         if (warning.isEmpty()) freeze.begin(admin.uuid(), target.uuid());
 
-        Extinction.shared.Dialogs.textInput(
+        Dialogs.textInput(
                 admin.con,
                 reasonInputId,
                 "Ban " + target.name(),

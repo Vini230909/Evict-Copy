@@ -3,13 +3,13 @@ package Extinction.matches.menus;
 
 import Extinction.matches.MatchMode;
 import Extinction.matches.Matches;
+import Extinction.shared.Dialogs;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
 
-import mindustry.gen.Call;
 import mindustry.gen.Groups;
 import mindustry.gen.Player;
 import mindustry.ui.Menus;
@@ -81,7 +81,7 @@ public final class PlayMenu {
             return;
         }
 
-        Extinction.shared.Dialogs.menu(
+        Dialogs.menu(
                 player.con,
                 modeMenuId,
                 "[accent]Play",
@@ -118,7 +118,7 @@ public final class PlayMenu {
             return;
         }
 
-        Extinction.shared.Dialogs.menu(
+        Dialogs.menu(
                 player.con,
                 teamCountMenuId,
                 "[accent]Random Teams",

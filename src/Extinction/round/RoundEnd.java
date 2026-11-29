@@ -4,11 +4,12 @@ package Extinction.round;
 import Extinction.Config;
 import Extinction.matches.worker.Referee;
 import Extinction.shared.PluginLog;
-import Extinction.round.Teams;
 import Extinction.round.Hexes.HexSlot;
 import Extinction.discord.chatlog.ChatLogReporter;
 import Extinction.map.Seeds;
 import Extinction.server.Restart;
+import Extinction.discord.DiscordFormat;
+import Extinction.players.Players;
 
 import arc.func.Cons;
 import arc.util.Log;
@@ -505,7 +506,7 @@ public final class RoundEnd {
                 }
 
                 members.append(
-                        Extinction.discord.DiscordFormat.playerName(
+                        DiscordFormat.playerName(
                                 storedPlayerName(uuid)
                         )
                 );
@@ -517,7 +518,7 @@ public final class RoundEnd {
         }
 
         chatLogReporter.roundEnded(
-                Extinction.discord.DiscordFormat.playerName(
+                DiscordFormat.playerName(
                         teams.displayTeam(winner)
                 ),
                 members.toString(),
@@ -532,7 +533,7 @@ public final class RoundEnd {
      * connected, the admin store's last name otherwise.
      */
     private static String storedPlayerName(String uuid) {
-        Player online = Extinction.players.Players.byUuid(uuid);
+        Player online = Players.byUuid(uuid);
 
         if (online != null) {
             return online.name;

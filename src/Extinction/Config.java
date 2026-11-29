@@ -3,6 +3,7 @@ package Extinction;
 
 import Extinction.shared.PropertiesFile;
 import Extinction.shared.PluginLog;
+import Extinction.round.Attrition;
 
 import arc.util.Log;
 
@@ -392,11 +393,11 @@ public final class Config {
 
             Log.info(
                     "[EvictMapGenerator] Loaded persistent settings: coreAttrition=@; rangeAttrition=@; walls=@; water=@; extinctionTerrain=@; unitBuildSpeed=@; bannedBlocks=@; ores=@",
-                    Extinction.round.Attrition.coreSummary(),
-                    Extinction.round.Attrition.rangeSummary(),
+                    Attrition.coreSummary(),
+                    Attrition.rangeSummary(),
                     compactWallSettings(),
                     compactWaterSettings(),
-                    Extinction.Config.extinctionTerrainChangesPerTick,
+                    Config.extinctionTerrainChangesPerTick,
                     compactUnitBuildSpeedSettings(),
                     compactBannedBlockSettings(),
                     compactOreSettings()

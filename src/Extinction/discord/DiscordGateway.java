@@ -2,7 +2,6 @@
 package Extinction.discord;
 
 import Extinction.shared.PluginLog;
-import Extinction.discord.DiscordJson;
 
 import arc.util.serialization.Jval;
 

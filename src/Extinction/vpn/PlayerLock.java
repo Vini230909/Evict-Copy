@@ -3,6 +3,7 @@ package Extinction.vpn;
 
 import Extinction.bans.BanScreen;
 import Extinction.shared.PluginLog;
+import Extinction.shared.Dialogs;
 
 import arc.func.Cons;
 import arc.struct.Seq;
@@ -10,7 +11,6 @@ import arc.util.CommandHandler;
 import arc.util.Strings;
 import mindustry.Vars;
 import mindustry.content.StatusEffects;
-import mindustry.gen.Call;
 import mindustry.gen.Groups;
 import mindustry.gen.Iconc;
 import mindustry.gen.Player;
@@ -382,7 +382,7 @@ public final class PlayerLock {
     private void announce(Player player) {
         applyPrefix(player);
         player.sendMessage(chatNotice());
-        Extinction.shared.Dialogs.infoMessage(player.con, dialogNotice());
+        Dialogs.infoMessage(player.con, dialogNotice());
         applySlow(player);
     }
 

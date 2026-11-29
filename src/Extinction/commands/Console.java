@@ -16,7 +16,6 @@ import Extinction.round.RoundTime;
 import Extinction.vpn.VpnScan;
 import Extinction.moderation.WordFilter;
 import Extinction.moderation.Warnings;
-import Extinction.commands.Commands;
 import Extinction.shared.Secrets;
 import Extinction.shared.PluginLog;
 import Extinction.players.StoredPlayers;

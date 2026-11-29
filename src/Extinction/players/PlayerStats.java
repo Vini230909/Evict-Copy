@@ -6,9 +6,9 @@ import Extinction.moderation.Warnings;
 import Extinction.round.RoundTime;
 import Extinction.shared.PluginLog;
 import Extinction.players.Players.PlayerNames;
+import Extinction.shared.Dialogs;
 
 import mindustry.Vars;
-import mindustry.gen.Call;
 import mindustry.gen.Groups;
 import mindustry.gen.Player;
 import mindustry.ui.Menus;
@@ -142,7 +142,7 @@ public final class PlayerStats {
         rows.add(new String[]{"[red]Cancel"});
         pickerTargetsByViewerUuid.put(viewer.uuid(), targetUuids);
 
-        Extinction.shared.Dialogs.menu(
+        Dialogs.menu(
                 viewer.con,
                 pickerMenuId,
                 "[accent]Player info",

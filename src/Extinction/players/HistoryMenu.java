@@ -3,8 +3,8 @@ package Extinction.players;
 
 import Extinction.matches.MatchMode;
 import Extinction.players.Players.PlayerNames;
+import Extinction.shared.Dialogs;
 
-import mindustry.gen.Call;
 import mindustry.gen.Groups;
 import mindustry.gen.Player;
 import mindustry.ui.Menus;
@@ -102,7 +102,7 @@ public final class HistoryMenu {
         rows.add(new String[]{"[red]Cancel"});
         pickerTargetsByViewerUuid.put(player.uuid(), targetUuids);
 
-        Extinction.shared.Dialogs.menu(
+        Dialogs.menu(
                 player.con,
                 pickerMenuId,
                 "[orange]History",
@@ -199,7 +199,7 @@ public final class HistoryMenu {
                 {"Close"}
         };
 
-        Extinction.shared.Dialogs.menu(
+        Dialogs.menu(
                 player.con,
                 historyMenuId,
                 "[orange]History: []" + view.subjectName,

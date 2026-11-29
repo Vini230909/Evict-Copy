@@ -1,8 +1,9 @@
 // /free: an admin frees a locked account through a picker and a confirmation, like /ban.
 package Extinction.vpn;
 
+import Extinction.shared.Dialogs;
+
 import arc.util.Strings;
-import mindustry.gen.Call;
 import mindustry.gen.Player;
 import mindustry.ui.Menus;
 
@@ -105,7 +106,7 @@ public final class FreeMenu {
         rows.add(new String[]{"[red]Cancel"});
         pickerByAdminUuid.put(admin.uuid(), new ArrayList<>(shown));
 
-        Extinction.shared.Dialogs.menu(
+        Dialogs.menu(
                 admin.con,
                 pickerMenuId,
                 "[accent]Free a locked account",
@@ -134,7 +135,7 @@ public final class FreeMenu {
     private void openConfirm(Player admin, LockList.Entry entry) {
         confirmByAdminUuid.put(admin.uuid(), entry);
 
-        Extinction.shared.Dialogs.menu(
+        Dialogs.menu(
                 admin.con,
                 confirmMenuId,
                 "[accent]Confirm",

@@ -67,11 +67,6 @@ public final class Secrets {
     private Secrets() {
     }
 
-    /** The shared file, for reloads and key listings. */
-    public static EnvFile file() {
-        return FILE;
-    }
-
     public static String path() {
         return FILE.path();
     }

@@ -1,10 +1,7 @@
 package Extinction.round;
 
-import Extinction.round.StartLoadout;
-
 import Extinction.players.Players.PlayerNames;
 
-import Extinction.round.Hexes;
 import Extinction.round.Hexes.HexSlot;
 import Extinction.map.Seeds;
 
@@ -223,19 +220,9 @@ public final class Teams {
     }
 
     /**
-     * Assigns every not-yet-registered connected player. Players the optional
-     * spectator predicate accepts are parked on derelict instead of claiming a
-     * personal team; duel workers use this so /spectate spectators are kept out of
-     * the match across a regenerate.
-     */
-    public void assignConnectedPlayers(Predicate<Player> spectator) {
-        assignConnectedPlayers(spectator, null);
-    }
-
-    /**
-     * As above, plus a second predicate for players the lock holds: they are
-     * parked on the Fallen team instead, so a round reset never hands a
-     * locked (or not-yet-checked) account a personal team and a hex.
+     * Every connected player who has no team in this round gets one; a player the first test accepts is parked
+     * on derelict as a spectator, one the second accepts on Fallen - locked, or still waiting for a verdict -,
+     * everyone else is taken in like a fresh join.
      */
     public void assignConnectedPlayers(Predicate<Player> spectator, Predicate<Player> locked) {
         if (!roundTime.roundActive || roundTime.resetting) {
@@ -256,11 +243,11 @@ public final class Teams {
             }
 
             if (spectator != null && spectator.test(player)) {
-            assignSpectator(player);
+                assignSpectator(player);
             } else if (locked != null && locked.test(player)) {
-            assignLocked(player);
+                assignLocked(player);
             } else {
-            handlePlayerJoin(player);
+                handlePlayerJoin(player);
             }
         });
     }

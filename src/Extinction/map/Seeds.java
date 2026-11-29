@@ -3,6 +3,7 @@ package Extinction.map;
 import Extinction.Config;
 
 import arc.util.Log;
+import mindustry.gen.Groups;
 
 import java.util.Random;
 import java.util.function.LongConsumer;
@@ -52,7 +53,7 @@ public final class Seeds {
             return;
         }
 
-        if (!mindustry.gen.Groups.player.isEmpty()) {
+        if (!Groups.player.isEmpty()) {
             Log.warn("[EvictMapGenerator] Players are connected. Immediate generation is intended for testing. Reconnect clients afterwards if terrain is not refreshed.");
         }
 

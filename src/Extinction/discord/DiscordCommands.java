@@ -4,8 +4,6 @@ package Extinction.discord;
 import Extinction.Config;
 import Extinction.shared.Secrets;
 import Extinction.shared.PluginLog;
-import Extinction.discord.DiscordFormat;
-import Extinction.discord.DiscordWebhook;
 
 import arc.Core;
 import arc.util.serialization.Jval;

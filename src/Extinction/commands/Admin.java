@@ -6,7 +6,6 @@ import Extinction.vpn.FreeMenu;
 import Extinction.server.Js;
 import Extinction.moderation.Mutes;
 import Extinction.moderation.Warnings;
-import Extinction.commands.Commands;
 import Extinction.shared.Text;
 
 import arc.util.CommandHandler;

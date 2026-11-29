@@ -2,9 +2,7 @@
 package Extinction.round;
 
 import Extinction.shared.PluginLog;
-import Extinction.round.Hexes;
 import Extinction.round.Hexes.HexSlot;
-import Extinction.round.Teams;
 
 import arc.util.Time;
 import mindustry.Vars;

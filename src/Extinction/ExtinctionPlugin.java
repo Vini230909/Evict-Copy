@@ -62,6 +62,9 @@ import mindustry.mod.Plugin;
 import Extinction.commands.*;
 import Extinction.shared.MessageIdFilter;
 import Extinction.shared.PluginLog;
+import Extinction.discord.chatlog.ChatLogReporter;
+import Extinction.discord.chatlog.ChatLogFile;
+import Extinction.discord.DiscordFormat;
 
 // Plugin lifecycle and direct event wiring.
 public class ExtinctionPlugin extends Plugin {
@@ -116,12 +119,12 @@ public class ExtinctionPlugin extends Plugin {
      * port). Constructed on a worker too, but never started there - a worker
      * reports its chat through its chat.log file instead.
      */
-    private final Extinction.discord.chatlog.ChatLogReporter chatLogReporter =
-            new Extinction.discord.chatlog.ChatLogReporter();
+    private final ChatLogReporter chatLogReporter =
+            new ChatLogReporter();
 
     /** Worker only: where captured chat lines go for the hub to relay. */
-    private final Extinction.discord.chatlog.ChatLogFile chatLogFile =
-            new Extinction.discord.chatlog.ChatLogFile();
+    private final ChatLogFile chatLogFile =
+            new ChatLogFile();
 
     /**
      * Captures chat, commands, joins and leaves for the chat mirror. The sink
@@ -228,7 +231,7 @@ public class ExtinctionPlugin extends Plugin {
                     // The ban announcement was visible in the hub's chat, so
                     // the chat mirror shows the same line.
                     line -> chatLogReporter.hubLine(
-                            Extinction.discord.DiscordFormat.playerText(line)
+                            DiscordFormat.playerText(line)
                     ),
                     banScreen
             );
@@ -586,7 +589,7 @@ public class ExtinctionPlugin extends Plugin {
 
     @Override
     public void registerClientCommands(CommandHandler handler) {
-        Extinction.commands.Admin.register(handler, banMenu, freeMenu, mutes, warnings);
+        Admin.register(handler, banMenu, freeMenu, mutes, warnings);
 
         // No locked account in any /play picker (an invite is a
         // menu, which the lock's command gate cannot refuse).

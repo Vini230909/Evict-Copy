@@ -11,6 +11,7 @@ import Extinction.round.Elimination;
 import Extinction.round.Invites;
 import Extinction.round.RoundEnd;
 import Extinction.round.Teams;
+import Extinction.players.Players;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -222,7 +223,7 @@ public final class Referee {
         for (String uuid : teams.playerUuidsForTeam(team)) {
             demoteToSpectator(uuid);
 
-            Player member = Extinction.players.Players.byUuid(uuid);
+            Player member = Players.byUuid(uuid);
 
             if (member != null) {
                 teams.assignSpectator(member);

@@ -2,7 +2,6 @@
 package Extinction.round;
 
 import Extinction.matches.MatchMode;
-import Extinction.round.Teams;
 
 import arc.struct.ObjectMap;
 import arc.util.Log;
