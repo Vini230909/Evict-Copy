@@ -1,6 +1,7 @@
 // Player commands: one entry each, nothing else. Registered by EvictMapPlugin.
 package Extinction.commands;
 
+import Extinction.BuildCheckpoints;
 import Extinction.FullAssault;
 import Extinction.Help;
 import Extinction.History;
@@ -35,7 +36,8 @@ public final class Player {
             Leaderboard leaderboard,
             FullAssault fullAssault,
             InviteManager invites,
-            TrainingRestart trainingRestart
+            TrainingRestart trainingRestart,
+            BuildCheckpoints buildCheckpoints
     ) {
         Commands commands = new Commands();
 
@@ -122,6 +124,10 @@ public final class Player {
                 .args("count:int?")
                 .description("Show the top 1v1 players by ELO.")
                 .run(ctx -> leaderboard.show(ctx.sender(), ctx.getInt("count", Leaderboard.DEFAULT_COUNT)));
+
+        commands.command("checkpoints").client()
+                .description("Show how fast you did different parts (first ariblast drill, first dome etc.) in your build order")
+                .run(ctx -> buildCheckpoints.showCheckpoints(ctx.sender()));
 
         // Replaces vanilla /help: CommandHandler.register drops the earlier command of the same name.
         commands.command("help").client()

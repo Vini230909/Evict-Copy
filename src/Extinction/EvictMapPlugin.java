@@ -11,9 +11,11 @@ import arc.util.Log;
 import arc.util.Time;
 import mindustry.Vars;
 import mindustry.gen.Groups;
+import mindustry.game.EventType.BlockBuildEndEvent;
 import mindustry.game.EventType.GameOverEvent;
 import mindustry.game.EventType.PlayEvent;
 import mindustry.game.EventType.PlayerJoin;
+import mindustry.game.EventType.UnitCreateEvent;
 import mindustry.game.EventType.PlayerLeave;
 import mindustry.game.EventType.TileChangeEvent;
 import mindustry.game.EventType.TilePreChangeEvent;
@@ -68,6 +70,9 @@ public class EvictMapPlugin extends Plugin {
     private final RoundEnd roundEnd = new RoundEnd(teamManager, duelWorkerReferee);
 
     private final RoundTime roundTime = new RoundTime(teamManager);
+
+    private final BuildCheckpoints buildCheckpoints = new BuildCheckpoints(teamManager);
+
     private final TrainingRestart trainingRestart = new TrainingRestart(runtime, teamManager, duelWorkerReferee);
 
     /**
@@ -502,6 +507,11 @@ public class EvictMapPlugin extends Plugin {
             teamManager.coreCapture().handleCoreChange(coreBuild, attrition);
         });
 
+        Events.on(BlockBuildEndEvent.class, e -> {
+            buildCheckpoints.handleBlockBuilt(e);
+        });
+        Events.on(UnitCreateEvent.class, buildCheckpoints::handleUnitCreated);
+
         Events.run(Trigger.update, () -> {
             // First, so the managers below already see pause-corrected time.
             teamManager.updatePauseTracking();
@@ -724,7 +734,7 @@ public class EvictMapPlugin extends Plugin {
         // No locked account in any /play picker (an invite is a
         // menu, which the lock's command gate cannot refuse).
         matchmaking.excludeFromPickers(player -> playerLock.isLocked(player.uuid()) || warnings.busy(player));
-        Extinction.commands.Player.register(handler, matchmaking, spectateMenu, duelWorkerReferee, roundEnd, roundTime, history, playerStats, leaderboard, fullAssault, inviteManager, trainingRestart);
+        Extinction.commands.Player.register(handler, matchmaking, spectateMenu, duelWorkerReferee, roundEnd, roundTime, history, playerStats, leaderboard, fullAssault, inviteManager, trainingRestart, buildCheckpoints);
 
         // On a duel worker, replace vanilla /t so a ranked match can invert it
         // for casting admins. The hub keeps vanilla /t untouched. Registering

@@ -6,6 +6,7 @@ gradle.properties
 config/*.db
 config/*.db-shm
 config/*.db-wal
+.DS_Store
 
 config/*.properties
 config/evict-bans.txt
