@@ -50,10 +50,10 @@ done
 echo "Real server (boots the hub, lists every command, generates the map from a fixed seed):"
 if pwsh -NoProfile -File restructure/smoke.ps1 -Out "$OUT/smoke-now.txt" > "$OUT/smoke.log" 2>&1; then
     if diff --strip-trailing-cr restructure/smoke-before.txt "$OUT/smoke-now.txt" > "$OUT/smoke.diff"; then
-        ok "boots; same commands, same map"
+        ok "boots; same commands, same map, same start-up order"
     else
-        bad "boots, but commands or map differ - '<' before, '>' now:"
-        head -40 "$OUT/smoke.diff"
+        bad "boots, but commands, map or start-up order differ - '<' before, '>' now:"
+        head -40 "$OUT/smoke.diff" | cut -c1-220
     fi
 else
     bad "the server did not come up cleanly - see $OUT/smoke.log"

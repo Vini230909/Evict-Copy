@@ -42,7 +42,7 @@ step 1b):
 | Texts and numbers | Every string and number in the code is still there, exactly as often (`inventory-before.txt`). Moved code passes; lost or doubled code does not. |
 | Tests | The scripts in `tests/`: eleven before step 1b, nine after it. |
 | Real servers | A real dedicated server boots with the plugin as the hub, and a second one as a match server from a handshake file. |
-| Commands and map | The hub lists the same commands (89 before step 1b, 88 after it) and builds the same map from a fixed seed; the match server builds that map on world load; a server without the plugin receives it intact (`smoke-before.txt`: five lines for the maps, two for the order in which the commands are registered - the order `help` prints - then the commands sorted). It also puts a leftover Nerf patch file into the match-server folder and checks that the clean-up deletes it and no patch is loaded. Game version v157.4 only. From step 4f on, once built: what start-up leaves behind on the hub and on the match server - the plugin's parts in the order they are built, the menu numbers, the chat filters, action filters and command gates in order, who answers which packet, the listeners of each event (step 4f, "What proves it"). |
+| Commands and map | The hub lists the same commands (89 before step 1b, 88 after it) and builds the same map from a fixed seed; the match server builds that map on world load; a server without the plugin receives it intact (`smoke-before.txt`: five lines for the maps, two for the order in which the commands are registered - the order `help` prints - then the commands sorted). It also puts a leftover Nerf patch file into the match-server folder and checks that the clean-up deletes it and no patch is loaded. Game version v157.4 only. From step 4f-0 on: what start-up leaves behind on the hub and on the match server - the plugin's parts in the order they are built, the menu numbers, the chat filters, action filters and command gates in order, who answers which packet, the listeners of each event (step 4f, "What proves it": 78 more lines, each beginning `hub: ` or `match server: `). |
 | Settings file | From step 4b on: the jar from before step 4b and the jar of now read and write `config/evict-map-generator.properties` alike, eleven cases (`tests/config-file/compare.ps1`). |
 | Maps | From step 4d on: the hub builds the map from many seeds, with default and with changed walls, water and ores, on two world sizes (`restructure/maps.ps1`, frozen in `restructure/maps-before.txt` from the state before step 4d). What it must cover is listed in step 4d, "The map check". |
 | Round | From step 4e on: the jar from before step 4e and the jar of now start up and play the same scripted rounds alike - what the plugin logs at start-up, joins, captures, a team out, surrender, invites, pauses, the early end, victory, Extinction, the next round - on the hub and on a match server, six scenes (`tests/round/compare.ps1`). What it covers and what it cannot see is listed in step 4e, "Proving a round". |
@@ -73,13 +73,16 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 4d | The two generators cut: layout, walls, liquids, ores | done |
 | 4e-1 | `round/TeamManager` cut, first half: the hexes to `HexGrid`, the round's clock to `RoundTime`; the round proof | done |
 | 4e-2 | `round/TeamManager` cut, second half: `Elimination`, `RoundEnd`, `InviteManager`, the capture switch to `CoreCapture` | done |
-| 4f | `EvictMapPlugin`, last: eight pieces to the six files they belong to; the start-up order stays | planned, see "Step 4f" |
+| 4f-0 | A check, no code of the plugin: what start-up leaves behind joins the server check (`order.txt`), and `smoke-before.txt` is frozen again from the jar of 4e-2 | done |
+| 4f | `EvictMapPlugin`, last: eight pieces to the six files they belong to; the start-up order stays | planned, see "Step 4f"; checked against the tree after 4e-2 |
 | 5 | Names and comments | open |
 | 6 | Docs: `GAMEPLAY.md` readable, `CLAUDE.md`, a short `README.md` | open |
 | 7 | Version, clean build, all checks, push | open |
 
 One commit per row: each of 4a to 4f is planned, built, reviewed and
-committed on its own; 4e is two rows.
+committed on its own; 4e is two rows. 4f-0 touches nothing under `src/`
+and is committed before the Coder of 4f starts: a `-before` list is frozen
+from a jar anyone can build again from a commit.
 
 ## Step 1b - remove Pure and Nerf
 
@@ -4287,6 +4290,20 @@ lines stand today. 30 fail the proof:
 | the switch lost in `clearSurrenderedTeamAssets` alone (old lines 1192, 1222) | the pair in `surrenderTeam` covers it | the same |
 | the switch not set around the wave (`ExtinctionWave.convert`, its lines 210, 211, 223) | a hex is extinct before the wave reaches its core, and the core of an extinct hex is no capture either way | the same; the Reviewer reads the three lines |
 
+**And a fourth, found by the Reviewer of 4e-2:** `elimination.beginRound();`
+behind `assignConnectedPlayersAndRecordStats();` in the plugin's
+`generate()` - six `ok`. At a round change the game has emptied its player
+list before `generate()` runs, so the scan in it meets nobody; and no
+scene regenerates in place (console `oregen gen` with players connected),
+the one case in which that scan hands out teams - on the wrong jar while
+the old round's eliminated teams are still listed, and two of its lines
+read that list (`chooseUnusedPersonalTeamId`, `registeredTeammateTeam`). The same goes for any other place of the
+scan's line in that list. The commit of 4e-2 has both lines in their
+places - 810, the second of the list, and 820, the last; its Reviewer
+read them. From step 4f on a text comparison prints the list in the order
+of the file (step 4f, comparison 3). Why no scene step was built: step
+4f, "Not built, and what stands in its place", item 3.
+
 Not tried, but read off the helper: `TeamManager` still building its own
 `CoreCapture` gives `2 x CoreCapture`; a forwarding method left behind
 gives `in 2 places` on its question; a field copied, not moved, gives `in
@@ -4312,10 +4329,19 @@ gives `in 2 places` on its question; a field copied, not moved, gives `in
 - the place of the hub's three unsteady start-up lines; a start-up line
   without the `[EvictMapGenerator]` tag - there is none today;
 - chat filters; menu numbers but the lock menu's; files other than
-  `result.properties`.
+  `result.properties`;
+- the rest of a scene once a field of state is found in two places: the
+  next condition throws (`TypeError: Cannot call method "toArray" of
+  undefined`) and the scene ends at its first step. The `in N places`
+  line with every place is written before that, so the cause shows; the
+  later steps of that run do not. Left so on purpose: step 4f, "Not
+  built", item 4.
 
 By what the scenes play:
 
+- a regeneration in place, console `oregen gen` with players connected -
+  the one case in which the scan inside `generate()` meets a player: the
+  fourth wrong jar above;
 - four pieces of `CoreCapture` no scene reaches: a blocked centre tile
   with its ten retries, the hex given up, a core that is not gone one
   tick after its event (lines 130-146), a missing centre tile. Of their
@@ -4344,9 +4370,13 @@ goes to Discord. The compiler stands behind the last two - the old
 method is gone from `TeamManager` - and the text comparison behind the
 switch lines; the Reviewer reads all of them.
 
-**Later steps.** The start-up block holds the plugin's start-up lines in
-their order on both roles: step 4f, which edits start-up, is measured by
-them - see "What depends on step 4e" in its plan. Step 5 renames methods
+**Later steps.** Whoever changes a file of `tests/round/` changes what a
+transcript holds: the three hash values above, the eight in step 4f
+("Callers, tests, docs") and the six line counts are then written anew,
+after the old jar has played itself three times with the same bytes. Step
+4f changes none of them. The start-up block holds the plugin's start-up
+lines in their order on both roles: step 4f, which edits start-up, is
+measured by them - see "What proves it" in its plan. Step 5 renames methods
 and fields the helper looks for by name (`isRoundActiveForSystems`
 first), and the helper tells a class of the round by its package
 `Extinction.round`: the plan of step 5 says how the helper learns the
@@ -4514,32 +4544,36 @@ front, `true` before and `false` in the `finally`; the three of
 
 ## Step 4f - EvictMapPlugin
 
-`EvictMapPlugin.java` (1006 lines at the commit of step 4d, about 1025
-after step 4e) hands eight pieces to the six files they belong to and
-keeps what decides order: the fields, `init`, the two command
-registrations, the new-round list, and the four places where hub and match
-server part ways between two features. Afterwards it has about 710 lines.
-**One commit.** No file is new and none goes: 101 stay 101. Nothing a
-player, an admin or the console can see changes; all three `-before` lists
-stay as they are and the round proof passes.
+`EvictMapPlugin.java` (1025 lines) hands eight pieces to the six files
+they belong to and keeps what decides order: the fields, `init`, the two
+command registrations, the new-round list, and the four places where hub
+and match server part ways between two features. Afterwards it has about
+710 lines. **One commit.** No file is new and none goes: 101 stay 101.
+Nothing a player, an admin or the console can see changes; all three
+`-before` lists stay as they are and the round proof passes.
 
-| Leaves the plugin | Old lines | Goes to |
+**Checked against the tree on 2026-11-29, after step 4e-2 was committed
+(`05cbb61`).** 4e landed as this plan had counted on. Every line number
+below is one of that commit; what else was put right is listed at the end,
+under "Checked against the tree after 4e-2". One check is built first, as
+a commit of its own (4f-0): "Built before 4f", under "What proves it".
+
+| Leaves the plugin | Lines | Goes to |
 |---|---|---|
-| the match-server rules for teams: at start-up, and at every `PlayEvent` | 667-687; 376-403 | `matches/worker/Referee`: `install`, `applyModeToRound` |
-| freeing a knocked-out team | 689-717 | `Referee.freeEliminatedDuelTeam` |
-| the spectator's second greeting | 450-476 | `Referee.announceSpectator` |
-| the scan that gives connected players a team | 78-80, 275, 825-866, 959-962 | `round/TeamManager` |
-| round victory on the hub, the round-end report | 881-957 | `round/RoundEnd` |
-| the core-change detector | 279-281, 516-534 | `round/CoreCapture.install` |
-| the player count the server list shows | 81-82, 276-277, 719-746 | `server/Metrics` |
-| rebuilding the world indexes after generation | 274, 993-1005 | `map/EvictTerrainGenerator` |
+| the match-server rules for teams: at start-up, and at every `PlayEvent` | 683-703; 386-413 | `matches/worker/Referee`: `install`, `applyModeToRound` |
+| freeing a knocked-out team | 705-733 | `Referee.freeEliminatedDuelTeam` |
+| the spectator's second greeting | 460-486 | `Referee.announceSpectator` |
+| the scan that gives connected players a team | 81-83, 285, 844-885, 978-981 | `round/TeamManager` |
+| round victory on the hub, the round-end report | 900-976 | `round/RoundEnd` |
+| the core-change detector | 289-291, 526-544 | `round/CoreCapture.install` |
+| the player count the server list shows | 84-85, 286-287, 735-762 | `server/Metrics` |
+| rebuilding the world indexes after generation | 284, 1012-1024 | `map/EvictTerrainGenerator` |
 
-Line numbers are those of the commit of step 4d, for every file. Step 4e
-shifts the plugin's - three imports, seven lines in the field block, six
-in `bootstrap()`, three in `generate()` - and changes the words quoted
-here as "after 4e"; where a number has shifted, the quoted text decides.
-"Unchanged" means character for character; a comment block moves with the
-piece under it.
+Line numbers are those of the commit of step 4e-2 (`05cbb61`), for every
+file: the plugin has 1025 lines, `Referee` 623, `TeamManager` 777,
+`RoundEnd` 506, `CoreCapture` 580, `EvictTerrainGenerator` 310, `Metrics`
+37. "Unchanged" means character for character; a comment block moves with
+the piece under it.
 
 **The two rules of this step.**
 
@@ -4564,122 +4598,156 @@ piece under it.
 | the scan goes "with its two 'leave this one out' tests" | the scan goes; `isLockedOrHeld` and `isDuelSpectator` stay in the plugin and are handed to `TeamManager`'s constructor | each is a role test in front of a question to another feature - the lock and its gate, the referee - and all three are built after `TeamManager`. `PlayerLock` and `LockGate` take `teamManager::assignLocked` and `::releaseLocked` as callbacks so that neither side has to know the other; moving the tests would turn that round |
 | "round victory on the hub" to `RoundEnd` | `handleRoundVictory`, the report and its name lookup go; the eight lines of `handleVictory` - referee or hub - stay, beside `seedBan` | rule 2: it is the role switch for a victory, as `seedBan` is the one for a ban. `RoundEnd` keeps `victoryHandler` and its three `victoryHandler.get(winner)` lines untouched |
 | "rebuilding the world indexes" to the generator | the method and its flag go; the call stays a line of the plugin's new-round list, and the `WorldLoadEvent` listener reads the flag there | the call inside `generate()` would need its `return` rewritten; see "Left as it is" |
-| `EvictMapPlugin` (970) | 1006 today, about 1025 after 4e, about 710 afterwards | counted |
+| `EvictMapPlugin` (970) | 1025 today, about 710 afterwards | counted |
 
 ### Every piece of the file
 
 | Lines | Piece | Stays, or goes to |
 |---|---|---|
-| 1-73 | `package`, imports | stay. Eleven imports go: `MatchMode` (16), `Players.PlayerNames` (33), `arc.Core` (50), `arc.util.Time`, `mindustry.Vars`, `mindustry.gen.Groups`, `GameOverEvent` (54-57), `TileChangeEvent`, `TilePreChangeEvent` (61, 62), `CoreBlock` (68), `java.util.HashMap` (73, with one of the empty lines around it). The compiler has the last word |
-| 75-76, 1006 | the comment, the class line, the last brace | stay |
-| 78-80 | `CONNECTED_PLAYER_SCAN_INITIAL_DELAY_TICKS`, `..._INTERVAL_TICKS`, `..._ATTEMPTS` | `TeamManager`, behind `TEAM_RANDOM_XOR` |
-| 81-82 | the comment and `ADVERTISED_COUNT_REFRESH_MILLIS` | `Metrics`, behind `INTERVAL_MS` |
-| 84-86 | `duelWorker` | stays |
-| 88-272 | the 47 parts, `runtime` to `wordFilter`, as 4e leaves them | stay, each in its place; `teamManager` gets three more arguments |
-| 274 | `refreshingWorldIndexes` | `EvictTerrainGenerator`, its first member; `public` |
-| 275 | `connectedPlayerScanSerial` | `TeamManager`, behind `teammateUuidsResolver` |
-| 276-277 | `advertisedPlayerCount`, `advertisedPlayerCountRefreshedAtMillis` | `Metrics`, behind `lastReportMillis` |
-| 279-281 | the comment and `prechanged` | `CoreCapture`, behind `suppressCoreChangeEvents` |
-| 283-587 | `init` | stays; seven places change (299, 341, 373, 376-403, 450-476, 516-534, 559): |
-| 285-296 | `bootstrap()`; `banScreen`, `banMenu`, `warnings`, `playerLock` installed; the lock marker | stay |
-| 298-338 | the role block | stays; 299 `configureWorkerReferee();` becomes the call of `Referee.install` |
-| 325-329 | `Events.on(ConnectPacketEvent ...)`, "vpn prefetch" | stays |
-| 340-364 | `Events.on(WorldLoadEvent ...)` | stays; 341 reads the flag on the generator |
-| 366-413 | `Events.on(PlayEvent ...)` | stays; 373 gets `teamManager.`; 376-403 go to `Referee.applyModeToRound`, in their place the call |
-| 415-502 | `Events.on(PlayerJoin ...)`, the join list | stays; 450-476 go to `Referee.announceSpectator`, in their place the call |
-| 504-514 | `Events.on(PlayerLeave ...)`, the leave list | stays |
-| 516-534 | `Events.on(TilePreChangeEvent ...)`, `Events.on(TileChangeEvent ...)` | `CoreCapture.install`; in their place the call |
-| 536-574 | `Events.run(Trigger.update ...)` | stays; 559 gets `metrics.` |
-| 576-582 | the six `Events.on` after "After plugin joins" | stay |
-| 584-586 | the line `Loaded. Code revision ...` | stays |
-| 589-608 | `seedBan` | stays |
-| 610-665 | `bootstrap` | stays; no line changes |
-| 667-687 | the comment and `configureWorkerReferee` | `Referee.install`, behind `demoteToSpectator` |
-| 689-717 | the comment and `freeEliminatedDuelTeam` | `Referee`, behind `install`; stays `private` |
-| 719-746 | the comment and `refreshAdvertisedPlayerCount` | `Metrics`, behind `update()`; `public` |
-| 748-777 | `registerClientCommands`, `registerServerCommands` | stay; no line changes |
-| 779-823 | the comment and `generate` | stay; 791 and 801 get the owner's name |
-| 825-866 | both `scheduleConnectedPlayerAssignmentScan` | `TeamManager`, behind `beginRound`; the first `public` |
-| 868-879 | the comment and `handleVictory` | stay; 878 calls `roundEnd.handleRoundVictory(...)` |
-| 881-897 | `handleRoundVictory` | `RoundEnd`, behind `finishExtinction`; `public`, three more parameters |
-| 899-936 | the comment and `reportRoundEnd` | `RoundEnd`, behind it; one more parameter |
-| 938-957 | the comment and `storedPlayerName` | `RoundEnd`, behind it |
-| 959-962 | `assignConnectedPlayersAndRecordStats` | `TeamManager`, behind the two scan methods; `public` |
-| 964-978 | `isLockedOrHeld`, `isDuelSpectator` | stay |
-| 980-991 | `guarded` | stays |
-| 993-1005 | `refreshWorldIndexes` | `EvictTerrainGenerator`, behind `generate`; `public` |
+| 1-76 | `package`, imports | stay. Eleven imports go: `MatchMode` (16), `Players.PlayerNames` (33), `arc.Core` (53), `arc.util.Time`, `mindustry.Vars`, `mindustry.gen.Groups`, `GameOverEvent` (57-60), `TileChangeEvent`, `TilePreChangeEvent` (64, 65), `CoreBlock` (71), `java.util.HashMap` (76, with the empty line 75 above it). Checked by search: each of the eleven is named only in lines that move. The compiler has the last word |
+| 78-79, 1025 | the comment, the class line, the last brace | stay |
+| 81-83 | `CONNECTED_PLAYER_SCAN_INITIAL_DELAY_TICKS`, `..._INTERVAL_TICKS`, `..._ATTEMPTS` | `TeamManager`, behind `TEAM_RANDOM_XOR` (its line 78) |
+| 84-85 | the comment and `ADVERTISED_COUNT_REFRESH_MILLIS` | `Metrics`, behind `INTERVAL_MS` (its line 12) |
+| 87-89 | the comment and `duelWorker` | stay |
+| 91-282 | the 47 parts, `runtime` to `wordFilter` | stay, each in its place; `teamManager` (107) gets three more arguments |
+| 284 | `refreshingWorldIndexes` | `EvictTerrainGenerator`, its first member; `public` |
+| 285 | `connectedPlayerScanSerial` | `TeamManager`, behind `teammateUuidsResolver` (its line 107) |
+| 286-287 | `advertisedPlayerCount`, `advertisedPlayerCountRefreshedAtMillis` | `Metrics`, behind `lastReportMillis` (its line 16) |
+| 289-291 | the comment and `prechanged` | `CoreCapture`, behind `suppressCoreChangeEvents` (its line 88) |
+| 293-597 | `init` | stays; seven places change (309, 351, 383, 386-413, 460-486, 526-544, 569): |
+| 295-306 | `bootstrap()`; `banScreen`, `banMenu`, `warnings`, `playerLock` installed; the lock marker | stay |
+| 308-348 | the role block | stays; 309 `configureWorkerReferee();` becomes the call of `Referee.install` |
+| 335-339 | `Events.on(ConnectPacketEvent ...)`, "vpn prefetch" | stays |
+| 350-374 | `Events.on(WorldLoadEvent ...)` | stays; 351 reads the flag on the generator |
+| 376-423 | `Events.on(PlayEvent ...)` | stays; 383 gets `teamManager.`; 386-413 go to `Referee.applyModeToRound`, in their place the call |
+| 425-512 | `Events.on(PlayerJoin ...)`, the join list | stays; 460-486 go to `Referee.announceSpectator`, in their place the call |
+| 514-524 | `Events.on(PlayerLeave ...)`, the leave list | stays |
+| 526-544 | `Events.on(TilePreChangeEvent ...)`, `Events.on(TileChangeEvent ...)` | `CoreCapture.install`; in their place the call |
+| 546-584 | `Events.run(Trigger.update ...)` | stays; 569 gets `metrics.` |
+| 586-592 | the comment "After plugin joins" and the six `Events.on` under it | stay |
+| 594-596 | the line `Loaded. Code revision ...` | stays |
+| 599-618 | the comment and `seedBan` | stay |
+| 620-681 | `bootstrap` | stays; no line changes |
+| 683-703 | the comment and `configureWorkerReferee` | `Referee.install`, behind `demoteToSpectator` (its line 175) |
+| 705-733 | the comment and `freeEliminatedDuelTeam` | `Referee`, behind `install`; stays `private` |
+| 735-762 | the comment and `refreshAdvertisedPlayerCount` | `Metrics`, behind `update()` (its line 36); `public` |
+| 764-793 | `registerClientCommands`, `registerServerCommands` | stay; no line changes |
+| 795-842 | the comment and `generate` | stay; 807 and 820 get the owner's name, no line between them changes |
+| 844-885 | both `scheduleConnectedPlayerAssignmentScan` | `TeamManager`, behind `beginRound` (its line 154); the first `public` |
+| 887-898 | the comment and `handleVictory` | stay; 897 calls `roundEnd.handleRoundVictory(...)` |
+| 900-916 | `handleRoundVictory` | `RoundEnd`, behind `finishExtinction` (its line 466); `public`, three more parameters |
+| 918-955 | the comment and `reportRoundEnd` | `RoundEnd`, behind it; one more parameter |
+| 957-976 | the comment and `storedPlayerName` | `RoundEnd`, behind it |
+| 978-981 | `assignConnectedPlayersAndRecordStats` | `TeamManager`, behind the two scan methods; `public` |
+| 983-997 | `isLockedOrHeld`, `isDuelSpectator` | stay |
+| 999-1010 | `guarded` | stays |
+| 1012-1024 | `refreshWorldIndexes` | `EvictTerrainGenerator`, behind `generate` (its line 110); `public` |
 
-Not moved and gone: the empty line 376.
+Not moved and gone: the empty line 386. With each moved block goes the
+one empty line that parted it from its neighbour.
 
 ### The lines that change - the whole list
 
 **In the moved text:**
 
-| Lands in | Old lines | Was | Becomes |
+| Lands in | Lines | Was | Becomes |
 |---|---|---|---|
-| `Referee.install` | 672 | `private void configureWorkerReferee() {` | `public void install(TeamManager teamManager, Elimination elimination) {`, and as its first statement the new line `this.teamManager = teamManager;` |
-| | 676 | `duelWorkerReferee::rosterTeammates` | `this::rosterTeammates` |
-| | 683 | `duelWorkerReferee.setStillCompeting(` | `setStillCompeting(` |
-| `Referee.freeEliminatedDuelTeam` | 697; 704 | `duelWorkerReferee.matchMode()`; `duelWorkerReferee.demoteToSpectator(` | without `duelWorkerReferee.` |
-| `Referee.applyModeToRound` | 381; 387; 401 | `duelWorkerReferee.victoryMinimumTeams()`; `duelWorkerReferee.matchMode()`; `duelWorkerReferee.sandbox::addParticipant` | without `duelWorkerReferee.` |
-| | 377-403 | sixteen spaces in front | eight |
-| `Referee.announceSpectator` | 450, 455, 462, 467 | `event.player` | `player` |
-| | 454; 468 | `duelWorkerReferee.matchMode()`; `duelWorkerReferee.isParticipant(` | without `duelWorkerReferee.` |
-| | 450-476 | sixteen spaces in front | eight |
-| `TeamManager` | 825; 959 | `private void` | `public void` |
-| | 961 | `teamManager.assignConnectedPlayers(this::isDuelSpectator, this::isLockedOrHeld);` | `assignConnectedPlayers(scanSpectator, scanLocked);` |
-| `RoundEnd` | 881 | `private void handleRoundVictory(Team winner) {` | `public void handleRoundVictory(Team winner, EvictRuntimeState runtime, ChatLogReporter chatLogReporter, Restart restart) {` |
-| | 890 | `reportRoundEnd(winner);` | `reportRoundEnd(winner, chatLogReporter);` |
-| | 904 | `private void reportRoundEnd(Team winner) {` | `private void reportRoundEnd(Team winner, ChatLogReporter chatLogReporter) {` |
-| | 933 | after 4e `roundEnd.lastVictoryDescription(),` | `lastVictoryDescription(),` |
-| `CoreCapture.install` | 533 | after 4e `coreCapture.handleCoreChange(coreBuild, attrition);` | `handleCoreChange(coreBuild, attrition);` |
-| `Metrics` | 731 | `private void` | `public void` |
-| `EvictTerrainGenerator` | 274; 993 | `private boolean`; `private void` | `public boolean`; `public void` |
+| `Referee.install` | 688 | `private void configureWorkerReferee() {` | `public void install(TeamManager teamManager, Elimination elimination) {`, and as its first statement the new line `this.teamManager = teamManager;` |
+| | 692 | `duelWorkerReferee::rosterTeammates` | `this::rosterTeammates` |
+| | 699 | `duelWorkerReferee.setStillCompeting(` | `setStillCompeting(` |
+| `Referee.freeEliminatedDuelTeam` | 713; 720 | `duelWorkerReferee.matchMode()`; `duelWorkerReferee.demoteToSpectator(` | without `duelWorkerReferee.` |
+| `Referee.applyModeToRound` | 391; 397; 411 | `duelWorkerReferee.victoryMinimumTeams()`; `duelWorkerReferee.matchMode()`; `duelWorkerReferee.sandbox::addParticipant` | without `duelWorkerReferee.` |
+| | 387-413 | the first line has sixteen spaces in front | every line eight spaces fewer |
+| `Referee.announceSpectator` | 460, 465, 472, 477 | `event.player` | `player` |
+| | 464; 478 | `duelWorkerReferee.matchMode()`; `duelWorkerReferee.isParticipant(` | without `duelWorkerReferee.` |
+| | 460-486 | the first line has sixteen spaces in front | every line eight spaces fewer |
+| `TeamManager` | 844; 978 | `private void` | `public void` |
+| | 980 | `teamManager.assignConnectedPlayers(this::isDuelSpectator, this::isLockedOrHeld);` | `assignConnectedPlayers(scanSpectator, scanLocked);` |
+| `RoundEnd` | 900 | `private void handleRoundVictory(Team winner) {` | `public void handleRoundVictory(Team winner, EvictRuntimeState runtime, ChatLogReporter chatLogReporter, Restart restart) {` |
+| | 909 | `reportRoundEnd(winner);` | `reportRoundEnd(winner, chatLogReporter);` |
+| | 923 | `private void reportRoundEnd(Team winner) {` | `private void reportRoundEnd(Team winner, ChatLogReporter chatLogReporter) {` |
+| | 952 | `roundEnd.lastVictoryDescription(),` | `lastVictoryDescription(),` |
+| `CoreCapture.install` | 543 | `coreCapture.handleCoreChange(coreBuild, attrition);` | `handleCoreChange(coreBuild, attrition);` |
+| `Metrics` | 747 | `private void` | `public void` |
+| `EvictTerrainGenerator` | 284; 1012 | `private boolean`; `private void` | `public boolean`; `public void` |
 
-Not in the list on purpose: lines 681 and 685 (after 4e `elimination.`),
-703 and 709 (`teamManager.`) keep their names - in `Referee` these are the
-parameter and the new field. Lines 848 and 960 keep `runtime.` and
-`roundTime.`, both fields of `TeamManager`. Lines 905, 906, 910, 929 and
-932 keep `TeamManager.`, `teamManager.` and after 4e `roundTime.`, all at
-home in `RoundEnd`. Names written out in full
-(`Extinction.players.Players.byUuid`, `Extinction.discord.DiscordFormat`,
-`mindustry.net.Administration.PlayerInfo`) stay written out.
+Not in the list on purpose, each keeps its name:
+
+- lines 692, 697 and 701 (`teamManager.`, `elimination.`, `elimination.`)
+  - in `Referee.install` these are its two parameters;
+- lines 719 and 725 (`teamManager.` in `freeEliminatedDuelTeam`) and line
+  405 (`teamManager.setDuelFfaReducedStartDistance(` in what becomes
+  `applyModeToRound`) - in `Referee` this is the new field;
+- lines 390, 398 and 410 (`roundEnd.`, `elimination.`, `inviteManager.`) -
+  the three parameters of `applyModeToRound`;
+- line 697 `this::freeEliminatedDuelTeam` - `this` is the referee now, and
+  the method has moved with it;
+- lines 867 and 979 (`runtime.`, `roundTime.`), both fields of
+  `TeamManager`; line 874, the scan's own call of
+  `assignConnectedPlayersAndRecordStats();`, which never had a name in
+  front;
+- lines 924, 925, 929, 948 and 951 (`TeamManager.`, `teamManager.`,
+  `roundTime.`), all at home in `RoundEnd`; lines 901 and 906 (`runtime.`)
+  and 915 (`restart.`), now parameters;
+- line 961, `private static String storedPlayerName(`, stays private and
+  static.
+
+Names written out in full (`Extinction.players.Players.byUuid`,
+`Extinction.discord.DiscordFormat`,
+`mindustry.net.Administration.PlayerInfo`) stay written out. The two
+`{@link ...}` in the comment over `refreshAdvertisedPlayerCount` (lines
+741, 742) move as they are; a comment needs no import.
 
 **In the plugin:**
 
-| Line | After 4e | Afterwards |
+| Line | Today | Afterwards |
 |---|---|---|
-| 16, 33, 50, 54-57, 61, 62, 68, 73 | the eleven imports | deleted |
-| 78-83 | four constants, one comment | gone |
-| 99-100 | `new TeamManager(roundTime, hexGrid, coreCapture)` | `new TeamManager(runtime, roundTime, hexGrid, coreCapture, this::isDuelSpectator, this::isLockedOrHeld)` |
-| 273-281 | five fields, one comment | gone |
-| 299 | `configureWorkerReferee();` | `duelWorkerReferee.install(teamManager, elimination);` |
-| 341 | `if (!runtime.autoGenerate \|\| refreshingWorldIndexes) {` | `terrainGenerator.` before the flag |
-| 373 | `scheduleConnectedPlayerAssignmentScan();` | `teamManager.` in front |
-| 376-403 | an empty line, the four switches with their comments | `duelWorkerReferee.applyModeToRound(roundEnd, elimination, inviteManager);` |
-| 450-476 | two messages and the Sandbox notice | `duelWorkerReferee.announceSpectator(event.player);` |
-| 516-534 | the two `Events.on` | `// A core that falls: CoreCapture listens to the two tile events around it.` and `coreCapture.install(attrition);` |
-| 559 | `refreshAdvertisedPlayerCount();` | `metrics.` in front |
-| 791 | `refreshWorldIndexes();` | `terrainGenerator.` in front |
-| 801 | `assignConnectedPlayersAndRecordStats();` | `teamManager.` in front |
-| 878 | `handleRoundVictory(winner);` | `roundEnd.handleRoundVictory(winner, runtime, chatLogReporter, restart);` |
-| 667-746, 825-866, 881-962, 993-1005 | the moved methods | gone |
+| 16, 33, 53, 57-60, 64, 65, 71, 75-76 | the eleven imports, one empty line | deleted |
+| 81-86 | four constants, one comment, one empty line | gone |
+| 107 | `private final TeamManager teamManager = new TeamManager(roundTime, hexGrid, coreCapture);` | two lines, as its neighbours are written: `private final TeamManager teamManager =` and, twelve spaces in, `new TeamManager(runtime, roundTime, hexGrid, coreCapture, this::isDuelSpectator, this::isLockedOrHeld);` |
+| 283-291 | an empty line, four fields, an empty line, the comment and `prechanged` | gone |
+| 309 | `configureWorkerReferee();` | `duelWorkerReferee.install(teamManager, elimination);` |
+| 351 | `if (!runtime.autoGenerate \|\| refreshingWorldIndexes) {` | `terrainGenerator.` before the flag |
+| 383 | `scheduleConnectedPlayerAssignmentScan();` | `teamManager.` in front |
+| 386-413 | an empty line, the four switches with their comments | `duelWorkerReferee.applyModeToRound(roundEnd, elimination, inviteManager);` |
+| 460-486 | two messages and the Sandbox notice | `duelWorkerReferee.announceSpectator(event.player);` |
+| 526-544 | the two `Events.on` | `// A core that falls: CoreCapture listens to the two tile events around it.` and `coreCapture.install(attrition);` |
+| 569 | `refreshAdvertisedPlayerCount();` | `metrics.` in front |
+| 807 | `refreshWorldIndexes();` | `terrainGenerator.` in front |
+| 820 | `assignConnectedPlayersAndRecordStats();` | `teamManager.` in front |
+| 897 | `handleRoundVictory(winner);` | `roundEnd.handleRoundVictory(winner, runtime, chatLogReporter, restart);` |
+| 683-762, 844-885, 900-981, 1012-1024 | the moved methods | gone |
 
-No other line of the plugin changes: none in `bootstrap()`, `seedBan`, the
-two registrations, `guarded`, the leave list, the join list outside
-450-476, the update trigger but 559, the six lines after "After plugin
-joins".
+That is thirteen lines the diff of the plugin shows as added. No other
+line of the plugin changes: none in `bootstrap()`, `seedBan`, the two
+registrations, `guarded`, the leave list, the join list outside 460-486,
+the update trigger but 569, `generate()` but 807 and 820, the six lines
+after "After plugin joins".
 
 ### The files afterwards
 
-A comment that starts with `// line` stands for that text of the old
-plugin and is not typed; every other comment is typed as it stands. In
-`Referee` the four pieces do not stand in the plugin's order but where a
-reader meets them: start-up, a `PlayEvent`, a join.
+A comment that starts with `// line` stands for that text of the plugin
+and is not typed; a comment that starts with `// behind` says where the
+piece goes, in the line numbers of the file it goes into, and is not typed
+either; every other comment is typed as it stands. In `Referee` the four
+pieces do not stand in the plugin's order but where a reader meets them:
+start-up, a `PlayEvent`, a join.
+
+Small things, so that nothing is left to decide. A new import goes to the
+end of the block of its kind - the plugin's own classes, `arc`,
+`mindustry` -; putting imports in order is step 5. A moved or new method,
+with its comment, is parted from the member in front of it by one empty
+line. Constants and fields go directly under the line named: the three
+scan constants under `TEAM_RANDOM_XOR`, the two lines 84-85 under
+`INTERVAL_MS`, the two counters under `lastReportMillis`. Three get an
+empty line in front, because a comment begins them: the field of
+`Referee`, the scan's fields in `TeamManager`, `prechanged` in
+`CoreCapture`. The generator's flag gets one behind it.
 
 **`Referee`.** New imports: `Extinction.round.Elimination`,
-`InviteManager`, `RoundEnd`, `TeamManager`. The constructor stays without
-parameters: two tests build one.
+`InviteManager`, `RoundEnd`, `TeamManager`. `MatchMode`, `PlayerNames`,
+`Groups`, `Player`, `Team` and `Predicate` are imported already. The
+constructor stays without parameters: two tests build one.
 
 ```java
     // behind stillCompeting (line 77)
@@ -4687,39 +4755,41 @@ parameters: two tests build one.
     private TeamManager teamManager;
 
     // behind demoteToSpectator (line 175)
-    // lines 667-671: the comment
+    // lines 683-687: the comment
     public void install(TeamManager teamManager, Elimination elimination) {
         this.teamManager = teamManager;
 
-        // lines 673-686: two comments, three statements
+        // lines 689-702: two comments, three statements
     }
 
-    // lines 689-717: the comment and freeEliminatedDuelTeam
+    // lines 705-733: the comment and freeEliminatedDuelTeam
 
     // behind begin() (line 197)
     // Every PlayEvent on a match server: what the mode, known since the handshake, decides about the round.
     public void applyModeToRound(RoundEnd roundEnd, Elimination elimination, InviteManager inviteManager) {
-        // lines 377-403
+        // lines 387-413
     }
 
     // behind welcomeSpectator (line 256)
     // Said once the join is handled, after welcomeSpectator's line; a Sandbox's players hear that a guest is watching.
     public void announceSpectator(Player player) {
-        // lines 450-476
+        // lines 460-486
     }
 ```
 
 **`TeamManager`.** New imports: `Extinction.map.EvictRuntimeState`,
-`arc.util.Time`. Lines 78-80 behind `TEAM_RANDOM_XOR`; lines 825-866 and
-959-962 behind `beginRound`, before the comment of `assignConnectedPlayers`.
+`arc.util.Time`; `Log`, `Player` and `Predicate` are there. Lines 81-83
+behind `TEAM_RANDOM_XOR` (line 78); lines 844-885 and 978-981 behind
+`beginRound` (line 154), before the comment of `assignConnectedPlayers`.
+The constructor of today (lines 109-113) becomes the one below.
 
 ```java
-    // behind teammateUuidsResolver
+    // behind teammateUuidsResolver (line 107)
     // The scan for connected players: generation's switch, and whom it leaves out - the plugin decides that by role.
     private final EvictRuntimeState runtime;
     private final Predicate<Player> scanSpectator;
     private final Predicate<Player> scanLocked;
-    // line 275: connectedPlayerScanSerial
+    // line 285: connectedPlayerScanSerial
 
     public TeamManager(
             EvictRuntimeState runtime,
@@ -4740,32 +4810,39 @@ parameters: two tests build one.
 
 **`RoundEnd`.** New imports: `Extinction.discord.chatlog.ChatLogReporter`,
 `Extinction.map.EvictRuntimeState`, `Extinction.server.Restart`,
-`arc.Events`, `mindustry.game.EventType.GameOverEvent`. Lines 881-957, in
-that order, between `finishExtinction` and the comment of `pinNextMap`. No
-new field, no setter; the constructor and `victoryHandler` are not touched.
+`arc.Events`, `mindustry.game.EventType.GameOverEvent`; `Log`, `Vars`,
+`Team` and `Player` are there. Lines 900-976, in that order, between
+`finishExtinction` (ends in line 466) and the comment of `pinNextMap`
+(line 468). No new field, no setter; the constructor, `victoryHandler` and
+its three `victoryHandler.get(winner)` lines (301, 398, 465) are not
+touched.
 
 **`CoreCapture`.** New imports: `arc.Events`,
 `mindustry.game.EventType.TileChangeEvent`, `TilePreChangeEvent`,
 `mindustry.world.blocks.storage.CoreBlock` - beside the import of
 `CoreBlock.CoreBuild` that is there: the moved text writes
-`CoreBlock.CoreBuild`. Lines 279-281 behind `suppressCoreChangeEvents`.
+`CoreBlock.CoreBuild`. `java.util.HashMap` is there. Lines 289-291 behind
+`suppressCoreChangeEvents` (line 88). The moved lines keep their eight
+spaces.
 
 ```java
-    // behind setRoundEnd
+    // behind setRoundEnd (line 101)
     // The two tile events around a core that falls: noted without health before the change, handed on after it.
     public void install(Attrition attrition) {
-        // lines 516-534
+        // lines 526-544
     }
 ```
 
-**`Metrics`.** New import: `arc.Core`. Line 1 becomes `// Player counts on
-the hub: one log line a minute, and the count the server list shows.`
-Lines 81-82 behind `INTERVAL_MS`, 276-277 behind `lastReportMillis`,
-719-746 behind `update()`.
+**`Metrics`.** New import: `arc.Core`; `Time` and `Groups` are there. Line
+1 becomes `// Player counts on the hub: one log line a minute, and the
+count the server list shows.` Lines 84-85 behind `INTERVAL_MS` (line 12),
+286-287 behind `lastReportMillis` (line 16), 735-762 behind `update()`
+(line 36).
 
 **`EvictTerrainGenerator`.** New imports: `arc.Events`,
-`mindustry.game.EventType.WorldLoadEvent`. Line 274 as the first member of
-the class, lines 993-1005 behind `generate` (line 110), before `logStatus`.
+`mindustry.game.EventType.WorldLoadEvent`; `Log` is there. Line 284 as the
+first member of the class, in front of the comment of `generate` (line
+31); lines 1012-1024 behind `generate` (line 110), before `logStatus`.
 
 **The plugin,** the three places where a block becomes a call:
 
@@ -4812,11 +4889,12 @@ No holder class, no new setter, no line in `bootstrap()`, no field moved.
 
 ### The orders
 
-Each list is the order after step 4e and the order after step 4f: they are
-the same list. Where 4f changes the words of an entry, both are given.
+Each list is the order of today and the order after step 4f: they are the
+same list. Where 4f changes the words of an entry, both are given. All
+seven were read again in the commit of 4e-2.
 
 **1. The fields - the order in which the parts are built.** No field moves,
-none is new; five plain values behind the last part go (lines 274-281).
+none is new; five plain values behind the last part go (lines 284-291).
 
 | # | Part | Registers when built |
 |---|---|---|
@@ -4842,8 +4920,8 @@ none is new; five plain values behind the last part go (lines 274-281).
 
 No constructor registers an event, a chat filter, an action filter, a
 command gate or a packet handler. The numbers were read on a running
-server (the jar of step 4d); 4e keeps them, because it moves no part that
-registers a menu. No moved line names `Dialogs`.
+server, on the jar of step 4d and again on the jar of 4e-2: the same. No
+moved line names `Dialogs`.
 
 **2. `init`, first line to last.** The game has built the fields and
 called the two command registrations before; neither changes.
@@ -4857,7 +4935,7 @@ called the two command registrations before; neither changes.
 | 5 | `banMenu.freeze.install()`, `mutes.install()`, `chatLogCapture.suppress(...)`, `chatLogCapture.installChatFilter()`, `wordFilter.install()` | yes | yes |
 | 6 | `duelWorkerReferee.setPlaytimeSource(...)`, `duelChat.installChatFilter()` | - | yes |
 | 7 | `leaderboard.setEloChangeListener(...)` | yes | - |
-| 8 | `Rules.apply()`, then the six lines of 4e that close the round's circle | yes | yes |
+| 8 | `Rules.apply()`, then the six lines that close the round's circle (675-680) | yes | yes |
 | 9 | `banScreen.install()`, `banMenu.install()`, `warnings.install()`, `playerLock.install()`, `chatLogCapture.setLockMarker(...)` | yes | yes |
 | 10 | `configureWorkerReferee();` - **4f: `duelWorkerReferee.install(teamManager, elimination);`** - then `workerBans.install()` | - | yes |
 | 11 | `WorkerFolder.refreshJars()`, `RoundEnd.pinNextMap()`, `discordStatus.start()`, `bans.install()`, `vpnScan.start()`, `Events.on(ConnectPacketEvent)`, `chatLogReporter.start()`, `discordModCommands.start()` | yes | - |
@@ -4948,7 +5026,11 @@ Entries 6 and 8 stay two calls with `restart.update()` between them.
 | 14 | every 15 ticks, 120 times | the scan: stops when generation is off, a newer scan was started or the attempts are used up; else entry 7 |
 
 Console `oregen gen` runs entries 3 to 8 with `generate(seed, true)` and
-nothing else.
+nothing else. It is the one case in which players are connected while
+`generate()` runs: at a round change the game has emptied its player list
+before the world loads, so entry 7 meets nobody and the scan of entry 14
+does the work. No scene of the round proof regenerates in place - see
+"Built before 4f", item 3.
 
 **7. A join, a leave, and the stage names.** The 19 `guarded(...)` calls
 and their 18 names are log text; all stay in the plugin, untouched: `vpn
@@ -4978,14 +5060,14 @@ join") before `Spectating this match. ...` (the moved text), as today.
 
 | Piece | Where the role is decided today | Afterwards |
 |---|---|---|
-| the team rules at start-up | `if (duelWorker)` in `init`, line 298 | the same line; the call inside it changes its name |
-| the four switches at `PlayEvent` | `if (duelWorker)`, line 375 | the same line; one call inside it |
+| the team rules at start-up | `if (duelWorker)` in `init`, line 308 | the same line; the call inside it changes its name |
+| the four switches at `PlayEvent` | `if (duelWorker)`, line 385 | the same line; one call inside it |
 | freeing a knocked-out team | it is only the handler `configureWorkerReferee` sets | only the handler `install` sets; on a hub `Referee.teamManager` stays empty and nothing reads it |
-| the spectator's greeting | `duelWorker && !isParticipant`, lines 444-447 | the same lines |
-| the server-list count | `if (!duelWorker)` in the update trigger, line 558 | the same line |
-| a victory | `if (duelWorker)` in `handleVictory`, line 873 | the same line; the hub arm calls `RoundEnd` |
+| the spectator's greeting | `duelWorker && !isParticipant`, lines 454-457 | the same lines |
+| the server-list count | `if (!duelWorker)` in the update trigger, line 568 | the same line |
+| a victory | `if (duelWorker)` in `handleVictory`, line 892 | the same line; the hub arm calls `RoundEnd` |
 | the round-end report | reached from the hub arm only | the same |
-| whom the scan leaves out | `!duelWorker &&` (966), `duelWorker &&` (975) | the same lines |
+| whom the scan leaves out | `!duelWorker &&` (985), `duelWorker &&` (994) | the same lines |
 | the scan, the tile events, the world indexes | both roles | both roles |
 
 A match server and a hub each run the statements they ran, in the order
@@ -5002,16 +5084,47 @@ they ran them.
   nine `test-*.ps1` stay nine.
 - `plugin.json` keeps `"main": "Extinction.EvictMapPlugin"`; the startup
   line keeps its place and its text.
-- `restructure/maps.ps1` and `tests/round/drive.js` find the plugin's parts
-  through its fields: the 47 parts keep their names. `drive.js` also looks
-  for a field of state by its name in every part, and for a question by
-  the name of a public method. No name of this step may be one of them;
-  those chosen here are not (`teamManager` in `Referee`; `runtime`,
-  `scanSpectator`, `scanLocked`, `connectedPlayerScanSerial`; `prechanged`;
-  the two `advertised...`; `refreshingWorldIndexes`; `install`,
-  `applyModeToRound`, `announceSpectator`, `handleRoundVictory`). The round
-  proof says `in 2 places` or `not-found` and fails if one ever is.
-- No doc names a moved method. `CLAUDE.md` names the plugin file; step 6.
+- `restructure/maps.ps1`, `tests/round/drive.js` and the addition to the
+  server check find the plugin's parts through its fields: the 47 parts
+  keep their names and their order.
+- **What the round proof looks for by name** (step 4e, "Where a name is
+  looked for"): a field of state in every part *and in every object of a
+  class of `Extinction.round` it can reach from the plugin object* -
+  through fields of the plugin's own classes, what a lambda holds
+  included; a question as a public method of a part. No name of this step
+  may be one of them, and none is: the new fields are `teamManager` in
+  `Referee`; `runtime`, `scanSpectator`, `scanLocked`,
+  `connectedPlayerScanSerial` in `TeamManager`; `prechanged` in
+  `CoreCapture`; the two `advertised...` in `Metrics`;
+  `refreshingWorldIndexes` in the generator. The methods that are new or
+  become public are `install` (twice), `applyModeToRound`,
+  `announceSpectator`, `handleRoundVictory`,
+  `scheduleConnectedPlayerAssignmentScan`,
+  `assignConnectedPlayersAndRecordStats`, `refreshAdvertisedPlayerCount`,
+  `refreshWorldIndexes`. Each was held against the 33 field names and 19
+  questions in `drive.js`. A clash reads `in 2 places` and fails the
+  scene.
+- **The proof also counts the objects of each round class.** 4f builds
+  none: `Referee.teamManager` is the plugin's `teamManager`, handed over,
+  and the two tests in `TeamManager` are method references that hold the
+  plugin object, as `this::handleVictory` in `RoundEnd` does today. The
+  line `state objects of the round:` keeps reading `no class has more than
+  one`, in all 101 states.
+- **4f changes no file of `tests/round/`.** The first ten characters `git
+  hash-object` gives, today and after 4f: `2d5c7d3d62` `drive.js`,
+  `52c08f1632` `compare.ps1`, `72de078b5e` `scenes/hub-round.js`,
+  `734590aad3` `scenes/hub-extinction.js`, `b948bd479d`
+  `scenes/match-1v1.js`, `ca5c984b56` `scenes/match-ffa.js`, `7f3e4150fc`
+  `scenes/match-teams.js`, `089e3227fa` `scenes/match-sandbox.js`. A scene
+  that differs is a finding about the jar. Nothing ordered under "Built
+  before 4f" touches the folder either. Whoever changes a file there
+  later changes what a transcript holds: these eight values, the three
+  quoted in step 4e and the six line counts of the transcripts are then
+  written anew, after the old jar has played itself three times with the
+  same bytes.
+- No doc names a moved method (searched: `docs/`, `CLAUDE.md`,
+  `README.md`, `tests/`, `check.sh`). `CLAUDE.md` names the plugin file;
+  step 6.
 
 ### Expected differences
 
@@ -5022,40 +5135,63 @@ None.
   text and no number. The crown in the report and the globe in
   `generate()` are texts: an editor that saves the file in another
   encoding shows up here.
-- `smoke-before.txt`: no command is touched. With the addition below,
-  frozen from the jar of step 4e: no line either - it is written so.
+- `smoke-before.txt`, as step 4f-0 froze it, 173 lines: no line. No
+  command is touched, and the 78 lines about start-up are written so that
+  4f leaves them alone - a listener of the plugin is the one word
+  `plugin`, whichever class registers it. 4f does not touch
+  `restructure/smoke.ps1` or the list.
 - `maps-before.txt`: no line; `maps.ps1` needs no change.
 - The round proof: `PASS`, six scenes, against the jar of step 4d as in
-  step 4e.
+  step 4e, and the lines it printed for 4e-2: `has no Elimination` for the
+  old jar, `has Elimination` for the new, `ok` with 3620, 1756, 347, 655,
+  397 and 422 lines.
 - **Not in any list:** a stack trace names `CoreCapture`, `TeamManager`,
   `Referee`, `RoundEnd` where it named the plugin.
 
 ### What proves it
 
+**Built before 4f - four decisions.** Taken on 2026-11-29, with 4e-2
+committed. One thing is built; three are not, and for each of those this
+plan says what stands in its place.
+
+| # | What | Decision | Written out |
+|---|---|---|---|
+| 1 | what start-up leaves behind, read off a booted hub and a booted match server: `order.txt` in `restructure/smoke.ps1` | **built**, as step 4f-0, a commit of its own | "Step 4f-0", below the table of checks |
+| 2 | one word more in the round proof: `serverListCount=` in the `game:` line of `tests/round/drive.js` | **not built** | "Not built, and what stands in its place", item 2 |
+| 3 | a scene step that regenerates in place: console `oregen gen <seed>` with players connected, after a team is out | **not built** | the same, item 3 |
+| 4 | the helper stops a scene at its first step once a field of state is found in two places | **left as it is** | the same, item 4 |
+
+So nothing under `tests/round/` changes before 4f or in it, and no `git
+hash-object` value this plan quotes moves ("Callers, tests, docs").
+
+**What each check sees of this step.** "Comparison 1, 2, 3" are those of
+"What the Reviewer compares"; "the order lines" are the 78 lines of step
+4f-0.
+
 | Order or piece | A mistake is noticed by | Not seen by any check; what then |
 |---|---|---|
-| 1 the fields: the order, what each registers | the build, when a part is used above its line. Nothing else today | the addition below: the `parts` line and the menu numbers. By reading: the diff shows one changed line between 88 and 272 |
-| 2 `init`, first line to last | the server check: both roles boot and list their commands; the round proof: both roles play | two lines exchanged that do not need each other. The addition sees what the order leaves behind - filters, gates, listeners; by reading: the diff of `init` has the seven places and no other |
-| 3 chat filters, action filters, command gates, packet handlers | nothing: every test arms one feature by itself, none the plugin's order | the addition: four kinds of line, for each role |
-| 4 the listeners: which, how many, on which role | the round proof: a scene stalls or reads differently when one is missing | one registered twice, or on the wrong role where no scene shows it: the addition, by count and place. Which of the plugin's own listeners of one event comes first (`PlayerJoin`, `PlayerLeave`, `ConnectPacketEvent` on the hub): nothing - by reading: lines 288, 325-329 and 576-582 are not in the diff |
-| 5 inside the update trigger | nothing sees an order inside one tick | by reading: one changed line, 559, still the first of the hub block and still its own call |
-| 6 a new round | the round proof: the log lines in order (`World loaded.`, the sync line, `Rebuilt ...`, `Team round initialized.`, `Done.`, `Scheduled ...`), the state after it, every player noted again after a reload; the maps list: the same map by world load and through the console, `lastSeed` in the status lines | the chat mirror's line, which is not touched |
+| 1 the fields: the order, what each registers | the build, when a part is used above its line; the order lines: `parts in the order they are built` and the 19 menu numbers, on both roles | - . By reading: the diff shows line 107 and no other between 91 and 282 |
+| 2 `init`, first line to last | the server check: both roles boot and list their commands; the round proof: both roles play, and the start-up block of every scene holds the plugin's start-up log lines in their order, 17 on the hub and 15 on a match server; the order lines: what the order leaves behind - filters, gates, listeners | two lines exchanged that log nothing, register nothing and do not need each other. Comparison 3 prints the calls of `init` in the order of the file; by reading: the diff of `init` has the seven places and no other |
+| 3 chat filters, action filters, command gates, packet handlers | the order lines: four kinds of line, for each role. No test does: every test arms one feature by itself | - |
+| 4 the listeners: which, how many, on which role | the round proof: a scene stalls or reads differently when one is missing; the order lines: one registered twice, or on the wrong role, by count and place | which of the plugin's own listeners of one event comes first (`PlayerJoin`, `PlayerLeave`, `ConnectPacketEvent` on the hub) - each reads `plugin`. Comparison 3; by reading: lines 298, 335-339 and 586-592 are not in the diff |
+| 5 inside the update trigger | nothing that runs sees an order inside one tick | comparison 3 prints the trigger's calls with the two role tests among them; by reading: one changed line, 569, still the first of the hub block and still its own call |
+| 6 a new round | the round proof: the log lines in order (`World loaded.`, the sync line, `Rebuilt ...`, `Team round initialized.`, `Done.`, `Scheduled ...`) - for the first round in the start-up block of all six scenes, for rounds 2 and 3 in `hub-round` steps 41 and 46 and `hub-extinction` steps 11 and 16; the state after each; every player noted again after a reload (steps 42, 47; 12, 17), the locked account among them, which is where the scan's two tests show. The maps list: the same map by world load and through the console, `lastSeed` in the status lines | the scan inside `generate()` meeting a player: no scene regenerates in place, so a list of `generate()` with the scan or `elimination.beginRound()` in another place passes the proof. Comparison 3 prints that list; by reading: `generate()` has two changed lines, 807 and 820. The chat mirror's line is not touched |
 | 7 the join and leave lists | the round proof: what every player reads, in order; the 18 stage names: the texts list | - |
-| the team rules, freeing a team, the greeting | the round proof, four match scenes: the six switches in the state, a wiped team as spectators (`match-ffa`), both greetings in their order and what a Sandbox's owner reads (`match-ffa`, `match-sandbox`); on the hub both handlers stay `null` | - |
-| the hub's victory | the round proof: the line `Round winner: ...`, then its `GameOverEvent` listener with the sentence and the two flags, then the next round | the report's text in Discord and `restart.onRoundEnded()`: nothing. The texts list holds the report's strings; by reading: `reportRoundEnd`, 38 lines, two of them changed, and the five statements of `handleRoundVictory` in their order |
-| the core-change detector | the round proof: every capture and every step with a core at no health | registered twice - nothing follows from it: the addition |
-| the world indexes | the round proof: the `Rebuilt ...` line in its place; without the rebuild no team finds its cores. A flag the listener cannot see ends in a stack overflow at the first world load | - |
-| the server-list count | nothing, and nothing ever did | by reading: moved whole, one caller, inside the hub block. One word more in the round proof would close it, see below |
+| the team rules, freeing a team, the greeting | the round proof, four match scenes: the six switches in the start-up state and after every step; a wiped team as spectators and what its player reads (`match-ffa`); both greetings in their order (`match-1v1`, `match-ffa`) and what a Sandbox's owner reads (`match-sandbox`); in the hub scenes `teammateUuidsResolver` and `duelEliminationHandler` stay `null` | the third thing `install` sets, `setStillCompeting`: no scene lets a player leave who is out and still on the roster. Comparison 1 prints a lost line; the Reviewer reads the three statements |
+| the hub's victory | the round proof: the line `Round winner: ...`, then its `GameOverEvent` listener with the sentence and the two flags, then the next round (`hub-round` 41 and 45, `hub-extinction` 10 and 15) | the report's text in Discord and `restart.onRoundEnded()`: nothing. The texts list holds the report's strings; by reading: `reportRoundEnd`, 38 lines, two of them changed, and the five statements of `handleRoundVictory` in their order |
+| the core-change detector | the round proof: every capture and every step with a core at no health; the order lines: registered twice, from which nothing else follows | - |
+| the world indexes | the round proof: the `Rebuilt ...` line in its place, in every start-up block; without the rebuild no team finds its cores. A flag the listener cannot see ends in a stack overflow at the first world load | - |
+| the server-list count | nothing that runs, and nothing ever did | comparison 3: the call stands between `if (!duelWorker)` and `restart.update(`; comparison 1: the method lost no line; the texts list holds `"totalPlayers"`. By reading: moved whole, one caller |
 
-**An addition to the server check - worth it, and cheap.** Orders 1 to 4
-are what start-up leaves behind, and it can be read off a booted server.
-`restructure/smoke.ps1` runs one more console line on the hub and on the
-match server, behind the fingerprint, and puts what it writes
-(`order.txt`) into its report behind the two "commands in the order they
-are registered" lines, every line with `hub: ` or `match server: ` in
-front; it stops when a log lacks `__ORDER__`. The line is `js `, then
-this script joined into one line (no line comment in it, every statement
-ends in `;`, no single quote, so it stands in a PowerShell string as it is):
+**Step 4f-0 - what start-up leaves behind joins the server check.**
+Orders 1 to 4 can be read off a booted server. `restructure/smoke.ps1`
+runs one more console line on the hub and on the match server and puts
+what it writes (`order.txt`) into its report, every line with `hub: ` or
+`match server: ` in front; it stops when a log lacks `__ORDER__`. The line
+is `js `, then this script, its 31 lines joined into one with nothing
+between them (no line comment in it, every statement ends in `;`, no
+single quote, so it stands in a PowerShell string in single quotes as it
+is):
 
 ```js
 (function(){
@@ -5100,11 +5236,17 @@ new Fi("order.txt").writeString(out.join("\n"));Log.info("__ORDER__ "+out.length
 | `parts in the order they are built:` | the fields of the plugin object that hold one of its own classes, by name, in the order they are declared | order 1 |
 | `menu number <part>.<field> = N` | every `int` field ending in `Id` of each part and of the helpers it holds itself; `Dialogs.INFO_MENU` | order 1: who registered a menu when; `Dialogs` used earlier than today |
 
-Tried on the jar of step 4d, game version v157.4, Java 17, on a hub and on
-a match server two folders deep: 40 and 38 lines, the same in a second
-run, and the same again behind `host` (of a built-in map, where generation
-is refused). **Not tried** inside `smoke.ps1` itself, behind a generated
-map; the frozen list settles what stands there. The hub gave:
+**Tried by the Chef on the jar of 4e-2** (`05cbb61`, built from `git
+archive` outside the working tree; game version v157.4, once on the
+system's Java 17 and once on VSCode's Java 25), in a copy of `smoke.ps1`
+changed as ordered below, so behind a generated map on both servers: the
+hub writes 40 lines, the match server 38; the same in the second run and
+from the match server's reused folder; the other 95 lines of the report
+are those of `smoke-before.txt` today. The script
+fits the tree after 4e-2 as it stands: the new part `elimination` and the
+plugin's own `coreCapture` show in the `parts` line and nowhere else, no
+round class has a field the menu search picks up, and `TeamColors` was
+never a part. The hub's 40 lines, without the `hub: ` in front:
 
 ```text
 chat filters, first asked first: mindustry.net.Administration > Extinction.bans.BanFreeze > Extinction.moderation.Mutes > Extinction.discord.chatlog.ChatLogCapture > Extinction.moderation.WordFilter > Extinction.vpn.PlayerLock
@@ -5127,26 +5269,116 @@ event TileChangeEvent: mindustry.core.World mindustry.ai.BlockIndexer mindustry.
 event TilePreChangeEvent: mindustry.ai.BlockIndexer mindustry.ai.Pathfinder mindustry.game.FogControl plugin
 event WorldLoadEvent: mindustry.core.World mindustry.async.AsyncCore mindustry.ai.WaveSpawner mindustry.ai.BlockIndexer mindustry.ai.Pathfinder mindustry.ai.ControlPathfinder mindustry.game.FogControl mindustry.core.Logic mindustry.server.ServerControl plugin
 event trigger update: 4 listeners
+parts in the order they are built: runtime playerDb playtime storedPlayers leaderboard matchHistory adminSync roundTime hexGrid coreCapture teamManager elimination duelWorkerReferee duelChat attrition inviteManager roundEnd extinctionWave fullAssault trainingRestart chatLogReporter chatLogFile chatLogCapture matches metrics matchmaking spectateMenu history banMenu terrainGenerator restart discordStatus banLog mutes warnings playerStats vpnScan playerLock lockGate freeMenu banScreen bans evasion remoteBan discordModCommands workerBans wordFilter
+menu number matchmaking.challenges.selectionMenuId = 0
+menu number matchmaking.challenges.challengeMenuId = 1
+menu number matchmaking.drafts.pickMenuId = 2
+menu number matchmaking.drafts.inviteMenuId = 3
+menu number matchmaking.modeMenuId = 4
+menu number matchmaking.teamCountMenuId = 5
+menu number spectateMenu.viewMenuId = 6
+menu number history.pickerMenuId = 7
+menu number history.historyMenuId = 8
+menu number banMenu.pickerMenuId = 9
+menu number banMenu.reasonInputId = 0
+menu number mutes.pickerId = 10
+menu number warnings.pickerId = 11
+menu number warnings.reasonId = 1
+menu number warnings.warningId = 12
+menu number playerStats.pickerMenuId = 13
+menu number freeMenu.pickerMenuId = 14
+menu number freeMenu.confirmMenuId = 15
+menu number Dialogs.INFO_MENU = 16
 ```
 
-then the `parts` line and the 19 menu numbers of order 1. The match
-server differs in four lines: `Extinction.matches.worker.MatchChat` stands
-between `WordFilter` and `PlayerLock`; `ConnectPacketEvent` has one
-`plugin`; the two unban events are missing.
+The match server's 38 lines are these but for four: in `chat filters`
+`Extinction.matches.worker.MatchChat` stands between `WordFilter` and
+`PlayerLock`; `event ConnectPacketEvent` has one `plugin`; the lines of
+`PlayerIpUnbanEvent` and `PlayerUnbanEvent` are missing.
 
-- **When it is built.** After step 4e-2 is committed and before 4f starts;
-  `smoke-before.txt` is written anew from that jar, and 4f must give the
-  same file. Its `parts` line then reads `runtime playerDb playtime
-  storedPlayers leaderboard matchHistory adminSync roundTime hexGrid
-  coreCapture teamManager elimination duelWorkerReferee duelChat attrition
-  inviteManager roundEnd extinctionWave fullAssault trainingRestart
-  chatLogReporter chatLogFile chatLogCapture matches metrics matchmaking
-  spectateMenu history banMenu terrainGenerator restart discordStatus
-  banLog mutes warnings playerStats vpnScan playerLock lockGate freeMenu
-  banScreen bans evasion remoteBan discordModCommands workerBans
-  wordFilter`. Built earlier, that one line changes in 4e-1 and again in
-  4e-2 on both servers, and the plan of 4e, which says "none", does not
-  count on it.
+**What the Coder of 4f-0 changes - three files under `restructure/`,
+nothing under `src/` or `tests/`.** Line numbers are those of
+`restructure/smoke.ps1` today, 162 lines.
+
+1. *Another jar than the built one.* Line 8 gets a fourth parameter,
+   `[string]$Plugin = ''`. Line 18 becomes `if (-not $Plugin) { $Plugin =
+   Join-Path $repo 'build/libs/EvictMapGenerator.jar' }`; line 19 stays;
+   behind it the new line `$Plugin = (Resolve-Path -LiteralPath
+   $Plugin).Path`. PowerShell does not tell `$Plugin` from `$plugin`, so
+   every later line reads the same variable and none of them changes. The
+   comment at the top gets, behind line 7, `#   pwsh restructure/smoke.ps1
+   -Plugin <jar> -Out <file>     another jar than build/libs: a wrong one,
+   or an older commit's`. Without this the wrong jars below cannot be
+   tried without overwriting the built one.
+2. *The line.* Behind `$fingerprint` (line 65): a comment, `# What
+   start-up left behind: filters, gates, packet handlers, listeners, the
+   parts in build order, menu numbers. One line per fact.`, then `$order =
+   'js ...'` with the script above in it, taken from this plan as it
+   stands. And a function `Read-Order([string]$folder, [string]$log,
+   [string]$who)`: it throws ``"No start-up order in $folder.`n$log"`` when
+   the log has no `__ORDER__ \d+`, and returns the lines of
+   `$folder/order.txt`, each with `"${who}: "` in front.
+3. *The hub.* In line 82 `$order` becomes the last entry of the list,
+   behind `$fingerprint`. Behind line 85: `$hubOrder = Read-Order $hub
+   $hubLog 'hub'`.
+4. *The match server.* In line 124 `$order` becomes the last entry of
+   `$matchCommands`, behind `$transfer`. Behind line 129: `$matchOrder =
+   Read-Order $match $matchLog 'match server'`. Behind line 135 the second
+   start is read the same way into `$againOrder`, and the script throws
+   ``"The reused match server started up differently.`n..."`` with those
+   lines when the two lists are not the same text.
+5. *The report.* Between the loop of lines 155 to 158 and line 159:
+   `$report += $hubOrder`, then `$report += $matchOrder`. The lines the
+   script prints at its end (161, 162) stay as they are.
+6. *The comment at the top* gets one more line behind line 4: `#   - what
+   start-up left behind on both servers: chat filters, action filters,
+   command gates, packet handlers, the listeners of each event, the
+   plugin's parts in build order, the menu numbers.`
+
+`restructure/verify.sh`: line 53 becomes `ok "boots; same commands, same
+map, same start-up order"`, line 55 `bad "boots, but commands, map or
+start-up order differ - '<' before, '>' now:"`, and line 56 gets `| cut
+-c1-220` behind `head -40 "$OUT/smoke.diff"`, as the two checks below it
+have: the `parts` line is over 550 characters long.
+
+`restructure/smoke-before.txt` is written anew, from the jar built of the
+commit of 4e-2 with nothing under `src/` changed: `./gradlew jar`, then
+`pwsh -NoProfile -File restructure/smoke.ps1 -Out
+restructure/smoke-before.txt`.
+
+**What a right run prints.** On the console what it prints today: the
+five lines about the maps and `PASS: hub and match server booted, leftover
+patch removed, world transferred, 88 commands listed. Logs: ...`. The
+file has 173 lines where it had 95: lines 1 to 7 as today; 8 to 47 the
+hub's 40 lines above, each with `hub: ` in front; 48 to 85 the match
+server's 38, each with `match server: ` in front; 86 to 173 the 88
+commands, sorted, as today. Three runs on the same jar give the same file.
+`grep -vE '^(hub|match server): ' restructure/smoke-before.txt` gives the
+95 lines of `git show HEAD:restructure/smoke-before.txt`, and
+`restructure/verify.sh` ends in `VERIFIED` with the server check reading
+`ok    boots; same commands, same map, same start-up order`.
+
+**The wrong jars it must catch.** One mistake each, in
+`EvictMapPlugin.java` (line numbers of today). Each jar is built outside
+the working tree - `git archive HEAD` into a folder under `build/`, the
+one edit, `gradlew jar` there, as `tests/round/compare.ps1` builds its old
+jar - and run with `pwsh restructure/smoke.ps1 -Plugin <jar> -Out
+build/verify/smoke-wrong-N.txt`. Against the frozen list each must differ
+in the lines named and in no other:
+
+| # | The edit | Differs |
+|---|---|---|
+| 1 | `wordFilter.install();` (652) moved in front of `mutes.install();` (646) | `chat filters`, both roles: `WordFilter` in front of `Mutes` |
+| 2 | `playerLock.install();` (305) moved in front of `warnings.install();` (300) | `command gates`, both roles: `Warnings$CommandGate` in front of `PlayerLock$CommandGate` |
+| 3 | a second listener, `Events.on(TileChangeEvent.class, tileChangeEvent -> {});`, in front of line 546 - what 4f would do by installing `CoreCapture` twice | `event TileChangeEvent`, both roles: ends in `plugin plugin` |
+| 4 | `workerBans.install();` once more, in front of `if (duelWorker) {` (308) | the hub only: `event PlayerBanEvent` and `event PlayerIpBanEvent` read `plugin plugin`. The match server's lines stay, `WorkerBans.install()` runs once however often it is called |
+| 5 | the field `history` (162) declared in front of `matchmaking` (159) | both roles: the `parts` line and nine `menu number` lines - `history` 0 and 1, `matchmaking` 2 to 7, `spectateMenu` 8 |
+| 6 | `banMenu.install();` (299) deleted | both roles: the line `packet AdminRequestCallPacket by Extinction.bans.BanMenu` is missing |
+
+The Chef tried all six, as two jars - edits 1, 3, 4 and 5 in one, 2 and 6
+in the other: every line named differed as written and no other line did.
+The Coder builds them one by one and lists the six diffs in the report.
+
 - **Why every listener of the plugin is the one word.** Written with its
   class, the two tile events would read `Extinction.EvictMapPlugin` before
   4f and `Extinction.round.CoreCapture` after it. The price: the list does
@@ -5154,24 +5386,89 @@ between `WordFilter` and `PlayerLock`; `ConnectPacketEvent` has one
   the two listeners behind it. Those lines are not touched; see order 4.
 - **What it cannot see:** anything that happens in a tick - the update
   trigger, the scan, the server-list count. `smoke.ps1` sends all its
-  lines at once and the server may run them before its first tick.
+  lines at once and the server may run them before its first tick. An
+  `install()` that guards itself against a second call (`BanScreen`,
+  `WorkerBans`) hides that second call.
+- **What the Reviewer of 4f-0 looks at:** `git diff HEAD --stat` names the
+  three files and this plan, nothing else; the script in `smoke.ps1` is
+  the script of this plan, character for character; the six wrong jars;
+  three equal runs; `verify.sh` whole.
 - **Later steps.** Step 5 renames parts and some of their classes: the
   lines change in those names and in nothing else, and that plan says so.
 
-**One word more in the round proof - optional.** In `tests/round/drive.js`
-the `game:` line of the state gets ` serverListCount=` and `set` or
-`unset`, from `Core.settings.has("totalPlayers")`. By the code a hub
-writes the setting in its first tick and a match server never; asked on
-the two servers above it answered `true` and `false`. Both jars write the
-same word, so the proof stays as it is; a count lost on the hub or made
-on a match server shows. Its value cannot be written: it is refreshed
-once a second by the clock. Not tried in a scene.
+**Not built, and what stands in its place.**
+
+*2. `serverListCount=` in the round proof - no.* The word would come from
+`Core.settings.has("totalPlayers")`: `set` on a hub from its first tick,
+`unset` on a match server for ever. It would see two mistakes: the call
+`metrics.refreshAdvertisedPlayerCount()` lost, or standing outside the hub
+block of the update trigger. Both are about where one line of the plugin
+stands, and comparison 3 now prints that line with the role test in front
+of it and `restart.update(` behind it; that the moved method lost nothing
+is comparison 1. The value of the count it could not write - a clock
+refreshes it once a second. Against that: a changed `drive.js` changes
+every `game:` line of all six transcripts, so the old jar has to play
+itself three times again, two wrong jars have to be built to show the
+word works, and the hash values and this plan's quotes move. Too much for
+one line whose place a diff shows.
+
+*3. A scene step that regenerates in place - no.* The Reviewer of 4e-2
+built a jar with `elimination.beginRound();` behind
+`assignConnectedPlayersAndRecordStats();` in `generate()`; the round proof
+passes it, six `ok`. The reason is order 6: at a round change nobody is
+connected while `generate()` runs. Why no step is built for it:
+
+- 4f changes two words in `generate()` - an owner's name in front of
+  lines 807 and 820 - and no line between them. `elimination.beginRound()`
+  is line 810. The list is that of 4e-2, whose Reviewer read it; 4f has to
+  keep it, and keeping a list is what a text comparison shows best.
+  Comparison 3 prints `terrainGenerator.generate(`,
+  `refreshWorldIndexes();`, the eleven `beginRound(` and `startRound(` and
+  `assignConnectedPlayersAndRecordStats();` in the order of the file, old
+  against new: a call of the list that moved, went or was joined into
+  another method shows there, whoever is connected.
+- A step `oregen gen <seed>` with players connected would not catch that
+  jar as it stands. When `generate()` returns, the list of eliminated
+  teams is empty on both jars. The wrong order shows only while the scan
+  hands out teams, and there only one line reads the old list on a hub:
+  `chooseUnusedPersonalTeamId` leaves an eliminated team's colour out of
+  the colours a new team must keep clear of. (The other reader,
+  `registeredTeammateTeam`, runs only under the team-mate rule of a Teams
+  match and needs the same chance.) So a player of the new round must
+  draw a number that was out in the old round, and the next draw must
+  turn on that one colour: a seed to be searched for, and a step that
+  passes the wrong jar until it is found.
+- No step after 4f touches the list: step 5 renames, steps 6 and 7 change
+  no code.
+
+*By eye instead:* in the diff of the plugin, `generate()` shows two
+changed lines and both only gained a name in front; comparison 3 prints
+no difference between `terrainGenerator.generate(` and the `if
+(!duelWorker)` behind the scan; in `TeamManager.beginRound` nothing was
+added. The hole itself is written into step 4e, "Proving a round", for
+whoever changes the list later.
+
+*4. The helper's stop - left.* When a field of state reads `in N places`,
+the next condition throws `TypeError: Cannot call method "toArray" of
+undefined` (`noRuins`, or the like in `noCapture`), and the scene ends
+with `__FAILED__` at its first step. The scene still fails, and the cause
+is not hidden: the state before the first step is written first, so the
+first `DIFFERENT` line `compare.ps1` prints is the `state ... = in N
+places - ...` line with every place and its value; the `ERROR in the
+condition` it prints beside it is this stop, not a second defect. What is
+lost is the later steps of that one run. A scene cannot go on meaningfully
+anyway when the field is `slots` - which of two lists is the round's? -
+and for the others a fix means a guess of that kind in six conditions. 4f
+adds no field whose name the helper looks for, so the case does not arise
+from a right jar. Fixing it changes `drive.js` and with it every quoted
+hash value. If the helper is opened for step 5 - it has to learn new
+names there, or the proof ends - it is fixed then.
 
 ### What the Reviewer compares
 
-Against the commit before, which is the one of step 4e-2. Access words
-and the names in front are left out; with that, every moved line is the
-old line.
+Against the commit before - the one of step 4f-0, which under `src/` and
+`tests/` is the commit of 4e-2. Access words and the names in front are
+left out; with that, every moved line is the old line.
 
 ```bash
 mkdir -p build/verify
@@ -5189,24 +5486,74 @@ LC_ALL=C comm -13 build/verify/4f-old.txt build/verify/4f-new.txt
 role() { sed 's/duelWorkerReferee/R/g' | grep 'duelWorker' | sed -E 's/^[ \t]+//'; }
 diff <(git show HEAD:src/Extinction/EvictMapPlugin.java | role) <(role < src/Extinction/EvictMapPlugin.java)
 
-# 3 - what start-up calls, in its order
-calls() { grep -oE 'Events\.(on|run)\([A-Za-z.]+|[A-Za-z.]+\.(install|installChatFilter|start|load)\(|guarded\("[^"]*"|[A-Za-z.]+\.(update|updatePauseTracking|beginRound|startRound)\('; }
+# 3 - what start-up, a new round and a tick call, and the role tests among them, in the order of the file
+calls() { grep -oE 'Events\.(on|run)\([A-Za-z.]+|[A-Za-z.]+\.(install|installChatFilter|start|load|begin|generate|apply|applyMatchMode|applyModeToRound|announceSpectator)\(|guarded\("[^"]*"|[A-Za-z.]+\.(update|updatePauseTracking|beginRound|startRound)\(|(scheduleConnectedPlayerAssignmentScan|assignConnectedPlayersAndRecordStats|refreshWorldIndexes|refreshAdvertisedPlayerCount)\(\);|if \(!?duelWorker\)'; }
 diff <(git show HEAD:src/Extinction/EvictMapPlugin.java | calls) <(calls < src/Extinction/EvictMapPlugin.java)
 ```
 
-The first `comm` prints only what this plan names as replaced: the heads
-of `configureWorkerReferee`, `handleRoundVictory` and `reportRoundEnd`, the
-old constructor of `TeamManager` and the line that calls it, the calls
+**Comparison 1.** The first `comm` - lost - prints ten lines, what this
+plan names as replaced: the heads of `configureWorkerReferee`,
+`handleRoundVictory` and `reportRoundEnd`; the old constructor head of
+`TeamManager` and the plugin's line 107 that calls it; the calls
 `configureWorkerReferee();`, `handleRoundVictory(winner);` and
-`reportRoundEnd(winner);`, line 961, line 1 of `Metrics`, bare braces. The
-second prints the new heads, fields and constructor, the six new or
-changed calls of the plugin, the new comments, bare braces. Comparison 2
-prints nothing. Comparison 3 lists the 77 calls of today in the order of
-the file - `init`, `bootstrap`, `generate` - and prints two differences
-and no other: the two tile `Events.on` gone with `coreCapture.install(` in
-their place, and `duelWorkerReferee.install(` new in front of
-`workerBans.install(`. The count's call is no `update(` and shows in
-neither list; the table below finds it.
+`reportRoundEnd(winner);`; line 980; line 1 of `Metrics`. The second -
+from nowhere - prints 41 lines: the four new heads (`install` twice,
+`applyModeToRound`, `announceSpectator`) and the two changed ones; the
+new field of `Referee` and its line `this.teamManager = teamManager;`; the
+three new fields of `TeamManager`, the eight lines of its new constructor
+head and its three new assignments; lines 909 and 980 in their new
+wording; the six new or changed calls of the plugin, the constructor's on
+two lines; the six new comments and the new line 1 of `Metrics`; three
+bare `}`. A line of a moved method that is in neither list is in both
+files: it moved whole.
+
+**Comparison 2** prints nothing: the 34 lines stand at 88, 89, 150, 169,
+183, 184, 206, 211, 234, 282, 308, 385, 420, 434, 445, 455, 459, 503, 511,
+523, 552, 568, 613, 635, 642, 654, 680, 776, 790, 791, 826, 892, 985 and
+994 today, none of them in a block that moves.
+
+**Comparison 3** was widened on 2026-11-29: it now also lists
+`terrainGenerator.generate(`, the four calls that get an owner's name -
+printed without it, so old and new read alike -, `begin(`, `Rules.apply(`
+and `Rules.applyMatchMode(`, and every `if (duelWorker)` and `if
+(!duelWorker)` that stands on a line of its own. On the commit of 4e-2 it
+lists 104 entries in the order of the file - `init`, `seedBan`,
+`bootstrap`, `registerClientCommands`, `generate`, the scan,
+`handleVictory`. After 4f it prints five differences and no other:
+
+1. `duelWorkerReferee.install(` new, between the first `if (duelWorker)`
+   and `workerBans.install(`;
+2. `duelWorkerReferee.applyModeToRound(` new, between the `if
+   (duelWorker)` behind `scheduleConnectedPlayerAssignmentScan();` and
+   `Rules.apply(`;
+3. `duelWorkerReferee.announceSpectator(` new, between the first
+   `guarded("duelWorker join"` and `guarded("playerData join"`;
+4. `Events.on(TilePreChangeEvent.class` and `Events.on(TileChangeEvent.class`
+   gone, `coreCapture.install(` in their place;
+5. one `assignConnectedPlayersAndRecordStats();` gone, between the `if
+   (!duelWorker)` of `generate()` and the `if (duelWorker)` of
+   `handleVictory`: the scan's own call, which moved with the scan.
+
+What it settles without anyone reading: `refreshAdvertisedPlayerCount();`
+stands between `if (!duelWorker)` and `restart.update(`;
+`scheduleConnectedPlayerAssignmentScan();` between
+`duelWorkerReferee.begin(` and the `if (duelWorker)` of the four switches;
+and the list of `generate()` reads `terrainGenerator.generate(`,
+`refreshWorldIndexes();`, `hexGrid.beginRound(`, `elimination.beginRound(`,
+`roundTime.startRound(`, `teamManager.beginRound(`, `playtime`,
+`attrition`, `fullAssault`, `inviteManager`, `roundEnd`, `roundTime`,
+`extinctionWave` each with `.beginRound(`,
+`assignConnectedPlayersAndRecordStats();`, `if (!duelWorker)` - fifteen
+entries, as today. It does not see a call hidden inside another method:
+that is comparison 1 and the search for `Time\.run` below.
+
+**Two jars compared byte for byte** - not ordered here, but for whoever
+does it: `git checkout-index` and `git archive` write CRLF on this
+machine, while some files of the working tree have LF
+(`round/CoreCapture.java` is one). The line ends change one name the
+compiler makes up for debugging in `CoreCapture.class` and nothing else;
+and Gradle does not build again when only line ends changed. Compare jars
+built from trees with the same line ends, after `./gradlew clean`.
 
 | Search | Finds |
 |---|---|
@@ -5217,13 +5564,16 @@ neither list; the table below finds it.
 | `grep -rn "refreshingWorldIndexes" src/Extinction` | four lines: the field and two writes in the generator, one read in the plugin's `WorldLoadEvent` listener |
 | `grep -n "victoryHandler\|setElimination\|setRoundEnd\|setInviteManager\|setDuelMode" src/Extinction/EvictMapPlugin.java src/Extinction/round/RoundEnd.java` | what the commit of 4e-2 shows; no line more, none less |
 | `grep -rn "Dialogs" src/Extinction/matches/worker/Referee.java src/Extinction/round src/Extinction/server/Metrics.java src/Extinction/map` | nothing |
-| `git diff HEAD --stat -- src tests` | seven files: the plugin and the six. No test, no other file |
-| `git diff HEAD -- src/Extinction/EvictMapPlugin.java \| grep -c "^+[^+]"` | about a dozen added lines: every one is in the table "In the plugin" |
+| `git diff HEAD --stat -- src tests restructure/smoke.ps1 restructure/smoke-before.txt` | seven files: the plugin and the six. No test, no other file, and neither file of the server check |
+| `git diff HEAD -- src/Extinction/EvictMapPlugin.java \| grep -c "^+[^+]"` | 13: every added line is in the table "In the plugin" |
+| `for f in tests/round/drive.js tests/round/compare.ps1 tests/round/scenes/*.js; do git hash-object $f; done` | the eight values of "Callers, tests, docs" |
 
 Then by eye, in this order: the diff of `init`; the update trigger;
-`handleVictory` and, in `RoundEnd`, the three moved methods line by line;
-`Metrics`; the three new methods of `Referee` against lines 376-403,
-450-476 and 667-717.
+`generate()`, two changed lines; `handleVictory` and, in `RoundEnd`, the
+three moved methods line by line; `Metrics`; the three new methods of
+`Referee` against lines 386-413, 460-486 and 683-733 of the old plugin;
+the two tests in the constructor call of line 107 and in `TeamManager`'s
+constructor, spectator first, locked second, as line 980 has them.
 
 ### Where it could go wrong without anyone noticing
 
@@ -5233,33 +5583,52 @@ Then by eye, in this order: the diff of `init`; the update trigger;
    runs once and before the test for generation; `announceSpectator` put
    inside `handlePlayerJoin` runs inside "duelWorker join";
    `refreshWorldIndexes()` put inside the generator's `generate` is a
-   rewrite. Every one of them works, and none is this step.
+   rewrite; `assignConnectedPlayersAndRecordStats()` put inside
+   `TeamManager.beginRound`, now its neighbour, runs in front of seven
+   `beginRound` calls of the list - and no scene shows it, because nobody
+   is connected at a round change. Every one of them works, and none is
+   this step. Comparison 3 shows each: the call is missing from the
+   plugin's list.
 2. **The greeting stays outside `guarded`.** Today a failure there ends the
    listener and the two behind it; wrapped, it would be logged and
    swallowed.
 3. **The server-list count and the round-end report** are the two moved
-   pieces nothing checks: the count never was, the report goes to Discord.
-   Each is moved whole; the Reviewer reads both.
+   pieces no running check sees: the count never was, the report goes to
+   Discord. Each is moved whole; comparison 1 shows that, comparison 3
+   where the count's call stands, and the Reviewer reads both.
 4. **The two tile events** are registered once, on both roles, by the one
    `install` call. Registered twice nothing follows - the second handler
-   finds the map empty - so only the addition would say so.
+   finds the map empty - so only the order lines of step 4f-0 say so.
 5. **A role test that slips into a moved method** - `if (!active) return;`
    at the top of a new `Referee` method, as its neighbours have it - changes
    nothing on a server and gives the role a second home. The second `comm`
    prints such a line.
 6. **`Referee.install` outside its `if`** would make a hub ask for team
    mates and free wiped teams. The round proof's hub scenes show both
-   handlers as `null`.
+   handlers as `null`, from the state before the first step on.
 7. **The scan** keeps its order: the serial one up, the first run in one
    tick, then the log line; in a run the three tests, then the first joins
-   noted, then the teams. Moved whole.
+   noted, then the teams. Moved whole. **Its two tests keep their places:**
+   the spectator's first, the lock's second, in the plugin's line 107, in
+   the constructor's head and in the call of line 980. Exchanged, a
+   locked account lands on the team of the spectators after a reload -
+   `hub-round` step 42 shows it; a guest of a match server who is met by
+   the scan and not by the join list shows in no scene.
 8. **`handleRoundVictory`** keeps its five statements: the next seed, the
    log line, the report, `GameOverEvent`, the restart. The report still
    reads the sentence `RoundEnd` wrote just before it called the handler.
-9. **Names the round proof looks for.** A new field called
-   `inviteManager`, `victoryHandler` or `random`, or a public method called
-   like one of its questions, makes it fail. Loud, not silent - and the
-   reason `applyModeToRound` takes arguments.
+9. **Names the round proof looks for.** A new field called like one of
+   its fields of state - `inviteManager`, `victoryHandler`, `random`,
+   `slots` and the rest of the table in step 4e - in a part or in any
+   object of a round class it can reach, or a public method of a part
+   called like one of its questions, reads `in 2 places` and fails the
+   scene. A second object of a round class - this step builds none - is
+   named in `state objects of the round:`. Loud, not silent - and the
+   reason `applyModeToRound` takes arguments. Read it right when it
+   happens: the scene stops at its first step with `ERROR in the
+   condition: TypeError: Cannot call method "toArray" of undefined`. That
+   is the helper giving up ("Not built", item 4), not a second defect; the
+   first `DIFFERENT` line names the field and both places.
 10. **The crown and the globe.** Two texts with a sign outside ASCII; the
     first moves. The texts list compares them byte for byte.
 11. **An editor's help.** "Move method", "inline", "optimise imports"
@@ -5294,28 +5663,75 @@ Then by eye, in this order: the diff of `init`; the update trigger;
   `prechanged`, `handleRoundVictory` beside two `handleVictory`. Step 5.
 - **Comments** move as they are, the wrong one over
   `ADVERTISED_COUNT_REFRESH_MILLIS` too. Step 5.
-- **Sizes afterwards,** about: the plugin 710, `TeamManager` 850,
-  `Referee` 720, `CoreCapture` 620, `RoundEnd` 590,
-  `EvictTerrainGenerator` 325, `Metrics` 75.
+- **Sizes afterwards,** by the dry run below: the plugin 708,
+  `TeamManager` 846, `Referee` 746, `CoreCapture` 611, `RoundEnd` 589,
+  `EvictTerrainGenerator` 328, `Metrics` 71. A line more or less is no
+  finding. `Metrics` stays under the 100 lines the rules look at twice:
+  it is two small things about the hub's player count, and no neighbour
+  wants it.
 
-### What depends on step 4e
+### Checked against the tree after 4e-2
 
-This plan is written against the plugin as the plan of 4e leaves it, not
-against a file that exists. If 4e lands differently, these are checked
-again before the Coder starts:
+This plan was written before step 4e was built. On 2026-11-29, with 4e-2
+committed (`05cbb61`, working tree clean), the Chef read it against the
+tree. **4f can be built as planned;** what it counted on from 4e is there:
 
-| This plan counts on | From 4e |
+| This plan counted on | In the tree |
 |---|---|
-| the parts `roundTime`, `hexGrid`, `coreCapture`, `teamManager`, `elimination` as fields of the plugin, in this order, above `duelWorkerReferee` | "Who is built when" |
-| `new TeamManager(roundTime, hexGrid, coreCapture)`, with `roundTime` a field of `TeamManager` and `assignConnectedPlayers`, `assignSpectator`, `playerUuidsForTeam`, `leaderUuidOf`, `displayTeam`, `setTeammateResolver`, `setDuelFfaReducedStartDistance` still its methods | "Every piece of `TeamManager`" |
-| `elimination.setDuelEliminationHandler`, `.isActivePersonalTeam`, `.setDuelSurrenderRestoresFallenCores`; `roundEnd.setDuelMinimumTeams` | "The six match-server switches" |
-| `RoundEnd` holds `roundTime`, `teamManager`, `victoryHandler` and `lastVictoryDescription()`, imports `Log`, ends its victory paths in `victoryHandler.get(winner)`, and gets `this::handleVictory` as its last argument | "The files afterwards" |
-| `CoreCapture` is public to build, holds `suppressCoreChangeEvents` and the two setters, and `handleCoreChange(coreBuild, attrition)` keeps its head | the same |
-| `bootstrap()` ends in the six lines, `generate()` begins its list with the four calls; 4f touches neither, the orders above quote both | "Who is built when", "The orders" |
-| the round proof exists, compares against the jar of step 4d, and its scenes reach the spectator, the wiped team, the six switches, the captures, the hub's victory and the next round; the names it looks for are those of today's `tests/round/drive.js` | "Proving a round" |
-| **changed after this plan was written:** the round proof was made stronger between 4e-1 and 4e-2. It now also compares the plugin's start-up log lines in their order, on both roles, and the state before the first step; it looks for a field of state in every object of a round class it can reach, not only in the parts; it counts the objects of each round class; `hub-round` has 48 steps. Not new, but not in `drive.js`: the scene `hub-extinction` asks the question `finishExtinction`. "Callers, tests, docs", "What proves it" and point 9 of "Where it could go wrong" above describe the proof as it was: the Chef reads them against "Proving a round" before the Coder of 4f starts. Start-up is what 4f edits, and the proof now watches it | "Proving a round": "What a transcript holds", "Where a name is looked for", "The objects line" |
-| every line number of this plan, and the count of about 1025 lines | - |
-| the `parts` line of the addition, and the day `smoke-before.txt` is written anew | - |
+| the parts `roundTime`, `hexGrid`, `coreCapture`, `teamManager`, `elimination` as fields of the plugin, in this order, above `duelWorkerReferee` | lines 104-108, `duelWorkerReferee` in 110; 47 parts in the order of order 1 |
+| `new TeamManager(roundTime, hexGrid, coreCapture)`, with `roundTime` a field of `TeamManager` and `assignConnectedPlayers`, `assignSpectator`, `playerUuidsForTeam`, `leaderUuidOf`, `displayTeam`, `setTeammateResolver`, `setDuelFfaReducedStartDistance` still its methods | so; the call stands on one line, 107 |
+| `elimination.setDuelEliminationHandler`, `.isActivePersonalTeam`, `.setDuelSurrenderRestoresFallenCores`; `roundEnd.setDuelMinimumTeams` | so, all public |
+| `RoundEnd` holds `roundTime`, `teamManager`, `victoryHandler` and `lastVictoryDescription()`, imports `Log`, ends its victory paths in `victoryHandler.get(winner)`, and gets `this::handleVictory` as its last argument | so; the three paths end in lines 301, 398 and 465 |
+| `CoreCapture` is public to build, holds `suppressCoreChangeEvents` and the two setters, and `handleCoreChange(coreBuild, attrition)` keeps its head | so |
+| `bootstrap()` ends in the six lines, `generate()` begins its list with the four calls | lines 675-680; 809-812, `elimination.beginRound();` the second |
+| `Referee`, `Metrics` and `EvictTerrainGenerator` as they were | not touched since step 4d |
+| the round proof, and the names it looks for | as "Proving a round" in step 4e describes it; the eight files of `tests/round/` are those of the commit of 4e-1 |
+
+What was put right in this plan on that day:
+
+- **every line number** - they were those of the commit of step 4d and are
+  now those of `05cbb61`; in the six other files the places are given by
+  the member a piece goes behind and that member's line;
+- **the constructor call** of line 107 is written on two lines, and the
+  plugin's diff has 13 added lines, counted, where the plan said "about a
+  dozen";
+- **comparison 3** lists 104 entries, not 77, and was widened: it now
+  holds the list of `generate()`, the four calls that get an owner's name,
+  and the role tests - so that what no scene sees is at least printed;
+- **the three passages about the round proof** - "Callers, tests, docs",
+  "What proves it", point 9 of "Where it could go wrong" - describe the
+  proof as it is: the start-up block, the wider search for a field of
+  state, the objects line, 48 steps in `hub-round`;
+- **two things the earlier plan did not say:** `setStillCompeting` is the
+  one statement of `install` no scene reaches, and the order of the two
+  tests handed to `TeamManager` is seen on the hub only ("Where it could
+  go wrong", point 7);
+- **the sizes afterwards** are counted, not guessed;
+- **the addition to the server check** was tried inside the server check,
+  on the jar of 4e-2, with six wrong jars, and is now step 4f-0; the word
+  in the round proof and a scene step that regenerates in place are
+  decided against, the helper's stop is left ("Built before 4f").
+
+**A dry run.** To see whether the plan can be followed without a
+question, the Chef let a script follow it: on a copy of the commit
+outside the working tree, by nothing but the line numbers, places and
+replacements written above - no line was thought up. The copy is thrown
+away; the Coder builds from this plan, not from it. What it showed:
+
+- every place the plan names is where the plan says, and the result
+  compiles at the first go, the eleven imports gone;
+- the texts list (`Inventory.java`) is identical to `inventory-before.txt`;
+- comparison 1 prints the ten and the 41 lines described, comparison 2
+  nothing, comparison 3 the five differences and 105 entries; every row of
+  the search table holds; the plugin's diff has 13 added lines; seven
+  files differ, 101 files stay;
+- the server check with the order lines gives the same 173 lines as the
+  jar of 4e-2;
+- the round proof, the jar of step 4d against that jar: `PASS`, six `ok`
+  with 3620, 1756, 347, 655, 397 and 422 lines.
+
+Not done with it: `restructure/verify.sh` as a whole, the nine tests, the
+settings, data and map checks. The Coder and the Reviewer run those.
 
 ## Target tree
 
@@ -5827,9 +6243,10 @@ marked.
   match-server switches the plugin sets, some at start-up and some at
   `PlayEvent`. `CoreCapture`'s delayed steps, guarded by the round number.
 
-**4f `EvictMapPlugin` (1006, about 1025 after 4e), last.** Planned piece by
+**4f `EvictMapPlugin` (1025 lines after 4e), last.** Planned piece by
 piece in "Step 4f - EvictMapPlugin"; that section wins where the outline
-below is shorter, and it corrects the outline in the places marked.
+below is shorter, and it corrects the outline in the places marked. Before
+it comes step 4f-0, a check and no code of the plugin.
 
 | Leaves the plugin | Goes to |
 |---|---|
@@ -5849,7 +6266,8 @@ below is shorter, and it corrects the outline in the places marked.
   earlier or set in `bootstrap()` - it comes as an argument of the one
   call, or through the constructor as `this::seedBan` does today. Orders
   1 to 4 of the plan can be read off a booted server, so the server check
-  gets an addition; the order inside a tick cannot.
+  gets an addition (step 4f-0); the order inside a tick cannot, and a text
+  comparison prints it instead.
 - Risky: **the order of the fields** is the order the objects are built,
   and with it the order menus get their numbers. The order of the
   `install()` calls is the order of chat filters, action filters and packet
@@ -6044,6 +6462,42 @@ step 5.
   `Elimination.duelMode`. Each changes round code and is checked by the
   round proof, so `tests/round/` should stay until they are done or
   dropped; it goes with `restructure/` at the latest.
+- **From the Reviewer of step 4e-2** (line numbers of the commit of
+  4e-2; the Chef checked each). *Comments that name what has left the
+  file:* the class comment of `TeamManager` (lines 29-54) lists capture,
+  elimination, victory and the round reset as implemented there - all
+  four are elsewhere now. The class comment of `CoreCapture`, lines
+  41-45: "This class only asks TeamManager for shared round/team state
+  (slots, victory, elimination)" - the slots are `HexGrid`'s, victory is
+  `RoundEnd`'s, elimination `Elimination`'s - and "TeamManager calls back
+  for ..." - `placeCore` and `explodeCore` are called by `Elimination`
+  now, only `clearBuildingsInHex` still by `TeamManager`. So line 318 of
+  `CoreCapture` ("... and by TeamManager when a new personal team is
+  dropped onto a Fallen hex") is still true and only follows the rename.
+  `ExtinctionWave.java:209` ("TeamManager skips extinct slots when
+  counting": `HexGrid` leaves them out of its counts,
+  `RoundEnd.singleSurvivingOwnerTeamId` out of the victory check; the
+  bullet above says line 201, it is 209). `HexGrid.java:351-354` ("Owned
+  jointly by TeamManager (assignment, victory) ... instead of nested in
+  TeamManager") and `:384` ("keeps this math out of TeamManager").
+  `map/Layout.java:137` (`{@code TeamManager.locationHexes}`, a field of
+  `HexGrid`). *No first sentence:* `TeamManager`, `CoreCapture`,
+  `InviteManager`, `HexGrid` and `StartLoadout` begin with `package`.
+  *Imports of the file's own folder, which do nothing:* `TeamManager`
+  (`StartLoadout`, `HexGrid`); `RoundEnd`, `ExtinctionWave` and `Rules`
+  (`TeamManager`); `ExtinctionWave` and `CoreCapture` (`HexGrid`);
+  `CoreCapture` (`Attrition`). *A twin:* `InviteManager` has a private
+  `onlinePlayer(String)` (line 515), word for word
+  `TeamManager.onlinePlayer` (651); seen in 4e-2 and left alone. Making
+  them one touches round code: not a name, and checked by the round proof
+  if it is done.
+- **For whoever compares two jars byte for byte** (Reviewer of 4e-2):
+  `git checkout-index` writes CRLF on this machine - and so does `git
+  archive`, the Chef found -, while some files of the working tree have
+  LF (`round/CoreCapture.java`); the line ends change one name the
+  compiler makes up for debugging in `CoreCapture.class` and nothing
+  else. Gradle does not build again when only line ends changed:
+  `./gradlew clean` first.
 - **From step 4f.** *Names:* `assignConnectedPlayersAndRecordStats` (it
   notes first joins; "stats" is an older word),
   `scheduleConnectedPlayerAssignmentScan`, `freeEliminatedDuelTeam`,
@@ -6074,10 +6528,13 @@ step 5.
   `MatchHistory` owns "(move-only, 1.15.25)". After step 4c it also records
   every result; the section names no other class and stays true.
 
-- `docs/GAMEPLAY.md` names `TeamManager` for what step 4e moves:
-  `TeamManager.eligibleEarlyEndTeam()` (the `/over` paragraph) and
-  `TeamManager.finishExtinction` (Extinction, "How a round ends") are
-  `RoundEnd`'s; "`TeamManager` skips extinct slots" is `HexGrid`'s count.
+- `docs/GAMEPLAY.md` names `TeamManager` for what step 4e moved (checked
+  after 4e-2): line 46, the `/over` paragraph,
+  `TeamManager.eligibleEarlyEndTeam()` - it is `RoundEnd`'s; line 93,
+  Extinction, "How a round ends", `TeamManager.finishExtinction` - it is
+  `RoundEnd`'s - and "`TeamManager` skips extinct slots": the ownership
+  counts are `HexGrid`'s, the victory check that passes over extinct
+  hexes is `RoundEnd`'s (`singleSurvivingOwnerTeamId`).
   `TeamManager.assignLocked` and `releaseLocked` (the lock, "At the door")
   stay true until the rename.
 - `docs/GAMEPLAY.md` still names paths from before step 2:
