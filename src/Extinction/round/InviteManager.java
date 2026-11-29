@@ -29,6 +29,7 @@ public final class InviteManager {
 
     private final RoundTime roundTime;
     private final TeamManager teamManager;
+    private final Elimination elimination;
     private final List<JoinRequest> joinRequests = new ArrayList<>();
     private final Map<String, Long> claimedOrderByPlayerUuid = new HashMap<>();
 
@@ -41,9 +42,10 @@ public final class InviteManager {
     private boolean sandboxJoinMode = false;
     private Consumer<Player> sandboxPromotionHook;
 
-    public InviteManager(RoundTime roundTime, TeamManager teamManager) {
+    public InviteManager(RoundTime roundTime, TeamManager teamManager, Elimination elimination) {
         this.roundTime = roundTime;
         this.teamManager = teamManager;
+        this.elimination = elimination;
     }
 
     public void enableSandboxJoinMode(Consumer<Player> promotionHook) {
@@ -102,7 +104,7 @@ public final class InviteManager {
           itself eliminated. Preserve their previous list order.
          */
         claimedOrderByPlayerUuid.keySet().removeIf(
-                uuid -> teamManager.claimTeamId(uuid) == null
+                uuid -> elimination.claimTeamId(uuid) == null
         );
     }
 
@@ -142,7 +144,7 @@ public final class InviteManager {
     }
 
     private void handleFallenInvite(String[] args, Player player) {
-        Integer claimTeamId = teamManager.claimTeamId(player.uuid());
+        Integer claimTeamId = elimination.claimTeamId(player.uuid());
 
         if (claimTeamId != null) {
             player.sendMessage(
@@ -238,8 +240,8 @@ public final class InviteManager {
                 sandboxJoinMode && teamManager.isSpectatorPlayer(entry.player);
 
         boolean joined = wasSpectator
-                ? teamManager.joinSpectatorToTeam(entry.player, leader.team())
-                : teamManager.joinFallenPlayerToTeam(entry.player, leader.team());
+                ? joinSpectatorToTeam(entry.player, leader.team())
+                : joinFallenPlayerToTeam(entry.player, leader.team());
 
         if (!joined) {
             leader.sendMessage(
@@ -262,10 +264,85 @@ public final class InviteManager {
         );
     }
 
+    List<Team> activeTeamsWithOnlineLeader() {
+        List<Team> result = new ArrayList<>();
+
+        for (int teamId : teamManager.personalTeamCreationOrder) {
+            Team team = Team.get(teamId);
+
+            if (
+                    elimination.isActivePersonalTeam(teamId)
+                            && teamManager.onlineLeader(team) != null
+            ) {
+                result.add(team);
+            }
+        }
+
+        return result;
+    }
+
+    boolean joinFallenPlayerToTeam(Player player, Team targetTeam) {
+        if (
+                targetTeam == null
+                        || !teamManager.isFallenPlayer(player)
+                        || !elimination.isActivePersonalTeam(targetTeam.id)
+        ) {
+            return false;
+        }
+
+        Integer claimantTeamId =
+                elimination.claimTeamIdByPlayerUuid.get(player.uuid());
+
+        if (
+                claimantTeamId != null
+                        && claimantTeamId != targetTeam.id
+        ) {
+            return false;
+        }
+
+        teamManager.teamIdByPlayerUuid.put(player.uuid(), targetTeam.id);
+        elimination.claimTeamIdByPlayerUuid.remove(player.uuid());
+        teamManager.assignPlayerToTeam(player, targetTeam);
+
+        player.sendMessage(
+                "[green]You joined "
+                        + teamManager.displayTeam(targetTeam)
+                        + "'s team.[]"
+        );
+
+        return true;
+    }
+
+    /**
+     * Moves a derelict spectator into an active personal team. Used on a
+     * sandbox worker when the sandbox owner accepts a spectator's /invite
+     * join request.
+     */
+    boolean joinSpectatorToTeam(Player player, Team targetTeam) {
+        if (
+                targetTeam == null
+                        || !teamManager.isSpectatorPlayer(player)
+                        || !elimination.isActivePersonalTeam(targetTeam.id)
+        ) {
+            return false;
+        }
+
+        teamManager.teamIdByPlayerUuid.put(player.uuid(), targetTeam.id);
+        teamManager.assignPlayerToTeam(player, targetTeam);
+
+        player.sendMessage(
+                "[green]You joined "
+                        + teamManager.displayTeam(targetTeam)
+                        + "'s team.[]"
+        );
+
+        return true;
+    }
+
     private List<Team> availableTeamsFor(String playerUuid) {
         List<Team> result = new ArrayList<>();
 
-        for (Team team : teamManager.activeTeamsWithOnlineLeader()) {
+        for (Team team : activeTeamsWithOnlineLeader()) {
             if (!hasRequest(playerUuid, team.id)) {
                 result.add(team);
             }
@@ -288,7 +365,7 @@ public final class InviteManager {
 
             if (
                     isEligibleRequester(requester)
-                            && teamManager.claimTeamId(request.playerUuid) == null
+                            && elimination.claimTeamId(request.playerUuid) == null
             ) {
                 result.add(
                         new LeaderEntry(
@@ -301,7 +378,7 @@ public final class InviteManager {
         }
 
         for (Player player : Groups.player) {
-            Integer claimTeamId = teamManager.claimTeamId(player.uuid());
+            Integer claimTeamId = elimination.claimTeamId(player.uuid());
 
             if (
                     teamManager.isFallenPlayer(player)
@@ -427,8 +504,8 @@ public final class InviteManager {
 
             if (
                     !isEligibleRequester(requester)
-                            || teamManager.claimTeamId(request.playerUuid) != null
-                            || !teamManager.isActivePersonalTeam(request.targetTeamId)
+                            || elimination.claimTeamId(request.playerUuid) != null
+                            || !elimination.isActivePersonalTeam(request.targetTeamId)
             ) {
                 iterator.remove();
             }

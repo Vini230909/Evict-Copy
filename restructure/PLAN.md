@@ -72,7 +72,7 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 4c | `players/PlayerDataManager` cut: database, playtime, stored players, ladder, match history | done |
 | 4d | The two generators cut: layout, walls, liquids, ores | done |
 | 4e-1 | `round/TeamManager` cut, first half: the hexes to `HexGrid`, the round's clock to `RoundTime`; the round proof | done |
-| 4e-2 | `round/TeamManager` cut, second half: `Elimination`, `RoundEnd`, `InviteManager`, the capture switch to `CoreCapture` | planned, see "Step 4e" |
+| 4e-2 | `round/TeamManager` cut, second half: `Elimination`, `RoundEnd`, `InviteManager`, the capture switch to `CoreCapture` | done |
 | 4f | `EvictMapPlugin`, last: eight pieces to the six files they belong to; the start-up order stays | planned, see "Step 4f" |
 | 5 | Names and comments | open |
 | 6 | Docs: `GAMEPLAY.md` readable, `CLAUDE.md`, a short `README.md` | open |

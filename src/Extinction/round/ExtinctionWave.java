@@ -52,7 +52,9 @@ public final class ExtinctionWave {
 
     private final RoundTime roundTime;
     private final HexGrid hexGrid;
-    private final TeamManager teamManager;
+    private final CoreCapture coreCapture;
+    private final Elimination elimination;
+    private final RoundEnd roundEnd;
 
     private boolean running;
     private long startedAtMillis;
@@ -76,10 +78,12 @@ public final class ExtinctionWave {
     private int[] slotDistances = new int[0];
     private int nextSlot;
 
-    public ExtinctionWave(RoundTime roundTime, HexGrid hexGrid, TeamManager teamManager) {
+    public ExtinctionWave(RoundTime roundTime, HexGrid hexGrid, CoreCapture coreCapture, Elimination elimination, RoundEnd roundEnd) {
         this.roundTime = roundTime;
         this.hexGrid = hexGrid;
-        this.teamManager = teamManager;
+        this.coreCapture = coreCapture;
+        this.elimination = elimination;
+        this.roundEnd = roundEnd;
     }
 
     // Seconds left before the collapse starts, 0 once it has. Read off the round clock, so it
@@ -204,15 +208,15 @@ public final class ExtinctionWave {
     // The two checks the ring collapse ran after every collapsed hex: coreless teams are
     // eliminated, and a single remaining owner wins. TeamManager skips extinct slots when counting.
     private void settleOwnership() {
-        teamManager.eliminateCorelessTeamsThroughExtinction();
-        teamManager.checkVictory();
+        elimination.eliminateCorelessTeamsThroughExtinction();
+        roundEnd.checkVictory();
     }
 
     // Converts one batch. Captures stay suppressed: a core dying to the wave is an extinction,
     // not a capture, and CoreCapture must not schedule a replacement shard on ground about to be space.
     private void convert(int budget) {
-        boolean wasSuppressed = teamManager.isCaptureSuppressed();
-        teamManager.setCaptureSuppressed(true);
+        boolean wasSuppressed = coreCapture.isCaptureSuppressed();
+        coreCapture.setCaptureSuppressed(true);
 
         try {
             for (int i = 0; i < budget && nextTile < tiles.length; i++) {
@@ -224,7 +228,7 @@ public final class ExtinctionWave {
                 tile.setFloorNet(Blocks.space);
             }
         } finally {
-            teamManager.setCaptureSuppressed(wasSuppressed);
+            coreCapture.setCaptureSuppressed(wasSuppressed);
         }
     }
 
@@ -283,7 +287,7 @@ public final class ExtinctionWave {
         }
 
         // No core left means nobody held the middle, which is Fallen's win: no personal team survived.
-        teamManager.finishExtinction(holder == null ? TeamManager.FALLEN_TEAM : holder);
+        roundEnd.finishExtinction(holder == null ? TeamManager.FALLEN_TEAM : holder);
     }
 
     private Team centerCoreTeam() {

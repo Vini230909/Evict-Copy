@@ -81,14 +81,23 @@ public final class CoreCapture {
     private static final int MAX_REPLACEMENT_RETRIES = 10;
     private static final float REPLACEMENT_RETRY_DELAY_TICKS = 60f;
 
-    private final TeamManager team;
     private final RoundTime roundTime;
     private final HexGrid hexGrid;
+    private Elimination elimination;
+    private RoundEnd roundEnd;
+    boolean suppressCoreChangeEvents = false;
 
-    CoreCapture(TeamManager team, RoundTime roundTime, HexGrid hexGrid) {
-        this.team = team;
+    public CoreCapture(RoundTime roundTime, HexGrid hexGrid) {
         this.roundTime = roundTime;
         this.hexGrid = hexGrid;
+    }
+
+    public void setElimination(Elimination elimination) {
+        this.elimination = elimination;
+    }
+
+    public void setRoundEnd(RoundEnd roundEnd) {
+        this.roundEnd = roundEnd;
     }
 
     /**
@@ -103,7 +112,7 @@ public final class CoreCapture {
     public void handleCoreChange(CoreBuild core, Attrition attrition) {
         if (
                 !roundTime.isRoundActiveForSystems()
-                        || team.isCaptureSuppressed()
+                        || isCaptureSuppressed()
                         || core == null
                         || core.tile == null
         ) {
@@ -179,7 +188,7 @@ public final class CoreCapture {
         }
 
         if (c.attacker != c.defender) {
-            team.recordCoreDestruction(c.defender, c.attacker);
+            elimination.recordCoreDestruction(c.defender, c.attacker);
         }
 
         int removed = explodeCore(c.hex.x, c.hex.y, true, null);
@@ -193,10 +202,10 @@ public final class CoreCapture {
         // Ownership is already the attacker's now, so elimination and victory
         // are decided HERE and must not wait the 5 seconds for the shard.
         if (c.attacker != c.defender) {
-            team.announceEliminationIfNeeded(c.defender, c.attacker);
+            elimination.announceEliminationIfNeeded(c.defender, c.attacker);
         }
 
-        team.checkVictory();
+        roundEnd.checkVictory();
 
         if (!roundTime.isRoundActiveForSystems()) {
             Log.info("[EvictMapGenerator] Final capture resolved the round before replacement Core Shard placement.");
@@ -292,6 +301,14 @@ public final class CoreCapture {
         }
 
         return lastDamage;
+    }
+
+    public boolean isCaptureSuppressed() {
+        return suppressCoreChangeEvents;
+    }
+
+    public void setCaptureSuppressed(boolean suppressed) {
+        suppressCoreChangeEvents = suppressed;
     }
 
     // ----- hex building cleanup (shared with start-hex setup) -----
@@ -486,8 +503,8 @@ public final class CoreCapture {
             return false;
         }
 
-        boolean previousSuppression = team.isCaptureSuppressed();
-        team.setCaptureSuppressed(true);
+        boolean previousSuppression = isCaptureSuppressed();
+        setCaptureSuppressed(true);
 
         try {
             for (int attempt = 0; attempt < 2; attempt++) {
@@ -499,7 +516,7 @@ public final class CoreCapture {
                 }
             }
         } finally {
-            team.setCaptureSuppressed(previousSuppression);
+            setCaptureSuppressed(previousSuppression);
         }
 
         Log.err(

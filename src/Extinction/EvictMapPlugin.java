@@ -33,6 +33,8 @@ import Extinction.players.StoredPlayers;
 import Extinction.players.Players.PlayerNames;
 import Extinction.players.PlayerStats;
 import Extinction.round.Attrition;
+import Extinction.round.CoreCapture;
+import Extinction.round.Elimination;
 import Extinction.round.ExtinctionWave;
 import Extinction.round.FullAssault;
 import Extinction.round.HexGrid;
@@ -97,11 +99,13 @@ public class EvictMapPlugin extends Plugin {
     private final MatchHistory matchHistory = new MatchHistory(playerDb, leaderboard);
     private final AdminSync adminSync = new AdminSync();
 
-    // The round on the hex map. Each is handed the ones above it.
+    // The round on the hex map. Each is handed the ones above it; bootstrap() introduces those that call each
+    // other in a circle.
     private final RoundTime roundTime = new RoundTime();
     private final HexGrid hexGrid = new HexGrid();
-    private final TeamManager teamManager =
-            new TeamManager(roundTime, hexGrid, this::handleVictory);
+    private final CoreCapture coreCapture = new CoreCapture(roundTime, hexGrid);
+    private final TeamManager teamManager = new TeamManager(roundTime, hexGrid, coreCapture);
+    private final Elimination elimination = new Elimination(roundTime, hexGrid, coreCapture, teamManager);
 
     private final Referee duelWorkerReferee = new Referee();
 
@@ -110,14 +114,16 @@ public class EvictMapPlugin extends Plugin {
     private final Attrition attrition = new Attrition(roundTime, hexGrid);
 
     private final InviteManager inviteManager =
-            new InviteManager(roundTime, teamManager);
+            new InviteManager(roundTime, teamManager, elimination);
+
+    private final RoundEnd roundEnd =
+            new RoundEnd(roundTime, hexGrid, teamManager, elimination, duelWorkerReferee, this::handleVictory);
 
     // The late-game collapse. Driven by the round clock alone; there is no command that starts it.
-    private final ExtinctionWave extinctionWave = new ExtinctionWave(roundTime, hexGrid, teamManager);
+    private final ExtinctionWave extinctionWave =
+            new ExtinctionWave(roundTime, hexGrid, coreCapture, elimination, roundEnd);
 
     private final FullAssault fullAssault = new FullAssault(roundTime, hexGrid);
-
-    private final RoundEnd roundEnd = new RoundEnd(roundTime, teamManager, duelWorkerReferee);
 
     private final TrainingRestart trainingRestart =
             new TrainingRestart(runtime, roundTime, hexGrid, teamManager, duelWorkerReferee);
@@ -381,7 +387,7 @@ public class EvictMapPlugin extends Plugin {
                 // The handshake is loaded now, so the referee knows the mode:
                 // gate the victory check on the full roster count, and open
                 // the sandbox /invite flow for spectators.
-                teamManager.setDuelMinimumTeams(
+                roundEnd.setDuelMinimumTeams(
                         duelWorkerReferee.victoryMinimumTeams()
                 );
 
@@ -389,7 +395,7 @@ public class EvictMapPlugin extends Plugin {
                 // the surrendered hexes need their Fallen backup cores back;
                 // 1v1/Training/Sandbox end right away and leave them derelict.
                 MatchMode workerMatchMode = duelWorkerReferee.matchMode();
-                teamManager.setDuelSurrenderRestoresFallenCores(
+                elimination.setDuelSurrenderRestoresFallenCores(
                         workerMatchMode.restoresFallenCoresOnSurrender()
                 );
 
@@ -534,7 +540,7 @@ public class EvictMapPlugin extends Plugin {
                 return;
             }
 
-            teamManager.coreCapture().handleCoreChange(coreBuild, attrition);
+            coreCapture.handleCoreChange(coreBuild, attrition);
         });
 
         Events.run(Trigger.update, () -> {
@@ -664,8 +670,14 @@ public class EvictMapPlugin extends Plugin {
         }
 
         Rules.apply();
-        teamManager.setInviteManager(inviteManager);
-        teamManager.setDuelMode(duelWorker);
+
+        // The round's parts that are built first meet the later ones here.
+        coreCapture.setElimination(elimination);
+        coreCapture.setRoundEnd(roundEnd);
+        teamManager.setElimination(elimination);
+        elimination.setInviteManager(inviteManager);
+        elimination.setRoundEnd(roundEnd);
+        elimination.setDuelMode(duelWorker);
     }
 
     /**
@@ -682,11 +694,11 @@ public class EvictMapPlugin extends Plugin {
         // A leaving participant only pauses the match while their team is
         // still in the running; an eliminated FFA player walking out must
         // not freeze the survivors.
-        teamManager.setDuelEliminationHandler(this::freeEliminatedDuelTeam);
+        elimination.setDuelEliminationHandler(this::freeEliminatedDuelTeam);
 
         duelWorkerReferee.setStillCompeting(
                 player -> player != null
-                        && teamManager.isActivePersonalTeam(player.team().id)
+                        && elimination.isActivePersonalTeam(player.team().id)
         );
     }
 
@@ -795,6 +807,7 @@ public class EvictMapPlugin extends Plugin {
         refreshWorldIndexes();
 
         hexGrid.beginRound(round.slots(), round.filledSlots());
+        elimination.beginRound();
         roundTime.startRound();
         teamManager.beginRound(seed);
         playtime.beginRound();
@@ -936,7 +949,7 @@ public class EvictMapPlugin extends Plugin {
                 ),
                 members.toString(),
                 roundTime.roundRuntimeMillis() / 1000L,
-                teamManager.lastVictoryDescription(),
+                roundEnd.lastVictoryDescription(),
                 fallenWon
         );
     }
