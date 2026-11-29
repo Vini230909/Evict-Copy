@@ -7,6 +7,10 @@ import Extinction.matches.MatchMode;
 import Extinction.matches.MatchResult;
 import Extinction.players.Players.PlayerNames;
 import Extinction.bans.BanList;
+import Extinction.round.Elimination;
+import Extinction.round.InviteManager;
+import Extinction.round.RoundEnd;
+import Extinction.round.TeamManager;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -75,6 +79,9 @@ public final class Referee {
 
     // Whether a leaving participant is still in the running (their team still holds hexes).
     private Predicate<Player> stillCompeting;
+
+    // The round's teams; handed over by install(), on a match server only.
+    private TeamManager teamManager;
 
     private boolean handshakeLoaded = false;
     private boolean begun = false;
@@ -174,6 +181,60 @@ public final class Referee {
         }
     }
 
+    /**
+     * Duel-worker-only: teach the team system the roster rules for the match
+     * mode - how teammates group, when a leaver pauses the match, and what
+     * happens to a wiped-out team (freed as a spectator, or a deciding loss).
+     */
+    public void install(TeamManager teamManager, Elimination elimination) {
+        this.teamManager = teamManager;
+
+        // Teams-mode workers put a whole handshake roster on one Mindustry
+        // team; on the hub (and in other modes) the resolver finds no
+        // teammates and normal per-player assignment applies.
+        teamManager.setTeammateResolver(this::rosterTeammates);
+
+        // A leaving participant only pauses the match while their team is
+        // still in the running; an eliminated FFA player walking out must
+        // not freeze the survivors.
+        elimination.setDuelEliminationHandler(this::freeEliminatedDuelTeam);
+
+        setStillCompeting(
+                player -> player != null
+                        && elimination.isActivePersonalTeam(player.team().id)
+        );
+    }
+
+    /**
+     * A knocked-out FFA or Teams player is free: demoted to a spectator, they
+     * can watch, /s back to the lobby, or disconnect - the hub will let them
+     * join the main round normally instead of bouncing them back into this
+     * match. In two-team games the deciding elimination fires this too,
+     * harmlessly: the victory resolves right after from the unchanged rosters.
+     */
+    private void freeEliminatedDuelTeam(Team team) {
+        MatchMode workerMode = matchMode();
+
+        if (!workerMode.eliminatesWipedTeams()) {
+            return;
+        }
+
+        for (String uuid : teamManager.playerUuidsForTeam(team)) {
+            demoteToSpectator(uuid);
+
+            Player member = Extinction.players.Players.byUuid(uuid);
+
+            if (member != null) {
+                teamManager.assignSpectator(member);
+                member.sendMessage(
+                        "[scarlet]You are out of the "
+                                + workerMode.label()
+                                + " match.[] [accent]You are now spectating - use [white]/s[accent] to return to the lobby.[]"
+                );
+            }
+        }
+    }
+
     // Called once the worker has hosted its round; another PlayEvent must not restart the referee.
     public void begin() {
         if (!active || begun) {
@@ -194,6 +255,37 @@ public final class Referee {
                 STATUS_INTERVAL_SECONDS,
                 TimeUnit.SECONDS
         );
+    }
+
+    // Every PlayEvent on a match server: what the mode, known since the handshake, decides about the round.
+    public void applyModeToRound(RoundEnd roundEnd, Elimination elimination, InviteManager inviteManager) {
+        // The handshake is loaded now, so the referee knows the mode:
+        // gate the victory check on the full roster count, and open
+        // the sandbox /invite flow for spectators.
+        roundEnd.setDuelMinimumTeams(
+                victoryMinimumTeams()
+        );
+
+        // FFA and Teams matches keep running after a surrender, so
+        // the surrendered hexes need their Fallen backup cores back;
+        // 1v1/Training/Sandbox end right away and leave them derelict.
+        MatchMode workerMatchMode = matchMode();
+        elimination.setDuelSurrenderRestoresFallenCores(
+                workerMatchMode.restoresFallenCoresOnSurrender()
+        );
+
+        // FFA has no participant cap; the normal start-hex distance
+        // could run every safe hex out before everyone got a start
+        // once enough players piled into one duel-worker FFA.
+        teamManager.setDuelFfaReducedStartDistance(
+                workerMatchMode.reducedStartDistance()
+        );
+
+        if (workerMatchMode.allowsSpectatorInvites()) {
+            inviteManager.enableSandboxJoinMode(
+                    sandbox::addParticipant
+            );
+        }
     }
 
     public void handlePlayerJoin(Player player) {
@@ -253,6 +345,37 @@ public final class Referee {
         }
 
         player.sendMessage(message);
+    }
+
+    // Said once the join is handled, after welcomeSpectator's line; a Sandbox's players hear that a guest is watching.
+    public void announceSpectator(Player player) {
+        player.sendMessage(
+                "[accent]Spectating this match. Use [white]/s[accent] to return to the lobby.[]"
+        );
+
+        if (matchMode().allowsSpectatorInvites()) {
+            player.sendMessage(
+                    "[accent]This is a sandbox - use [white]/invite[accent] to ask to join it.[]"
+            );
+
+            // Tell the sandbox players someone arrived who could be
+            // invited in.
+            String viewerName =
+                    PlayerNames.displayName(player);
+
+            Groups.player.each(online -> {
+                if (
+                        online != null
+                                && online != player
+                                && isParticipant(online.uuid())
+                ) {
+                    online.sendMessage(
+                            "[accent]" + viewerName
+                                    + "[accent] is watching your sandbox. They can ask to join with [white]/invite[accent]; use [white]/invite[accent] to accept requests.[]"
+                    );
+                }
+            });
+        }
     }
 
     public void handlePlayerLeave(Player player) {

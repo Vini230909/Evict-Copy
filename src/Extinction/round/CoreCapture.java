@@ -7,12 +7,16 @@ import Extinction.round.HexGrid.HexSlot;
 
 import arc.util.Log;
 import arc.util.Time;
+import arc.Events;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.game.Team;
 import mindustry.world.Block;
 import mindustry.world.Tile;
 import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
+import mindustry.game.EventType.TileChangeEvent;
+import mindustry.game.EventType.TilePreChangeEvent;
+import mindustry.world.blocks.storage.CoreBlock;
 import Extinction.round.Attrition;
 
 import java.util.ArrayList;
@@ -87,6 +91,10 @@ public final class CoreCapture {
     private RoundEnd roundEnd;
     boolean suppressCoreChangeEvents = false;
 
+    // pre-changing detector
+    private final HashMap<Integer, CoreBlock.CoreBuild> prechanged =
+            new HashMap<>();
+
     public CoreCapture(RoundTime roundTime, HexGrid hexGrid) {
         this.roundTime = roundTime;
         this.hexGrid = hexGrid;
@@ -98,6 +106,29 @@ public final class CoreCapture {
 
     public void setRoundEnd(RoundEnd roundEnd) {
         this.roundEnd = roundEnd;
+    }
+
+    // The two tile events around a core that falls: noted without health before the change, handed on after it.
+    public void install(Attrition attrition) {
+        Events.on(TilePreChangeEvent.class, tilePreChangeEvent -> {
+            if (!(tilePreChangeEvent.tile.build instanceof CoreBlock.CoreBuild coreBuild)) {
+                return;
+            }
+            if (coreBuild.health > 0f) {
+                return;
+            }
+
+            prechanged.put(tilePreChangeEvent.tile.pos(), coreBuild);
+        });
+
+        Events.on(TileChangeEvent.class, tileChangeEvent -> {
+            CoreBlock.CoreBuild coreBuild = prechanged.remove(tileChangeEvent.tile.pos());
+            if (coreBuild == null) {
+                return;
+            }
+
+            handleCoreChange(coreBuild, attrition);
+        });
     }
 
     /**

@@ -9,12 +9,14 @@ import Extinction.round.HexGrid.HexSlot;
 import Extinction.Config;
 
 import arc.util.Log;
+import arc.Events;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.game.Team;
 import mindustry.gen.Call;
 import mindustry.world.Tile;
 import mindustry.world.Block;
+import mindustry.game.EventType.WorldLoadEvent;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,6 +29,8 @@ import java.util.Map;
  * placement. It deliberately does not manage players, captures or round resets.
  */
 public final class EvictTerrainGenerator {
+
+    public boolean refreshingWorldIndexes = false;
 
     /**
      * Generates a round onto the currently loaded world.
@@ -107,6 +111,20 @@ public final class EvictTerrainGenerator {
                 layout.repairedConnectivityEdges.size(),
                 resourceSummary
         );
+    }
+
+    public void refreshWorldIndexes() {
+        refreshingWorldIndexes = true;
+
+        try {
+            Events.fire(new WorldLoadEvent());
+
+            Log.info(
+                    "[EvictMapGenerator] Rebuilt vanilla world indexes after runtime terrain generation."
+            );
+        } finally {
+            refreshingWorldIndexes = false;
+        }
     }
 
     public void logStatus() {

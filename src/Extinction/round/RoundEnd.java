@@ -6,15 +6,20 @@ import Extinction.matches.worker.Referee;
 import Extinction.shared.PluginLog;
 import Extinction.round.TeamManager;
 import Extinction.round.HexGrid.HexSlot;
+import Extinction.discord.chatlog.ChatLogReporter;
+import Extinction.map.EvictRuntimeState;
+import Extinction.server.Restart;
 
 import arc.func.Cons;
 import arc.util.Log;
 import arc.util.Time;
+import arc.Events;
 import mindustry.Vars;
 import mindustry.game.Team;
 import mindustry.gen.Call;
 import mindustry.gen.Player;
 import mindustry.maps.Map;
+import mindustry.game.EventType.GameOverEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -463,6 +468,84 @@ public final class RoundEnd {
         }
 
         victoryHandler.get(winner);
+    }
+
+    public void handleRoundVictory(Team winner, EvictRuntimeState runtime, ChatLogReporter chatLogReporter, Restart restart) {
+        runtime.nextSeed = runtime.randomSeed();
+
+        Log.info(
+                "[EvictMapGenerator] Round winner: team #@. Prepared random seed @ for the next generated round.",
+                winner.id,
+                runtime.nextSeed
+        );
+
+        reportRoundEnd(winner, chatLogReporter);
+
+        Events.fire(new GameOverEvent(winner));
+
+        // Best moment for a queued update restart: the fresh process will
+        // generate the next round, so no player loses progress.
+        restart.onRoundEnded();
+    }
+
+    /**
+     * The chat mirror's round-end entry: who won, with whom, how, and how
+     * long the round ran. Read here, before the reset tears the round state
+     * down.
+     */
+    private void reportRoundEnd(Team winner, ChatLogReporter chatLogReporter) {
+        boolean fallenWon = winner == TeamManager.FALLEN_TEAM;
+        String leaderUuid = teamManager.leaderUuidOf(winner);
+        StringBuilder members = new StringBuilder();
+
+        if (!fallenWon) {
+            for (String uuid : teamManager.playerUuidsForTeam(winner)) {
+                if (!members.isEmpty()) {
+                    members.append('\n');
+                }
+
+                members.append(
+                        Extinction.discord.DiscordFormat.playerName(
+                                storedPlayerName(uuid)
+                        )
+                );
+
+                if (uuid.equals(leaderUuid)) {
+                    members.append(" 👑");
+                }
+            }
+        }
+
+        chatLogReporter.roundEnded(
+                Extinction.discord.DiscordFormat.playerName(
+                        teamManager.displayTeam(winner)
+                ),
+                members.toString(),
+                roundTime.roundRuntimeMillis() / 1000L,
+                lastVictoryDescription(),
+                fallenWon
+        );
+    }
+
+    /**
+     * A round participant's name for the round-end entry: the live name when
+     * connected, the admin store's last name otherwise.
+     */
+    private static String storedPlayerName(String uuid) {
+        Player online = Extinction.players.Players.byUuid(uuid);
+
+        if (online != null) {
+            return online.name;
+        }
+
+        mindustry.net.Administration.PlayerInfo info =
+                Vars.netServer == null
+                        ? null
+                        : Vars.netServer.admins.getInfoOptional(uuid);
+
+        return info == null || info.lastName == null || info.lastName.isBlank()
+                ? uuid
+                : info.lastName;
     }
 
     // Hub start-up pins the next round to the Extinction map; with another map in config/maps the

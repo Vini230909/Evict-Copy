@@ -6,9 +6,11 @@ import Extinction.players.Players.PlayerNames;
 
 import Extinction.round.HexGrid;
 import Extinction.round.HexGrid.HexSlot;
+import Extinction.map.EvictRuntimeState;
 
 import arc.graphics.Color;
 import arc.util.Log;
+import arc.util.Time;
 import mindustry.Vars;
 import mindustry.game.Team;
 import mindustry.gen.Groups;
@@ -76,6 +78,9 @@ public final class TeamManager {
     private static final int FFA_DUEL_MINIMUM_START_DISTANCE = 2;
 
     private static final long TEAM_RANDOM_XOR = 0x5445414d2d455649L;
+    private static final float CONNECTED_PLAYER_SCAN_INITIAL_DELAY_TICKS = 1f;
+    private static final float CONNECTED_PLAYER_SCAN_INTERVAL_TICKS = 15f;
+    private static final int CONNECTED_PLAYER_SCAN_ATTEMPTS = 120;
 
     final Map<String, Integer> teamIdByPlayerUuid = new HashMap<>();
     private final Map<Integer, String> playerNameByTeamId = new HashMap<>();
@@ -106,10 +111,26 @@ public final class TeamManager {
      */
     private Function<String, List<String>> teammateUuidsResolver;
 
-    public TeamManager(RoundTime roundTime, HexGrid hexGrid, CoreCapture coreCapture) {
+    // The scan for connected players: generation's switch, and whom it leaves out - the plugin decides that by role.
+    private final EvictRuntimeState runtime;
+    private final Predicate<Player> scanSpectator;
+    private final Predicate<Player> scanLocked;
+    private long connectedPlayerScanSerial = 0L;
+
+    public TeamManager(
+            EvictRuntimeState runtime,
+            RoundTime roundTime,
+            HexGrid hexGrid,
+            CoreCapture coreCapture,
+            Predicate<Player> scanSpectator,
+            Predicate<Player> scanLocked
+    ) {
+        this.runtime = runtime;
         this.roundTime = roundTime;
         this.hexGrid = hexGrid;
         this.coreCapture = coreCapture;
+        this.scanSpectator = scanSpectator;
+        this.scanLocked = scanLocked;
     }
 
     public void setElimination(Elimination elimination) {
@@ -151,6 +172,54 @@ public final class TeamManager {
                 LAST_PERSONAL_TEAM_ID,
                 FALLEN_TEAM_ID
         );
+    }
+
+    public void scheduleConnectedPlayerAssignmentScan() {
+        long scanSerial = ++connectedPlayerScanSerial;
+
+        scheduleConnectedPlayerAssignmentScan(
+                scanSerial,
+                CONNECTED_PLAYER_SCAN_ATTEMPTS,
+                CONNECTED_PLAYER_SCAN_INITIAL_DELAY_TICKS
+        );
+
+        Log.info(
+                "[EvictMapGenerator] Scheduled connected-player start assignment scan for up to 30 seconds."
+        );
+    }
+
+    private void scheduleConnectedPlayerAssignmentScan(
+            long scanSerial,
+            int attemptsRemaining,
+            float delayTicks
+    ) {
+        Time.run(
+                delayTicks,
+                () -> {
+                    if (
+                            !runtime.autoGenerate
+                                    || scanSerial != connectedPlayerScanSerial
+                                    || attemptsRemaining <= 0
+                    ) {
+                        return;
+                    }
+
+                    assignConnectedPlayersAndRecordStats();
+
+                    if (attemptsRemaining > 1) {
+                        scheduleConnectedPlayerAssignmentScan(
+                                scanSerial,
+                                attemptsRemaining - 1,
+                                CONNECTED_PLAYER_SCAN_INTERVAL_TICKS
+                        );
+                    }
+                }
+        );
+    }
+
+    public void assignConnectedPlayersAndRecordStats() {
+        roundTime.rememberConnectedPlayers();
+        assignConnectedPlayers(scanSpectator, scanLocked);
     }
 
     /**
