@@ -126,8 +126,8 @@ public final class Player {
                 .run(ctx -> leaderboard.show(ctx.sender(), ctx.getInt("count", Leaderboard.DEFAULT_COUNT)));
 
         commands.command("checkpoints").client()
-                .description("Keep track of how fast you do different parts (first ariblast drill, first dome etc.) in your build order")
-                .run(ctx -> buildCheckpoints.scheduleDomeRush(ctx.sender().team()));
+                .description("Show how fast you did different parts (first ariblast drill, first dome etc.) in your build order")
+                .run(ctx -> buildCheckpoints.showCheckpoints(ctx.sender()));
 
         // Replaces vanilla /help: CommandHandler.register drops the earlier command of the same name.
         commands.command("help").client()
