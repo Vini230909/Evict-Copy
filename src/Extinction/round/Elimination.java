@@ -36,25 +36,18 @@ public final class Elimination {
     private Invites invites;
     private RoundEnd roundEnd;
 
-    /**
-     * Duel-worker mode. In a duel only the participants matter: Fallen cores
-     * neither block nor win (they are not a playable team), elimination never
-     * moves the loser to Fallen, and the match ends the instant only one
-     * roster is left. Whether a surrender restores Fallen backup cores depends
-     * on the match mode - see {@link #matchSurrenderRestoresFallenCores}.
-     */
+    // True on a match server. In a match only the participants matter: Fallen cores neither block nor win,
+    // a loser is never moved to Fallen, and the match ends the moment one roster is left. Whether a surrender
+    // gives Fallen its cores back depends on the mode: matchSurrenderRestoresFallenCores.
     boolean inMatch = false;
 
-    /**
-     * In duel mode: whether surrendered hexes get Fallen backup cores like on
-     * the hub. FFA and Teams workers need them because the match continues
-     * after a surrender; 1v1/Training/Sandbox end right away, so their
-     * surrendered hexes just go derelict.
-     */
+    // In a match: whether surrendered hexes get Fallen backup cores as on the hub. FFA and Teams need them,
+    // because the match goes on after a surrender; 1v1, Training and Sandbox end right away, so there the
+    // hexes just go derelict.
     private boolean matchSurrenderRestoresFallenCores = false;
 
     /**
-     * In duel mode: called with a team that was just eliminated or
+     * In a match: called with a team that was just eliminated or
      * surrendered (in place of the normal move-to-Fallen). An FFA worker
      * uses it to demote knocked-out players to spectators.
      */
@@ -218,10 +211,8 @@ public final class Elimination {
                 capturesByDefenderTeamId.get(defenderTeam.id);
 
         if (counts == null || counts.isEmpty()) {
-            // No team ever destroyed this team's cores, so no one earned a
-            // claim by attacking them. Surrender leaves the players as free
-            // Fallen spectators instead of handing them to the map-wide
-            // core-kill leader, which could be a team that never reached them.
+            // No team ever destroyed one of this team's cores, so nobody earned a claim. The players stay free
+            // Fallen instead of going to the map-wide core-kill leader, who may never have reached them.
             return null;
         }
 
@@ -275,7 +266,7 @@ public final class Elimination {
     ) {
         List<String> affectedUuids = new ArrayList<>();
 
-        // In a duel the loser stays on their own (now core-less) team rather
+        // In a match the loser stays on their own (now core-less) team rather
         // than becoming Fallen, which is not a playable team. The elimination
         // handler lets an FFA worker demote the knocked-out players instead.
         if (inMatch) {
@@ -356,20 +347,13 @@ public final class Elimination {
         String surrenderName = teams.displayTeam(team);
         Team claimantTeam = determineSurrenderClaimantTeam(team);
 
-        /*
-         * Logical ownership changes before building destruction so CoreChange
-         * events triggered by the surrender cannot create captures.
-         * Keep the surrendered slots so each one receives a Fallen Core Shard
-         * immediately after the surrendered team's buildings are removed.
-         */
+        // Ownership changes before the buildings are destroyed, so the core events the surrender fires cannot
+        // start captures. The surrendered slots are kept: each gets its Fallen core once the buildings are gone.
         List<HexSlot> surrenderedSlots = new ArrayList<>();
 
-        /*
-         * A surrender in a match that keeps running (hub FFA, or an FFA/Teams
-         * worker) restores Fallen backup cores so the remaining teams can
-         * still capture the hexes. In 1v1/Training/Sandbox the session ends
-         * right after the surrender, so the hexes just go derelict.
-         */
+        // Where play goes on after a surrender - the hub's round, an FFA or Teams match - Fallen gets backup
+        // cores, so the other teams can still capture the hexes. A 1v1, Training or Sandbox ends with the
+        // surrender, and its hexes just go derelict.
         boolean restoreFallenCores =
                 !inMatch || matchSurrenderRestoresFallenCores;
         int surrenderedOwnerId =
@@ -516,10 +500,9 @@ public final class Elimination {
         coreCapture.suppressCoreChangeEvents = true;
 
         try {
-            // Core dies first: remove each core silently and under suppression so
-            // it is not read as a capture. Cores are not rebuilt from blueprints,
-            // so nothing is saved and no explosion is needed - a big core boom
-            // would just damage the buildings we are about to ripple out in order.
+            // The cores go first, silently and with the event switch down, so none is taken for a capture.
+            // No kill() for them: a core is not rebuilt from a blueprint, and its explosion would damage the
+            // buildings that are about to go in order.
             for (Tile coreTile : coreTiles) {
                 if (
                         coreTile.build instanceof CoreBuild
@@ -529,10 +512,8 @@ public final class Elimination {
                 }
             }
 
-            // Then the buildings ripple outward from each former core (~0.33s),
-            // each destroyed for real (kill) so it leaves a rebuild blueprint.
-            // Restricted to this team so a neighbour's overlapping buildings are
-            // left untouched; all cores fade in parallel (one call each).
+            // Then the buildings go, outward from each former core, each by a real kill so it leaves a rebuild
+            // blueprint. Only this team's: a neighbour's overlapping buildings stay. One call per core, in parallel.
             for (int[] center : explosionCenters) {
                 coreCapture.explodeCore(center[0], center[1], true, team);
             }

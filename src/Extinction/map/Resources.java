@@ -1,3 +1,4 @@
+// The resource passes in their order, the noise they share, and the count of what was placed.
 package Extinction.map;
 
 import Extinction.Config;
@@ -14,24 +15,10 @@ import java.util.PriorityQueue;
 import java.util.Random;
 import java.util.Set;
 
-/**
- * Evict-style resource generator.
- * Main appearance:
- * - coherent noise fields run over the complete map
- * - coordinate warping makes patch borders less round and more irregular
- * - a large-scale richness field creates naturally rich and poor areas
- * - resources may overlap visually and form mixed clusters
- * Fairness corrections remain intentionally tiny:
- * - water uses configurable placement tries per hex
- * - every normal hex receives at least a few tiles of each ore
- * - missing ores are repaired at local noise maxima, not stamped evenly
- */
 final class Resources {
 
-    // ---------------------------------------------------------------------
-    // Independent seed stream
-    // ---------------------------------------------------------------------
-
+    // The seed of the resources' noise: the map seed XOR this, folded to an int. Their random draws have a
+    // generator of their own, made in generate().
     private static final long RESOURCE_SEED_XOR = 0x4f52452d45564943L;
 
     private static final int[][] DIRECTIONS_8 = new int[][]{
@@ -52,12 +39,8 @@ final class Resources {
         CorrectionCounter corrections = new CorrectionCounter();
         NoisePreset[] orePresets = Ores.createOrePresets();
 
-        /*
-         * Floors first: generate bounded liquid patches rather than
-         * unrestricted global blobs. Tar is placed after water and therefore
-         * never overwrites a water tile. Ores may later overlay water tiles so
-         * water and resources can coexist without another setting.
-         */
+        // Floors first, as bounded patches. Tar comes after water and grows only on plain floor, so it
+        // never overwrites a water tile; the ores come last and may lie on water.
         Liquids.generateWaterPatches(
                 seed,
                 correctionRandom,
@@ -93,7 +76,7 @@ final class Resources {
     }
 
     // ---------------------------------------------------------------------
-    // Noise-guided fallback patch growth
+    // Noise-guided patch growth: shared by water, tar and the ore repair
     // ---------------------------------------------------------------------
 
     static PriorityQueue<Candidate> candidateQueue() {

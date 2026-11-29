@@ -1,3 +1,4 @@
+// Who is on which team: a new player's team and start hex, reconnects, the leader, and the scan that places connected players.
 package Extinction.round;
 
 import Extinction.players.Players.PlayerNames;
@@ -25,32 +26,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-/**
- * Phase 1 of the Evict round system.
- * Implemented:
- * - every generated neutral core belongs to Fallen team #14
- * - a first-time player receives a random unique team ID from #1..#128,
- * excluding #14
- * - a safe unclaimed start hex is selected with two complete hexes between
- * player starts
- * - edge / filled-wall protection is preferred
- * - reconnecting during the same round returns to the same team
- * - if no safe start hex exists, the player remains playable in Fallen team
- * Implemented in the current phase:
- * - exact one-time starting resources on personal-core claim
- * - the Evict start schematic, anchored to the centered Nucleus
- * Implemented in the current phase:
- * - destroyed registered cores leave an empty hex center for five seconds
- * - every synthetic building in the captured hex is removed
- * - the attacker receives a centered 3x3 Core Shard without bonus items
- * - existing attacker resources remain untouched because Mindustry cores
- * intentionally share one team inventory
- * - personal-team elimination messages
- * - elimination and victory detection immediately after the successful
- * destruction, before the delayed replacement Core Shard appears
- * - Fallen can win only after at least one personal start core was assigned
- * - one guarded automatic random-seed round reset
- */
 public final class Teams {
 
     static final int FALLEN_TEAM_ID = 14;
@@ -66,15 +41,14 @@ public final class Teams {
      */
     private static final int DEFAULT_MINIMUM_START_DISTANCE = 3;
 
-    /**
-     * Start A -> hex -> Start B. FFA has no cap on participants, so on a
-     * duel-worker FFA the normal distance of 3 could run every safe hex out
-     * before everyone got a start, leaving late joiners stuck on Fallen. One
-     * less hex between starts (still never adjacent) fits more players.
-     */
+    // Start A -> hex -> Start B. A match FFA has no cap on players: at the normal distance of 3 the safe
+    // hexes could run out before everyone had a start, leaving late joiners on Fallen. One hex less between
+    // starts - still never adjacent - fits more players.
     private static final int FFA_MINIMUM_START_DISTANCE = 2;
 
     private static final long TEAM_RANDOM_XOR = 0x5445414d2d455649L;
+
+    // The scan for connected players: first after one tick, then every 15 ticks, 120 times - 30 seconds.
     private static final float CONNECTED_PLAYER_SCAN_INITIAL_DELAY_TICKS = 1f;
     private static final float CONNECTED_PLAYER_SCAN_INTERVAL_TICKS = 15f;
     private static final int CONNECTED_PLAYER_SCAN_ATTEMPTS = 120;
@@ -93,12 +67,8 @@ public final class Teams {
     private Random random = new Random();
     boolean roundActivated = false;
 
-    /**
-     * Minimum allowed graph distance between two claimed start hexes for the
-     * current round. {@link #DEFAULT_MINIMUM_START_DISTANCE} everywhere
-     * except a duel-worker FFA, which relaxes it to
-     * {@link #FFA_MINIMUM_START_DISTANCE}.
-     */
+    // The least grid distance between two start hexes in this round: DEFAULT_MINIMUM_START_DISTANCE, or
+    // FFA_MINIMUM_START_DISTANCE in a match FFA.
     private int minimumStartDistance = DEFAULT_MINIMUM_START_DISTANCE;
 
     /**
@@ -135,7 +105,7 @@ public final class Teams {
     }
 
     /**
-     * Only for a duel-worker FFA: relaxes the minimum start-hex distance by
+     * Only for a match FFA: relaxes the minimum start-hex distance by
      * one hex so more players can claim a safe start before the map runs out
      * of hexes far enough from everyone else already playing.
      */
@@ -171,6 +141,7 @@ public final class Teams {
         );
     }
 
+    // Starts the scan anew; one that is still running ends at its next turn.
     public void scheduleConnectedPlayerAssignmentScan() {
         long scanSerial = ++connectedPlayerScanSerial;
 
@@ -185,6 +156,7 @@ public final class Teams {
         );
     }
 
+    // One turn of the scan, and the next one's appointment unless generation is off, a newer scan started or the turns ran out.
     private void scheduleConnectedPlayerAssignmentScan(
             long scanSerial,
             int attemptsRemaining,
@@ -214,6 +186,7 @@ public final class Teams {
         );
     }
 
+    // One pass: everyone connected is noted for /time, and whoever has no team in this round gets one.
     public void scanConnectedPlayers() {
         roundTime.rememberConnectedPlayers();
         assignConnectedPlayers(scanSpectator, scanLocked);
@@ -252,12 +225,9 @@ public final class Teams {
         });
     }
 
-    /**
-     * Parks a player on `Team.derelict` so they spectate without a starting hex
-     * or core. Registering them in teamIdByPlayerUuid keeps the connected-player
-     * assignment scan from later handing them a personal team. Used on duel
-     * workers for /spectate spectators.
-     */
+    // Parks a player on derelict, to watch without a start hex or core: a match server's /spectate
+    // spectators, and an FFA or Teams player who is out. Being registered in teamIdByPlayerUuid keeps the
+    // scan from handing them a personal team later.
     public void assignSpectator(Player player) {
         if (player == null) {
             return;
@@ -267,13 +237,9 @@ public final class Teams {
         assignPlayerToTeam(player, Team.derelict);
     }
 
-    /**
-     * Parks a player on the Fallen team without a starting hex: the lock's
-     * home for a locked account, and for a first join still waiting for its
-     * VPN verdict. Registered like a spectator, so the connected-player scan
-     * leaves them there. Fallen rather than derelict because Fallen has cores
-     * to spawn at - a locked player still flies, only slowly.
-     */
+    // Parks a player on Fallen without a start hex: a locked account, or a first join still waiting for its
+    // VPN verdict. Registered like a spectator, so the scan leaves them there. Fallen and not derelict,
+    // because Fallen has cores to spawn at - a locked player still flies, only slowly.
     public void assignLocked(Player player) {
         if (player == null) {
             return;
@@ -566,10 +532,9 @@ public final class Teams {
             }
         }
 
-        // Colours already on the map that the new team must be distinguishable
-        // from: every personal team still in play, plus Fallen. Eliminated teams
-        // are excluded - their cores are gone, so reusing a near colour is fine.
-        // TeamColors owns the actual "far enough?" decision.
+        // The colours a new team must stand apart from: every personal team still in play, and Fallen. An
+        // eliminated team's cores are gone, so a colour near its own may be used again. How far is far
+        // enough is TeamColors' decision.
         List<Color> coloursInPlay = new ArrayList<>();
         coloursInPlay.add(FALLEN_TEAM.color);
 
@@ -592,18 +557,9 @@ public final class Teams {
             );
         }
 
-        /*
-         * The schematic includes its own centered Nucleus. StartLoadout
-         * anchors that Nucleus exactly onto the neutral core tile, places all
-         * buildings as the new personal team and fills the core once.
-         * Reconnects never reach this method, so the package cannot be claimed
-         * twice by the same player.
-         * The chosen hex still belongs to Fallen, which may have raised
-         * buildings (or a stray neutral structure may sit) inside it. Wipe the
-         * whole hex first so nothing survives under or beside the fresh core,
-         * mirroring the capture cleanup. Suppression keeps the live Fallen
-         * Nucleus removal from being mistaken for a capture.
-         */
+        // StartLoadout puts its schematic's Nucleus exactly on the neutral core tile and fills the core once.
+        // A reconnect never comes here, so the package is not given twice. The hex is wiped first, as a
+        // capture wipes it; the event switch keeps the removal of Fallen's Nucleus from being taken for a capture.
         boolean previousSuppression = coreCapture.suppressCoreChangeEvents;
         coreCapture.suppressCoreChangeEvents = true;
 
@@ -752,30 +708,17 @@ public final class Teams {
  */
 final class TeamColors {
 
-    /**
-     * Minimum straight-line distance, in normalized RGB space (each channel
-     * 0..1, so the whole cube spans sqrt(3) ~ 1.73), that a new team's colour
-     * must keep from every colour already in play. Calibrated against the real
-     * id palette: genuine near-duplicates measure <= ~0.31 and clearly distinct
-     * colours >= ~0.52, so 0.40 sits in the gap between them.
-     */
+    // The least distance in RGB space (each channel 0..1) a new team's colour must keep from every colour in
+    // play. Measured on the game's own team colours: near-duplicates lie at 0.31 or less, clearly different
+    // ones at 0.52 or more, and 0.40 sits in the gap.
     private static final float MIN_TEAM_COLOR_DISTANCE = 0.40f;
 
     private TeamColors() {
     }
 
-    /**
-     * Picks a team id from {@code availableTeamIds} whose colour is far enough
-     * from every colour in {@code coloursInPlay}.
-     * <p>
-     * Candidates are tried in random order (via {@code random}) and the first
-     * one that clears {@link #MIN_TEAM_COLOR_DISTANCE} wins; each id is tested at
-     * most once. When no candidate can clear the bar - a crowded round where
-     * every remaining colour is close to one already in play - the least-similar
-     * candidate is returned instead so the caller still gets the roomiest colour
-     * left rather than nothing. Returns {@code null} only when {@code
-     * availableTeamIds} is empty.
-     */
+    // A team id whose colour is far enough from every colour in play, the candidates tried in random order.
+    // When none is far enough, the one farthest from the others is taken rather than none; null only when
+    // no team id is left.
     static Integer chooseDistinctTeamId(
             List<Integer> availableTeamIds,
             List<Color> coloursInPlay,

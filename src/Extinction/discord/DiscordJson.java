@@ -1,18 +1,12 @@
+// A small JSON writer for Discord payloads.
 package Extinction.discord;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * A minimal JSON writer, just enough for a Discord webhook payload.
- *
- * <p>The plugin has no JSON serialiser on its classpath (Arc's
- * {@code Jval} reads JSON, and pulling a whole library in for two object
- * shapes is not worth the jar size), so the payload is built by hand. Only
- * {@link #string} really matters: every value that reaches Discord passes
- * through it, so a quote or backslash in a player name can never break out of
- * its string and change the shape of the request.
- */
+// Written by hand: the plugin has no JSON serialiser to use (Arc's Jval reads JSON), and a library is not
+// worth its size in the jar for a few payload shapes. Every value that reaches Discord passes through
+// string(), so a quote or a backslash in a player's name cannot break out of its string and change the request.
 public final class DiscordJson {
 
     private DiscordJson() {

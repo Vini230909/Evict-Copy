@@ -88,7 +88,7 @@ public final class WordFilter {
     private static final List<Term> NAMES = terms(BannedWords.NAMES, List.of());
     private static final List<Pattern> ALLOWED = allowed();
 
-    // False on a duel worker, whose ban is forwarded to the hub.
+    // False on a match server, whose ban is forwarded to the hub.
     private final boolean hub;
 
     // Where the ban goes; the hit travels with it so the ban log can say what tripped.

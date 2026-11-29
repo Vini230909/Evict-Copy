@@ -1,4 +1,4 @@
-// A match worker's folder on disk: provisioned from the hub's files, handed a handshake, launched.
+// A match worker's folder on disk: provisioned from the hub's files, handed a handshake, launched. AdminSync reads its admins on the worker.
 package Extinction.matches;
 
 import Extinction.Config;
@@ -132,8 +132,8 @@ public final class MatchFolder {
         Files.deleteIfExists(current);
     }
 
-    // The hub's settings file, with the duel target cleared (no nested duels), the live banned
-    // blocks written in, and every discord.* key dropped (the bot token is a credential).
+    // The hub's settings file, with the match-server address cleared (no match inside a match), the live
+    // banned blocks written in, and every discord.* key dropped (the bot token is a credential).
     private static void copySettingsFile(
             File workerConfig,
             List<String> bannedBlocks
@@ -336,14 +336,9 @@ public final class MatchFolder {
         );
     }
 
-    /**
-     * Worker-side admin recognition. A spawned duel worker has no access to the
-     * hub's own admin list, so {@link MatchFolder} writes the hub admins into
-     * the worker's config at spawn and this reads them back: a hub admin joining a
-     * match server keeps their powers there.
-     * The hub is the only writer; a worker only reads. On the hub the set stays
-     * empty and every method here is a no-op.
-     */
+    // The hub's admins on a match server, which has no access to the hub's own admin list: MatchFolder writes
+    // them into the worker's config at spawn, this reads them back. The hub is the only writer; on the hub
+    // the set stays empty and every method here does nothing.
     public static final class AdminSync {
 
         private static final File SYNCED_ADMINS_FILE =

@@ -1,3 +1,4 @@
+// Coloured chat text built from fragments, and the standard messages.
 package Extinction.shared;
 
 import arc.util.Strings;
@@ -6,21 +7,8 @@ import mindustry.gen.Groups;
 import mindustry.gen.Player;
 import Extinction.players.Players.PlayerNames;
 
-/**
- * Fluent builder for coloured chat strings.
- *
- * <p>A message is assembled from typed fragments, so a player is always rendered
- * with their own name colour and a colour tag can never be left unclosed. It
- * replaces hundreds of hand-concatenated
- * {@code "[scarlet]...[]" + name + "..."} strings scattered through the code.
- *
- * <pre>{@code
- * Text.of().scarlet("Warned ").player(target).scarlet(" - ").white(reason).sendTo(sender);
- * }</pre>
- *
- * <p>Every colour method wraps its fragment and closes the tag automatically;
- * {@link #add} appends raw markup untouched when you really need it.
- */
+// Every colour method wraps its fragment and closes the tag itself; add() appends raw markup untouched.
+// A player is always shown through PlayerNames, in their own name colour.
 public final class Text {
 
     private final StringBuilder sb = new StringBuilder();
@@ -169,13 +157,7 @@ public final class Text {
         }
     }
 
-    /**
-     * Catalogue of reusable, standardised messages.
-     *
-     * <p>Anything worded the same way in more than one place lives here so the
-     * phrasing (and colour) is edited once. Command handlers usually reach these
-     * through {@code CommandContext} rather than directly.
-     */
+    // The standard messages: what is said the same way in more than one place is worded, and coloured, here once.
     public static final class Msg {
 
         private Msg() {

@@ -73,8 +73,10 @@ public final class Config {
 
     // The strict half: walls, water, ores, the chat mirror's channels, and two values nothing reads.
     // loadStrict() reads it in one go and stops at the first bad value; saveStrict() writes it, and only it.
+    // Two halves: one write for all keys would change the file after a bad value (docs/GAMEPLAY.md, "Properties-only settings").
 
     // The six ores and the noise each starts with: scale, threshold, octaves, falloff.
+    // The keys are ore.<kind>.scale, .threshold, .octaves and .falloff - ore.copper.scale, for one.
     public enum OreKind {
         COPPER("copper", 29.94d, 0.82d, 3.10d, 0.13d),
         LEAD("lead", 27.44d, 0.83d, 3.10d, 0.16d),

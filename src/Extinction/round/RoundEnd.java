@@ -45,7 +45,7 @@ public final class RoundEnd {
     private final Cons<Team> victoryHandler;
 
     /**
-     * In duel mode: how many personal teams must exist before a victory can be
+     * In a match: how many personal teams must exist before a victory can be
      * decided. 2 for 1v1/Teams, the participant count for FFA, and effectively
      * infinite for Training/Sandbox so those matches only end through /die.
      */
@@ -205,12 +205,8 @@ public final class RoundEnd {
         int additionalNeeded = Math.max(0, requiredForHalf - owned);
         List<EarlyEndBlocker> blockers = new ArrayList<>();
 
-        /*
-         * A one-core team is ignored only when it never expanded beyond its
-         * original starting core. A previously established enemy must be
-         * eliminated completely, even if it has already been reduced back to
-         * one remaining core.
-         */
+        // A one-core team is passed over only when it never grew beyond its start core. One that once
+        // expanded must be eliminated completely, even when it is back down to one core (docs/GAMEPLAY.md, /over).
         for (int teamId : teams.personalTeamCreationOrder) {
             if (
                     teamId == candidate.id
@@ -241,18 +237,9 @@ public final class RoundEnd {
         );
     }
 
-    /**
-     * The one personal team that could end the round early right now, or
-     * {@code null} if none can.
-     *
-     * <p>This is what lets a player who is not on that team - Fallen, or
-     * someone who has not taken a hex yet - call the round with {@code /over}:
-     * the conditions are a property of the map, not of who is looking at it.
-     *
-     * <p>Two eligible teams cannot happen while both need more than half the
-     * cores, but if it ever did, nothing here would be entitled to pick the
-     * winner - so it declines instead.
-     */
+    // The one personal team that could end the round early right now, or null. That is a property of the map,
+    // not of who asks - which is why a Fallen player or a newcomer may call /over. Two teams cannot both
+    // qualify while each needs more than half the cores; if they ever did, this answers none rather than pick a winner.
     public Team eligibleEarlyEndTeam() {
         Team eligible = null;
 
@@ -317,12 +304,9 @@ public final class RoundEnd {
             return;
         }
 
-        /*
-         * In a duel the result can only be decided once every roster team has
-         * taken a start core. Otherwise, while only some have joined, ignoring
-         * Fallen would make an early joiner an instant "winner". Training and
-         * Sandbox set an unreachable minimum so they never end by victory.
-         */
+        // In a match the result can only be decided once every roster team has taken a start core: with
+        // Fallen ignored, whoever joined first would otherwise have won at once. Training and Sandbox set a
+        // minimum nobody reaches, so they never end by victory.
         if (elimination.inMatch && teams.personalTeamCreationOrder.size() < matchMinimumTeams) {
             return;
         }
@@ -368,7 +352,7 @@ public final class RoundEnd {
                 continue;
             }
 
-            // In a duel, Fallen cores are neutral scenery: they neither block
+            // In a match, Fallen cores are neutral scenery: they neither block
             // the winner nor count as a survivor.
             if (elimination.inMatch && ownerTeamId == Teams.FALLEN_TEAM_ID) {
                 continue;
@@ -471,6 +455,8 @@ public final class RoundEnd {
         victoryHandler.get(winner);
     }
 
+    // The hub's end of a round: a random seed for the next one, the chat mirror's round-end entry, the game's
+    // GameOverEvent, then a queued restart's turn. On a match server the plugin hands the victory to the Referee instead.
     public void handleRoundVictory(Team winner, Seeds seeds, ChatLogReporter chatLogReporter, Restart restart) {
         seeds.nextSeed = seeds.randomSeed();
 

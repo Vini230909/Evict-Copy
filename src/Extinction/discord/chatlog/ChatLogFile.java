@@ -1,3 +1,4 @@
+// A match server's chat.log: written there line by line, read on the hub from where the last read stopped.
 package Extinction.discord.chatlog;
 
 import Extinction.shared.PluginLog;
@@ -11,17 +12,9 @@ import java.time.format.DateTimeFormatter;
 import java.io.RandomAccessFile;
 import java.util.function.Consumer;
 
-/**
- * A worker's side of the chat mirror: appends every captured line to
- * {@code chat.log} in the worker folder, where the hub tails it on its normal
- * ~2s status poll and relays it into the port's Discord channel. The worker
- * itself never talks to Discord - same rule as every other worker report.
- *
- * <p>One line per event, {@code MM-dd-yyyy HH:mm:ss<TAB>text}: the timestamp
- * matches the console log's own format so the file cross-references it, and
- * the hub simply strips everything through the first tab. The hub deletes a
- * stale file at spawn; the worker only ever appends.
- */
+// The writer, on a match server: one line per event - the console log's time, a tab, the text. The hub cuts
+// everything up to the first tab, so that shape must stay. The match server only appends and never talks to
+// Discord; the hub deletes an old file when it spawns the server.
 public final class ChatLogFile {
 
     private static final File FILE = new File("chat.log");
@@ -62,21 +55,9 @@ public final class ChatLogFile {
         }
     }
 
-    /**
-     * The hub's side of the chat mirror: reads each worker's {@code chat.log}
-     * from a remembered byte offset and hands the new complete lines to the
-     * reporter, stripping the worker's timestamp prefix.
-     *
-     * <p>Called from two places - the ~2s background status poll, and the
-     * main-thread final read when a worker exits (so the last words land before
-     * the match-end embed). Every method is synchronized and the drain both
-     * advances the offset and delivers under the same lock, so those two callers
-     * can never double-read a range or deliver it out of order.
-     *
-     * <p>Offsets are reset when a port's worker spawns (the hub deletes the old
-     * file then) and otherwise kept: a drain that races a slot release simply
-     * finds the offset at end-of-file and reads nothing.
-     */
+    // The hub's reader: each chat.log from where the last read stopped. Two callers - the status poll's thread
+    // and the main thread at a match's end - so one lock covers reading and handing on: nothing is read twice
+    // or out of order. The place is reset at a port's spawn and kept until then; a late read finds nothing new.
     public static final class ChatLogTail {
 
         /** More than a chat file ever holds; guards against reading junk whole. */

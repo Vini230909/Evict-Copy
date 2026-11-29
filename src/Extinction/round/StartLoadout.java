@@ -1,3 +1,4 @@
+// The start package a new team gets around its first core.
 package Extinction.round;
 
 import arc.struct.Seq;
@@ -12,13 +13,8 @@ import mindustry.world.Tile;
 import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
 import Extinction.round.CoreCapture.CoreMarkerFloor;
 
-/**
- * Places the one-time Evict starting package when a personal team claims its
- * first hex.
- * The uploaded .msch file is embedded as Base64 so the plugin remains a single
- * self-contained JAR. The schematic is 15x15, contains one centered Nucleus at
- * local coordinate 7,7 and preserves rotations plus block configurations.
- */
+// The schematic is embedded as Base64, so the plugin stays one jar. It is 15x15 with one Nucleus in its
+// middle, at local 7,7; rotations and block configurations are kept.
 public final class StartLoadout {
 
     private static final String START_SCHEMATIC_BASE64 =

@@ -1,3 +1,4 @@
+// How a command is declared, checked and run: the builder, the argument types, the permissions, and the bridge onto the game's command handler.
 package Extinction.commands;
 
 import arc.func.Cons;
@@ -18,16 +19,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Predicate;
 
-/**
- * A collection of {@link Command}s and the bridge onto Mindustry's
- * {@link CommandHandler}.
- *
- * <p>Handlers describe commands with {@link #command(String)}; installing wires
- * each into the client handler ({@code CommandRunner<Player>}) or the console
- * handler ({@code Cons<String[]>}), doing permission checks, typed argument
- * parsing and {@link CommandError} handling once, centrally - so the ~319-line
- * hand-rolled {@code ConsoleCommands.register()} becomes a list of declarations.
- */
+// The commands declared with command(name), and their installation into the game's client or console handler.
+// Permission, argument parsing and CommandError are handled here once, not in every command.
 public final class Commands {
 
     final List<Command> commands = new ArrayList<>();
@@ -103,12 +96,8 @@ public final class Commands {
     }
 }
 
-/**
- * One declared argument of a command, parsed from a compact spec string:
- * {@code "name:type"}, with a trailing {@code ?} marking it optional, e.g.
- * {@code "target:player"}, {@code "reason:text?"}, {@code "amount:int"}.
- * The type defaults to {@code string} when omitted ({@code "name"}).
- */
+// One declared argument of a command, from a spec "name:type" - "target:player", "reason:text?".
+// A trailing ? makes it optional; without a type it is a string.
 final class Arg {
 
     final String name;
@@ -148,15 +137,8 @@ final class Arg {
     }
 }
 
-/**
- * A typed command argument. Turns a raw token into a value of type {@code T},
- * throwing a {@link CommandError} with a friendly message when the token is
- * invalid.
- *
- * <p>A command declares an argument as {@code "target:player"} and the handler
- * reads a fully-resolved {@link Player} out of the context, with the "no such
- * player" error produced here in one place rather than in every command.
- */
+// The type of an argument: turns the typed token into a value, or throws a CommandError that tells the sender
+// what is wrong with it - so "no such player" is said here once, not in every command.
 final class ArgType<T> {
 
     @FunctionalInterface
@@ -254,23 +236,8 @@ final class ArgType<T> {
     }
 }
 
-/**
- * An immutable command definition: name, aliases, typed arguments, permission,
- * where it registers (client and/or console) and the handler.
- *
- * <p>Commands are plain data built with a small fluent builder, so a whole
- * command reads as one declaration instead of a lambda buried in a 300-line
- * {@code register()} method:
- *
- * <pre>{@code
- * commands.command("warn")
- *     .description("Warn a player.")
- *     .args("target:player", "reason:text?")
- *     .perm(Perm.ADMIN)
- *     .client()
- *     .run(ctx -> ctx.success("Warned " + ctx.player("target").plainName()));
- * }</pre>
- */
+// One command as data: name, aliases, typed arguments, permission, where it registers (client, console or
+// both) and the handler.
 final class Command {
 
     final String name;
@@ -380,14 +347,8 @@ final class Command {
     }
 }
 
-/**
- * Everything a command handler needs, injected in one object.
- *
- * <p>A handler reads typed arguments by name ({@link #player}, {@link #getInt},
- * {@link #str}) and replies through {@link #reply} / {@link #success} /
- * {@link #error} / {@link #fail}, which transparently target a player's chat or
- * the server console (colour tags are stripped for the console log).
- */
+// What a handler is given: the sender, the parsed arguments by name, and the replies. A reply goes to the
+// player's chat or, for the console, into the log with its colour tags stripped.
 final class CommandContext {
 
     private final Player sender;
@@ -491,14 +452,8 @@ final class CommandContext {
     }
 }
 
-/**
- * Thrown to abort a command with a message shown to whoever ran it.
- *
- * <p>The {@code fail(...)} escape hatch: a handler (or an argument parser) throws
- * it instead of hand-writing a {@code sendMessage} followed by {@code return}.
- * The registry catches it and prints the message, so the happy path of a handler
- * reads top-to-bottom without early-return noise.
- */
+// Thrown by a handler or an argument parser to abort a command; Commands catches it and shows its message
+// to whoever ran the command.
 final class CommandError extends RuntimeException {
 
     private final String display;
@@ -518,14 +473,8 @@ final class CommandError extends RuntimeException {
     }
 }
 
-/**
- * A command's permission requirement.
- *
- * <p>Declared once on a command and enforced centrally by {@link Commands},
- * instead of every handler re-checking {@code player.admin} by hand. The server
- * console (a {@code null} sender) always passes - the operator
- * running the console is trusted.
- */
+// Who may run a command. Checked once in Commands, not in every handler; the console (a null sender)
+// always passes.
 final class Perm {
 
     /** Anyone may run it. */

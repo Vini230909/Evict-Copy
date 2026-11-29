@@ -203,8 +203,8 @@ public final class ExtinctionWave {
         if (nextTile >= tiles.length) finish();
     }
 
-    // The two checks the ring collapse ran after every collapsed hex: coreless teams are
-    // eliminated, and a single remaining owner wins. Teams skips extinct slots when counting.
+    // The two checks after every batch that killed a hex: coreless teams are eliminated, and a single
+    // remaining owner wins. Hexes leaves extinct hexes out of its counts, RoundEnd out of the victory check.
     private void settleOwnership() {
         elimination.eliminateCorelessTeamsThroughExtinction();
         roundEnd.checkVictory();

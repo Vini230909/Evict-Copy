@@ -76,7 +76,7 @@ public final class Matches {
         );
     }
 
-    // A blank duel server ip leaves /play inert.
+    // A blank match-server ip (duel.server.ip) leaves /play inert.
     public boolean isConfigured() {
         return Config.duelServerIp != null && !Config.duelServerIp.isBlank();
     }

@@ -1,4 +1,4 @@
-// The match referee on a worker: the handshake roster, joins and leaves, victory, surrender, result.
+// The match referee on a worker: the handshake roster, the mode's rules for the round, joins and leaves, victory, surrender, no contest, result.
 package Extinction.matches.worker;
 
 import Extinction.bans.Bans;
@@ -50,7 +50,7 @@ public final class Referee {
     public record SiblingMatch(int port, String label) {
     }
 
-    // Only active when launched as a duel worker (-Devict.duelWorker=true); inert on the hub.
+    // Only active when launched as a match server (-Devict.duelWorker=true); inert on the hub.
     private final boolean active;
 
     // Countdowns, status writes and the empty-shutdown run in real time: the game is paused.
@@ -139,7 +139,7 @@ public final class Referee {
         status.requestBan(request);
     }
 
-    // Solo modes never end through an Evict victory, only through /die or everyone leaving.
+    // Solo modes never end through a victory, only through /die or everyone leaving.
     public int victoryMinimumTeams() {
         if (mode.solo()) {
             return Integer.MAX_VALUE;
@@ -183,7 +183,7 @@ public final class Referee {
     }
 
     /**
-     * Duel-worker-only: teach the team system the roster rules for the match
+     * Match-server-only: teach the team system the roster rules for the match
      * mode - how teammates group, when a leaver pauses the match, and what
      * happens to a wiped-out team (freed as a spectator, or a deciding loss).
      */
@@ -195,9 +195,9 @@ public final class Referee {
         // teammates and normal per-player assignment applies.
         teams.setTeammateResolver(this::rosterTeammates);
 
-        // A leaving participant only pauses the match while their team is
-        // still in the running; an eliminated FFA player walking out must
-        // not freeze the survivors.
+        // A wiped team is freed, and a leaving participant only pauses the match while their
+        // team is still in the running: an eliminated FFA player walking out must not freeze
+        // the survivors.
         elimination.setMatchEliminationHandler(this::freeEliminatedTeam);
 
         setStillCompeting(
@@ -206,13 +206,9 @@ public final class Referee {
         );
     }
 
-    /**
-     * A knocked-out FFA or Teams player is free: demoted to a spectator, they
-     * can watch, /s back to the lobby, or disconnect - the hub will let them
-     * join the main round normally instead of bouncing them back into this
-     * match. In two-team games the deciding elimination fires this too,
-     * harmlessly: the victory resolves right after from the unchanged rosters.
-     */
+    // A knocked-out FFA or Teams player is free: demoted to a spectator, they can watch, /s back to the
+    // lobby or disconnect, and the hub lets them into its round instead of bouncing them back here. In a
+    // two-team game the deciding elimination fires this too, harmlessly: victory resolves right after, from the unchanged rosters.
     private void freeEliminatedTeam(Team team) {
         MatchMode workerMode = matchMode();
 
@@ -277,7 +273,7 @@ public final class Referee {
 
         // FFA has no participant cap; the normal start-hex distance
         // could run every safe hex out before everyone got a start
-        // once enough players piled into one duel-worker FFA.
+        // once enough players piled into one FFA match.
         teams.setMatchFfaReducedStartDistance(
                 workerMatchMode.reducedStartDistance()
         );

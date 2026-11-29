@@ -1,3 +1,4 @@
+// /invite: Fallen players ask to join a team, and the team's leader lets them in.
 package Extinction.round;
 
 import Extinction.players.Players.PlayerNames;
@@ -14,17 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/**
- * /invite workflow for eliminated and late-join Fallen spectators.
- * - Unclaimed Fallen players can request several active teams.
- * - Only the original team leader can accept requests.
- * - Claimed Fallen players can only be pulled into their claimant's team.
- * - Requests disappear when their sender disconnects.
- * - Claims persist through reconnects for the current round.
- * On a Sandbox worker the same workflow additionally lets derelict spectators
- * request to join the sandbox team; an accepted spectator is promoted to a
- * full match participant.
- */
+// The rules of /invite are in docs/GAMEPLAY.md, "Commands"; a Sandbox's spectators ask the same way ("Matches").
 public final class Invites {
 
     private final RoundTime roundTime;

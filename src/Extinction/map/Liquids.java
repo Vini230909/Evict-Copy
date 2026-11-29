@@ -40,17 +40,13 @@ final class Liquids {
     // ---------------------------------------------------------------------
 
     /**
-     * 90% of generated liquid patches use the normal range.
+     * 90% of tar patches use the normal range.
      * 10% use the rare larger range.
      */
     private static final double RARE_LIQUID_PATCH_CHANCE = 0.10;
 
-    /**
-     * Water performs a configurable number of placement tries in every
-     * playable hex. Fractional values add a chance for one extra try per hex.
-     * Larger patches remain progressively rarer because each normal patch has
-     * a configurable chance to upgrade into a larger patch.
-     */
+    // Water: the tries per hex and the patch sizes are settings (docs/GAMEPLAY.md, "Generation"). A patch
+    // may grow this many tiles beyond the radius of a circle of its size.
     private static final int WATER_PATCH_LOCAL_RADIUS_PADDING = 1;
 
     /**
@@ -68,7 +64,7 @@ final class Liquids {
     }
 
     // ---------------------------------------------------------------------
-    // Global noise generation
+    // Water and tar patches
     // ---------------------------------------------------------------------
 
     static void generateWaterPatches(

@@ -1,3 +1,4 @@
+// How the chat mirror looks in Discord: plain lines, and the embeds for a match's start and end and a round's end.
 package Extinction.discord.chatlog;
 
 import Extinction.discord.DiscordFormat;
@@ -5,15 +6,8 @@ import Extinction.discord.DiscordJson;
 
 import java.util.List;
 
-/**
- * Renders chat-log content into Discord webhook JSON: plain chat lines, and
- * the lifecycle embeds that frame them (match start/end on a port channel,
- * round end on the hub channel).
- *
- * <p>Everything here is pure string building on already-sanitised text - the
- * caller passes names and lines through {@link DiscordFormat} first - so it
- * runs on whichever thread holds them.
- */
+// Only builds strings, on any thread. The text it is given is already safe: the caller passes names and
+// lines through DiscordFormat first.
 final class ChatLogMessage {
 
     private static final long COLOR_START = 0x3498DBL;
@@ -30,12 +24,8 @@ final class ChatLogMessage {
     private ChatLogMessage() {
     }
 
-    /**
-     * One or more mirrored lines as a plain message. {@code allowed_mentions}
-     * is empty for the same reason as everywhere else: the content quotes
-     * player-chosen text, and a player called {@code @everyone} must not ping
-     * a Discord server by saying hello.
-     */
+    // One or more mirrored lines as a plain message. allowed_mentions is empty: the content quotes what
+    // players typed, and a player called @everyone must not ping the Discord server by saying hello.
     static String lines(String content) {
         return new DiscordJson.Obj()
                 .raw("allowed_mentions", "{\"parse\":[]}")
@@ -113,7 +103,7 @@ final class ChatLogMessage {
 
     /**
      * The round-end embed on the hub channel - the information one actually
-     * wants after an Evict round: who won, with whom, how, and how long it
+     * wants after a round: who won, with whom, how, and how long it
      * took. Deliberately without statistics; the hub round keeps none.
      */
     static String roundEnd(

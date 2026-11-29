@@ -45,6 +45,8 @@ public final class RoundTime {
         roundActive = true;
     }
 
+    // Forgets every first-join time and notes whoever is connected as joined now. Runs with the other parts'
+    // beginRound, after startRound().
     public void beginRound() {
         firstJoinByPlayerUuid.clear();
         rememberConnectedPlayers();

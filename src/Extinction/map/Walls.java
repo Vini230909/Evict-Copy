@@ -26,17 +26,7 @@ final class Walls {
     // is derived automatically from circle radius, core spacing and polygon.
     static final int PASSAGE_WIDTH = 7;
 
-    /**
-     * Mirrored inner guaranteed-floor polygon.
-     * Reference center: (739, 168)
-     * Updated points:
-     * - middle left:          (-34,  0)
-     * - upper-left side:      (-34, 20)
-     * - upper-left top:       ( -4, 38)
-     * - middle top:           (  0, 38)
-     * These are the former polygon points shifted one tile farther
-     * away from the center on each applicable axis.
-     */
+    // The inner polygon of a hex, always floor: its corners as offsets from the hex center, mirrored on both axes.
     private static final Point[] INNER_POLYGON = new Point[]{
             new Point(-34, 0),
             new Point(-34, 20),
@@ -106,10 +96,8 @@ final class Walls {
 
             for (int y = minY; y <= maxY; y++) {
                 for (int x = minX; x <= maxX; x++) {
-                    // Red zone is hard-locked:
-                    // tiles outside every outer circle stay Dirt Wall forever.
-                    // The inner polygon may only turn a tile into guaranteed
-                    // floor when that tile was already reached by a circle.
+                    // Tiles outside every outer circle stay Dirt Wall: the inner polygon turns a tile
+                    // into guaranteed floor only when a circle has already reached it.
                     if (
                             zones[y][x] != 0
                                     && pointInsideTranslatedInnerPolygon(x, y, center)
@@ -128,10 +116,8 @@ final class Walls {
 
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
-                // Outside every active outer circle is fixed Dirt Wall.
-                // Everything reached by a circle starts as floor. Connection
-                // templates add walls only between two normal neighboring hexes.
-                // This makes all map-border and full-hex-facing sides perfectly round.
+                // Outside every circle is Dirt Wall; everything a circle reached starts as floor. The templates add
+                // walls only between two normal neighbours, so a side facing the border or a filled hex stays round.
                 walls[y][x] = zones[y][x] == 0;
             }
         }
@@ -145,15 +131,8 @@ final class Walls {
             Map<Cell, Point> centers,
             Map<Edge, EdgeType> edgeTypes
     ) {
-        /*
-         * Important raster rule:
-         * Mindustry uses square tiles. Several gray edge regions touch each other
-         * near the red triangle tips. The previous prototype let multiple edges
-         * edit the same tile. The edge processed last could therefore slightly
-         * distort a neighboring triangle.
-         * Now every editable gray tile is assigned to exactly one edge first.
-         * Afterwards each template edits only its own fixed tile mask.
-         */
+        // Every gray tile is given to exactly one edge first, and each template then edits only its own tiles:
+        // where the regions of several edges touch, the edge worked on last would otherwise distort its neighbour.
         Map<Edge, Set<TilePoint>> tilesByEdge =
                 buildOwnedEdgeMasks(zones, centers, edgeTypes.keySet());
 
@@ -191,6 +170,9 @@ final class Walls {
         int width = zones[0].length;
 
         List<Edge> orderedEdges = new ArrayList<>(edges);
+        // With today's measures no tile is claimed by two edges - counted over every pair of neighbours; a hex
+        // radius of 40 would already give such tiles - so this order and the tie-break below decide nothing.
+        // They stay for the day the measures change.
         orderedEdges.sort(edgeComparator());
 
         Map<Edge, Set<TilePoint>> tilesByEdge = new LinkedHashMap<>();
@@ -276,12 +258,8 @@ final class Walls {
             Edge edge,
             Set<TilePoint> mask
     ) {
-        /*
-         * A mathematically centered line can lie exactly between two tile rows.
-         * Selecting every tile with distance <= 0.5 would then create a two-tile
-         * wall. Instead, rasterize one digital line with Bresenham's algorithm.
-         * This always produces a line exactly one tile thick.
-         */
+        // One digital line by Bresenham, always exactly one tile thick. Taking every tile within half a
+        // tile of the center line would give a two-tile wall wherever that line lies between two tile rows.
         for (TilePoint point : mask) {
             walls[point.y][point.x] = false;
         }
@@ -492,15 +470,8 @@ final class Walls {
     }
 
     static int horizontalGreyBandWidth() {
-        /*
-         * The horizontal variable zone is everything strictly between the
-         * guaranteed-floor polygons of two neighboring cores.
-         * With the current values:
-         *   coordinate distance = 74
-         *   inner polygon reaches 34 tiles toward its neighbor on each side
-         *   gray band = 74 - 34 - 34 - 1 = 5 tiles
-         * The -1 accounts for inclusive tile coordinates.
-         */
+        // The tiles strictly between the guaranteed-floor polygons of two horizontal neighbours:
+        // 74 - 34 - 34 - 1 = 5 today. The -1 is there because tile coordinates are inclusive.
         return Layout.HORIZONTAL_DX - 2 * supportDistance(1.0, 0.0) < 1.0
                 ? 0
                 : (int) Math.round(Layout.HORIZONTAL_DX - 2 * supportDistance(1.0, 0.0) - 1.0);

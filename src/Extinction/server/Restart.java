@@ -1,4 +1,4 @@
-// Graceful hub restart for updates: console 'restart', its countdowns, and the clean exit (docs/RESTART_LOOP.md).
+// Graceful hub restart for updates: console 'restart', its countdowns, and the clean exit (docs/GAMEPLAY.md, "Console commands").
 package Extinction.server;
 
 import Extinction.matches.Matches;

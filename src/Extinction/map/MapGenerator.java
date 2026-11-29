@@ -1,3 +1,4 @@
+// One generation of the hex map, pass by pass, and its sync to connected clients.
 package Extinction.map;
 
 import Extinction.map.Layout.Cell;
@@ -23,28 +24,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Procedural Evict terrain generation.
- * This class owns geometry, wall templates, resources and neutral core
- * placement. It deliberately does not manage players, captures or round resets.
- */
 public final class MapGenerator {
 
+    // Up while refreshWorldIndexes() fires its WorldLoadEvent, so the plugin's listener for that event does not generate again.
     public boolean refreshingWorldIndexes = false;
 
-    /**
-     * Generates a round onto the currently loaded world.
-     *
-     * @param syncToClients when {@code true}, the freshly generated terrain is
-     *                      pushed to connected clients tile-by-tile via {@code Call.setTile*}.
-     *                      Pass {@code false} when generation runs inside a world (re)load: the
-     *                      server's own world snapshot already carries the generated terrain to
-     *                      clients, so the extra per-tile flood is redundant and - layered on top
-     *                      of the snapshot stream - is what overflows client connections and
-     *                      drops them with "(error)" at match end. Only in-place regeneration
-     *                      (oregen gen on a live map) needs the per-tile push,
-     *                      because no fresh snapshot is sent there.
-     */
+    // One generation onto the loaded world. syncToClients is false inside a world load: the world the server
+    // sends already carries the terrain, and the per-tile flood on top of it dropped players with "(error)"
+    // at a match's end. True only when the map is regenerated in place ('oregen gen').
     public GeneratedRound generate(long seed, boolean syncToClients) {
         if (
                 Vars.world == null
@@ -113,6 +100,7 @@ public final class MapGenerator {
         );
     }
 
+    // Fires a WorldLoadEvent so the game rebuilds its own indexes over the new terrain.
     public void refreshWorldIndexes() {
         refreshingWorldIndexes = true;
 

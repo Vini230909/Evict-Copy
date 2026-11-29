@@ -1,3 +1,4 @@
+// The Discord chat mirror on the hub: queues every line and posts it, one channel for the hub and one per match-server port.
 package Extinction.discord.chatlog;
 
 import arc.Core;
@@ -16,35 +17,12 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.function.Consumer;
 
-/**
- * Mirrors the servers' chat into Discord: one bot-posted channel for the hub
- * and one per worker port, so every port channel reads as start - chat - end,
- * match for match.
- *
- * <p>Sending is a bot ({@link DiscordBotChannel}), not a webhook: Discord
- * caps webhook messages at 30 per minute per channel, a bot at 5 per 5
- * seconds - and the hub channel needs the sustained rate. One token plus a
- * channel id per feed also replaces eleven hand-made webhooks. The token
- * comes from the {@link Secrets} file, never from a command - see there.
- * The pace is deliberately steady - one message per second per channel, no
- * burst - which is exactly the bot's sustained limit, so the mirror never
- * runs into 429s and a line is at most a second late.
- *
- * <p>Each line is normally its own Discord message. Nothing is thrown away
- * to keep up: past the pace the queue falls behind and catches up one send
- * later, merging backlogged lines into multi-line messages so the catch-up
- * takes one message rather than many. (Discord visually groups consecutive
- * messages anyway.) Only a Discord outage long enough to fill the hard queue
- * cap loses lines, and that loss is counted and marked in the channel.
- *
- * <p>Lifecycle embeds (match start/end, round end) ride the same per-channel
- * queue as the lines, which is what keeps them in order with the chat around
- * them. They are never merged.
- *
- * <p>Hub only, like every Discord sender here. Lines can be enqueued from any
- * thread (the worker chat tail runs on a background poll); sending happens on
- * the main-thread {@link #update()} tick.
- */
+// A bot (DiscordBotChannel) and not a webhook, for the rate the hub channel needs: 5 messages in 5 seconds
+// against a webhook's 30 a minute. The token comes from the Secrets file, never from a command.
+// One message a second per channel, evenly: the bot's own limit, so the mirror never runs into a 429.
+// Nothing is dropped to keep up: waiting lines are merged into one message. Only a full queue loses lines, counted and marked.
+// The embeds ride the same queue, so they stay in order with the chat around them; they are never merged.
+// Lines may be queued from any thread; sending is on the main thread, in update().
 public final class ChatLogReporter {
 
     /**
@@ -120,12 +98,9 @@ public final class ChatLogReporter {
     /** One shared HTTP client; eleven single-thread clients would be silly. */
     private final HttpClient client = DiscordWebhook.newClient();
 
-    /**
-     * The hub channel and the per-port channels. Lines arrive from the main
-     * thread and from the worker-chat poll thread, while the console rewires
-     * channels on the main thread - hence volatile + a concurrent map; the
-     * queues themselves synchronize on their deque.
-     */
+    // The hub's channel and one per port. Lines arrive from the main thread and from the status poll's thread
+    // while the console rewires channels on the main thread: hence volatile and a concurrent map. Each queue
+    // synchronizes on its own deque.
     private volatile Channel hub;
     private final Map<Integer, Channel> byPort = new ConcurrentSkipListMap<>();
 
@@ -289,13 +264,8 @@ public final class ChatLogReporter {
         return hub != null || !byPort.isEmpty();
     }
 
-    /**
-     * Re-reads the secrets file and hands the token to every channel, current
-     * and future. Also un-breaks channels a bad token had disabled, so
-     * replacing the value and reloading heals them without a restart.
-     *
-     * @return true when the file now holds a token
-     */
+    // Re-reads the secrets file and hands the token to every channel. A channel a bad token had broken works
+    // again, so a new token needs no restart. True when the file now holds a token.
     public boolean reloadToken() {
         Secrets.reload();
         token = Secrets.get(Secrets.DISCORD_CHAT_BOT_TOKEN);
@@ -536,12 +506,8 @@ public final class ChatLogReporter {
         }
     }
 
-    /**
-     * The last breath on shutdown: merged messages per channel with whatever
-     * is still queued, sent blocking because the JVM is on its way out.
-     * Bounded by a global budget so a slow Discord cannot stall the restart;
-     * whatever does not fit is lost with the process.
-     */
+    // On shutdown: whatever is still queued, merged per channel and sent blocking - the JVM is on its way
+    // out. One time budget for all channels, so a slow Discord cannot stall the restart; the rest is lost.
     private void flushOnShutdown() {
         long deadline = System.currentTimeMillis() + SHUTDOWN_FLUSH_BUDGET_MILLIS;
 
@@ -607,18 +573,9 @@ public final class ChatLogReporter {
         return status.toString();
     }
 
-    /**
-     * Creates the mirror's channels in a Discord server with the bot and
-     * adopts their ids, so neither the channels nor the eleven ids have to be
-     * made and copied by hand. Existing channels of the same name are adopted
-     * rather than duplicated, so raising {@code maxWorkers} and running it
-     * again only adds the missing ports.
-     *
-     * <p>The Discord calls block, so they run on their own thread; the ids
-     * are stored back on the main thread, and the report is delivered there
-     * too. Whatever was created before a failure is still stored - a partial
-     * run leaves usable channels behind, not orphans.
-     */
+    // Has the bot create the mirror's channels in a Discord server and adopts their ids (ChatLogSetup).
+    // The calls to Discord block, so they run on a thread of their own; the ids are stored and the report
+    // is handed over on the main thread. What was created before a failure is stored too.
     public void setupChannels(
             String guildId,
             int basePort,

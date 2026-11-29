@@ -185,7 +185,7 @@ public final class Playtime {
     /**
      * Adds playtime to an already stored profile without touching its name.
      * Never inserts: a player the hub has no row for cannot have reached a
-     * duel worker in the first place.
+     * match server in the first place.
      */
     private void addPlaytimeOnly(
             String uuid,
@@ -247,12 +247,9 @@ public final class Playtime {
         }
     }
 
-    /**
-     * Worker-side running playtime totals per UUID for this process - closed
-     * sessions plus the live one - for status.properties. The hub diffs
-     * successive snapshots and credits the growth, so a match server's time
-     * lands in the same total playtime as lobby time.
-     */
+    // On a match server: each UUID's running playtime in this process - closed sessions plus the live one -
+    // for status.properties. The hub credits the growth between two snapshots, so time in a match counts
+    // towards the same total as time in the lobby.
     public synchronized Map<String, Long> sessionPlaytimeSnapshot() {
         long now = System.currentTimeMillis();
         Map<String, Long> snapshot = new HashMap<>(processPlaytimeByUuid);
@@ -271,7 +268,7 @@ public final class Playtime {
 
     /**
      * Hub-side: credits playtime a player spent somewhere this process cannot
-     * see - i.e. inside a duel worker, reported through its status file. The
+     * see - i.e. on a match server, reported through its status file. The
      * caller is responsible for only passing the growth since its last credit.
      */
     public void addExternalPlaytime(String uuid, String name, long millis) {

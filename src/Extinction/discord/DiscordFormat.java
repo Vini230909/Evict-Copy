@@ -1,23 +1,13 @@
+// Player names and other server text made safe for a Discord message.
 package Extinction.discord;
 
 import arc.util.Strings;
 
 import Extinction.shared.MessageIdFilter;
 
-/**
- * Turns server-side values into text that is safe to put in a Discord message.
- *
- * <p>The important job here is {@link #playerName}. Mindustry names are chosen
- * by the player, so they arrive carrying Mindustry colour tags, Discord
- * markdown characters, control characters and whatever else fits in a name
- * field. Dropped into a message unprocessed they break the layout (a stray
- * {@code **} bolds the rest of the line) or impersonate formatting.
- *
- * <p>Mentions are <em>not</em> handled here: a name containing
- * {@code @everyone} is defused by the payload's {@code allowed_mentions}
- * (see {@code Extinction.DiscordStatus}), which is a guarantee from Discord rather than a
- * string filter that a clever name could slip past.
- */
+// Everything a player chose or typed goes through playerName or playerText: put in raw, a name breaks the
+// layout or fakes formatting. Mentions are not filtered here: the payload's allowed_mentions switches them
+// off (see DiscordStatus), which no clever name gets past.
 public final class DiscordFormat {
 
     /** Longest player name rendered before it is cut short. */
@@ -32,14 +22,7 @@ public final class DiscordFormat {
     private DiscordFormat() {
     }
 
-    /**
-     * A player name, safe for a Discord message and still recognisable as the
-     * name the player chose.
-     *
-     * <p>Order matters: the truncation happens before escaping, otherwise a cut
-     * could land between a backslash and the character it escapes and the
-     * backslash would escape whatever followed it instead.
-     */
+    // A player's name, safe for a Discord message and still recognisable as the name they chose.
     public static String playerName(String raw) {
         String cleaned = sanitize(raw, MAX_NAME_LENGTH);
 
@@ -56,12 +39,9 @@ public final class DiscordFormat {
         return cleaned.isEmpty() ? "(empty)" : cleaned;
     }
 
-    /**
-     * Colour tags out, control characters out, whitespace collapsed, cut to
-     * length, escaped last - the cut has to happen before the escaping, or it
-     * could land between a backslash and the character it escapes and leave the
-     * backslash escaping whatever followed instead.
-     */
+    // Colour tags out, control characters out, whitespace collapsed, a client's message id out, cut to length,
+    // escaped last. The cut comes before the escaping: after it, it could land between a backslash and the
+    // character it escapes, and the backslash would escape whatever followed instead.
     private static String sanitize(String raw, int maxLength) {
         if (raw == null) {
             return "";
@@ -137,12 +117,8 @@ public final class DiscordFormat {
         return String.format("%02d:%02d", minutes, remainder);
     }
 
-    /**
-     * A Discord relative timestamp, e.g. {@code <t:1753290000:R>}, which every
-     * client renders as "3 minutes ago" and keeps counting up on its own. That
-     * is what lets one edit every 30 seconds still read as live, and what makes
-     * a stuck server obvious: the number simply keeps growing.
-     */
+    // A Discord relative timestamp, <t:1753290000:R>: every client shows it as "3 minutes ago" and keeps
+    // counting on its own, so one edit every 30 seconds reads as live and a stuck server shows by the number.
     public static String relativeTimestamp(long epochSeconds) {
         return "<t:" + epochSeconds + ":R>";
     }

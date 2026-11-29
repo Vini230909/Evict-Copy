@@ -1,3 +1,4 @@
+// The next seed, the last seed and the generation switch, and what console 'oregen' does with them.
 package Extinction.map;
 
 import Extinction.Config;
@@ -8,15 +9,12 @@ import mindustry.gen.Groups;
 import java.util.Random;
 import java.util.function.LongConsumer;
 
-/**
- * The next seed, the last seed and the generation switch, and what console 'oregen' does with them.
- */
 public final class Seeds {
 
     /**
      * Auto-generation defaults to on so a plain "host evict-map pvp" produces
-     * an Evict round with a random seed. Use "oregen auto off" to host a map
-     * without runtime terrain generation.
+     * a round with a random seed. Use "oregen auto off" to host a map as it
+     * is, with nothing generated on it.
      */
     public boolean autoGenerate = true;
     public Long nextSeed = null;

@@ -1,3 +1,4 @@
+// The plugin: builds every part in order, switches each on, and wires the events that belong to no single part.
 package Extinction;
 
 import Extinction.bans.BanMenu;
@@ -66,7 +67,6 @@ import Extinction.discord.chatlog.ChatLogReporter;
 import Extinction.discord.chatlog.ChatLogFile;
 import Extinction.discord.DiscordFormat;
 
-// Plugin lifecycle and direct event wiring.
 public class ExtinctionPlugin extends Plugin {
 
     // Declared first because the systems below depend on the hub/worker role.
@@ -171,9 +171,9 @@ public class ExtinctionPlugin extends Plugin {
     private final PlayerStats playerStats = new PlayerStats(storedPlayers, leaderboard, mutes, warnings);
 
     /**
-     * Hub-only VPN lookup, asked by the lock gate about new and locked
-     * accounts only. It writes no line of its own: the lock's lines (locked,
-     * locked account joined, freed) are the only ones.
+     * Hub-only VPN lookup. The lock gate asks it about new and locked accounts,
+     * Evasion about a banned account's new address. It writes no line of its own:
+     * the lock's lines (locked, locked account joined, freed) are the only ones.
      */
     private final VpnScan vpnScan =
             new VpnScan(
@@ -221,7 +221,7 @@ public class ExtinctionPlugin extends Plugin {
 
     /**
      * Widens every ban to the accounts and addresses linked to it, and writes
-     * the result where the duel workers can see it. Hub only: the hub decides
+     * the result where the match servers can see it. Hub only: the hub decides
      * who is banned, the workers apply it.
      */
     private final Bans bans =
@@ -289,10 +289,8 @@ public class ExtinctionPlugin extends Plugin {
             // only sticks if the hub hears about it.
             workerBans.install();
         } else {
-            // Hub only: a server update means a new jar + a restart, so on
-            // startup bring every existing duel-worker folder onto the current
-            // jar. This keeps idle workers off a version-mismatched server
-            // without deleting the folders and losing their logs.
+            // Hub only: bring every existing match-server folder onto the current server jar, so no worker
+            // starts on an old version. The folders are not deleted instead: their logs would go with them.
             MatchFolder.refreshJars();
 
             // Hub only: the next round stays on the Extinction map.
@@ -316,7 +314,7 @@ public class ExtinctionPlugin extends Plugin {
             });
 
             // Hub only: the Discord chat mirror. Worker chat arrives through
-            // the chat.log files the duel manager tails.
+            // the chat.log files MatchReports reads.
             chatLogReporter.start();
 
             // Hub only: Discord's /ban and /unban. Started after the mirror,
@@ -337,10 +335,8 @@ public class ExtinctionPlugin extends Plugin {
             );
 
             try {
-                // World (re)load: the vanilla world snapshot already carries the
-                // generated terrain to clients, so skip the per-tile client sync.
-                // That redundant flood, layered on the snapshot stream, is what
-                // dropped connected players with "(error)" at match end.
+                // A world load: the world the server sends already carries the terrain. The per-tile
+                // sync on top of it dropped players with "(error)" at a match's end.
                 generate(seed, false);
             } catch (Exception exception) {
                 Log.err(
@@ -379,7 +375,7 @@ public class ExtinctionPlugin extends Plugin {
                 return;
             }
 
-            // On a duel worker, restore admin for players the hub synced over;
+            // On a match server, restore admin for players the hub synced over;
             // the worker has no access to the hub's own admin list.
             if (matchServer) {
                 adminSync.markSyncedAdmin(event.player);
@@ -389,7 +385,7 @@ public class ExtinctionPlugin extends Plugin {
                 guarded("lock join", () -> playerLock.handlePlayerJoin(event.player));
             }
 
-            // On the hub: a player who is mid-duel is bounced straight back to
+            // On the hub: a player who is mid-match is bounced straight back to
             // their worker instead of being onboarded into the FFA round.
             if (
                     !matchServer
@@ -398,7 +394,7 @@ public class ExtinctionPlugin extends Plugin {
                 return;
             }
 
-            // On a duel worker anyone who is not a rostered participant is a
+            // On a match server anyone who is not a rostered participant is a
             // /spectate spectator: park them on derelict (no cores) and skip the
             // normal FFA onboarding so they only watch.
             if (
@@ -421,7 +417,6 @@ public class ExtinctionPlugin extends Plugin {
             // Hub: the lock gate looks at the join first. A locked account
             // stays on the Fallen team; a first join through a VPN is parked
             // until its verdict is in; everyone else is onboarded right away.
-            // Only new and locked accounts are looked up at all.
             boolean[] onboardNow = {true};
 
             if (!matchServer) {
@@ -454,7 +449,7 @@ public class ExtinctionPlugin extends Plugin {
             // First, so the managers below already see pause-corrected time.
             roundTime.updatePauseTracking();
 
-            // Scrubs blueprints queued during a disconnect pause; must run in
+            // The referee scrubs blueprints queued during a disconnect pause; it must run in
             // this trigger because it fires even while the game is paused.
             if (matchServer) workerBans.update();
             referee.update();
@@ -471,7 +466,7 @@ public class ExtinctionPlugin extends Plugin {
             extinctionWave.update();
 
             // Only the hub is listed in the multiplayer browser; keep its
-            // advertised count folded with the players inside the duel workers.
+            // advertised count folded with the players inside the match servers.
             if (!matchServer) {
                 metrics.refreshAdvertisedPlayerCount();
 
@@ -503,15 +498,8 @@ public class ExtinctionPlugin extends Plugin {
         );
     }
 
-    /**
-     * Puts one account into the ban system, wherever this process happens to
-     * be. On the hub {@code Bans} widens, kicks, syncs, announces and
-     * logs it; on a match server it takes effect at once and is forwarded to
-     * the hub, which does all of that there.
-     *
-     * <p>The request carries who decided the ban and, for the word filter, what
-     * it saw, so the log entry says more than "an account was banned".
-     */
+    // One account into the ban system, on either role. The hub's Bans widens, kicks, syncs, announces and logs
+    // it; a match server applies it at once and forwards it to the hub, which does all of that there.
     private void seedBan(Bans.Request request) {
         if (request == null || request.isEmpty()) {
             return;
@@ -534,11 +522,9 @@ public class ExtinctionPlugin extends Plugin {
         Config.load();
         adminSync.load();
 
-        // A duel worker has no player database of its own: it reads the hub's
-        // (it runs in duel-workers/duel-<port>/, so the hub config is two levels
-        // up) so /info, /top and /history show real numbers on a match
-        // server, and it never writes - the hub stays the single writer. Set
-        // before start(), which would otherwise create a throwaway local DB.
+        // A match server reads the hub's player database, two folders up from duel-workers/duel-<port>/, so
+        // /info, /top and /history show real numbers there. It never writes: the hub stays the single
+        // writer. Set before start(), which would otherwise create a throwaway database here.
         if (matchServer) {
             playerDb.useHubDatabase(
                     new java.io.File("../../config/evict-players.db")
@@ -596,7 +582,7 @@ public class ExtinctionPlugin extends Plugin {
         playMenu.excludeFromPickers(player -> playerLock.isLocked(player.uuid()) || warnings.busy(player));
         Extinction.commands.Player.register(handler, playMenu, spectateMenu, roundEnd, roundTime, historyMenu, playerStats, leaderboard, fullAssault, invites, trainingRestart);
 
-        // On a duel worker, replace vanilla /t so a ranked match can invert it
+        // On a match server, replace vanilla /t so a ranked match can invert it
         // for casting admins. The hub keeps vanilla /t untouched. Registering
         // last wins: CommandHandler.register replaces any earlier command.
         if (matchServer) {
@@ -618,14 +604,9 @@ public class ExtinctionPlugin extends Plugin {
         );
     }
 
-    /**
-     * @param syncToClients whether the generated terrain is pushed to connected
-     *                      clients tile-by-tile. Pass {@code false} for generation triggered by a
-     *                      world (re)load - the vanilla world snapshot already carries the terrain,
-     *                      and the extra per-tile flood is what dropped connected players with
-     *                      "(error)" at match end. Pass {@code true} for in-place regeneration
-     *                      (duel restart, oregen gen) where no fresh snapshot is sent.
-     */
+    // One round from a seed: the map, then every part's beginRound. syncToClients is false inside a world
+    // load - the world the server sends already carries the terrain, and the per-tile sync on top of it
+    // dropped players with "(error)" at a match's end - and true only for console 'oregen gen', in place.
     private void generate(long seed, boolean syncToClients) {
         MapGenerator.GeneratedRound round =
                 mapGenerator.generate(seed, syncToClients);
@@ -668,7 +649,7 @@ public class ExtinctionPlugin extends Plugin {
     }
 
     /**
-     * Routes a victory to the duel referee on a worker, or to the normal
+     * Routes a victory to the referee on a match server, or to the normal
      * next-round reset on the hub.
      */
     private void handleVictory(Team winner) {
@@ -688,7 +669,7 @@ public class ExtinctionPlugin extends Plugin {
     }
 
     /**
-     * On a duel worker, anyone who is not one of the two duelists is a viewer.
+     * On a match server, anyone who is not in the match's roster is a viewer.
      */
     private boolean isMatchSpectator(Player player) {
         return matchServer

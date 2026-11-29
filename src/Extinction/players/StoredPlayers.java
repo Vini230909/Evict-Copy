@@ -142,14 +142,8 @@ public final class StoredPlayers {
     ) throws SQLException {
         String uuid = result.getString("uuid");
 
-        /*
-          Stored playtime is only flushed at round starts, on leave and on
-          shutdown, so an online player's ongoing session has not reached the
-          database yet. Add the live unpersisted session time here, otherwise
-          /info reports a stale total that never appears to count their current
-          play. Offline players have no active session and read straight from
-          the database.
-         */
+        // The stored total is written only at a round's start, on leave and on shutdown: an online player's
+        // running session is added here, or /info would show a total that never counts the current play.
         long liveTotalMillis = playtime.liveSessionMillis(uuid);
 
         return new PlayerInfo(

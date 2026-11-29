@@ -29,10 +29,8 @@ final class Layout {
 
     static final int OUTER_RADIUS = Hexes.HEX_RADIUS;
 
-    // Important: "75 tiles from center to center" was counted inclusively
-    // in the editor. Tile coordinates differ by 74. Using 75 puts the
-    // shared middle exactly between two tile columns and creates a 2-tile
-    // center everywhere.
+    // 74, not 75: "75 tiles from center to center" was counted inclusively in the editor. With 75 the
+    // shared middle falls between two tile columns and every center becomes two tiles wide.
     static final int HORIZONTAL_DX = 74;
 
     // With 74 horizontal distance, 37 is the exact half-row shift.
@@ -129,14 +127,9 @@ final class Layout {
         return slots;
     }
 
-    /**
-     * Location-only hex slots for the filled (wall) hexes. They own no core and
-     * never take part in ownership or victory; the round system uses them only
-     * so a unit sitting over a wall hex is recognised as inside that hex rather
-     * than snapped to a possibly-non-adjacent normal hex (see
-     * {@code Teams.locationHexes}). {@code protectedSides} is irrelevant
-     * here, so it is left 0.
-     */
+    // Hex slots for the filled (wall) hexes, for location only: they own no core and take no part in
+    // ownership or victory. With them a unit over a wall hex counts as inside that hex, not as inside the
+    // nearest normal hex, which may not even be adjacent (Hexes.locationHexes). protectedSides stays 0.
     List<HexSlot> filledHexSlots(
             Map<Cell, Point> centers,
             Set<Cell> filledCells
@@ -417,13 +410,9 @@ final class Layout {
             Map<Edge, EdgeType> edgeTypes,
             Random random
     ) {
-        /*
-         * First, every normal-normal edge is rolled with the normal 25/25/25/25
-         * probabilities. Only if this creates separated sectors do we repair the
-         * minimum number of crossing edges by converting them to OPEN or PASSAGE.
-         * This keeps the visible result much closer to the requested equal
-         * distribution than forcing an entire spanning tree up front.
-         */
+        // Every edge between two normal hexes was rolled with the configured chances (wall.*, 25 each by
+        // default). Only where that cut the map into separate parts are crossing edges turned into OPEN or
+        // PASSAGE, as few as needed: a spanning tree forced up front would pull the result away from those chances.
         Set<Edge> repairedEdges = new HashSet<>();
 
         while (true) {
@@ -666,15 +655,8 @@ final class Layout {
         slots.add(new Cell(cell.col - 1, cell.row));
         slots.add(new Cell(cell.col + 1, cell.row));
 
-        /*
-         * Short rows contain 7 cores and are shifted 37 tiles to the right.
-         * Long rows contain 8 cores and start 37 tiles further left.
-         * This centers the pattern:
-         *   7
-         *  8
-         *   7
-         *  8
-         */
+        // Rows alternate: a short row of 7 hexes, shifted 37 tiles to the right, then a long row of 8.
+        // So a short row's neighbours above and below are col and col + 1, a long row's col - 1 and col.
         if (cell.row % 2 == 0) {
             // Short shifted row -> adjacent long rows.
             slots.add(new Cell(cell.col, cell.row - 1));

@@ -78,12 +78,8 @@ public final class Leaderboard {
         db.enqueue(() -> db.deliver(callback, loadTopRankedByElo(limit)));
     }
 
-    /**
-     * Overwrites a stored player's current ELO (peak ELO is only ever raised, so
-     * a manual correction never lowers the historical peak). Console admin tool.
-     * The callback reports whether a stored row was actually changed - false
-     * means no player with that exact UUID exists yet.
-     */
+    // Console 'elo': overwrites a stored player's current ELO. The peak is only ever raised, so a correction
+    // never lowers it. The callback gets false when no player with that exact UUID is stored.
     public void setElo(String uuid, int newElo, Consumer<Boolean> callback) {
         if (db.readOnly() || uuid == null || uuid.isBlank()) {
             db.deliver(callback, false);

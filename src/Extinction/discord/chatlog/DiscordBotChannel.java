@@ -1,3 +1,4 @@
+// Posts into one Discord channel as the bot.
 package Extinction.discord.chatlog;
 
 import arc.util.serialization.Jval;
@@ -10,24 +11,9 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Posts messages into one Discord channel as a bot ({@code POST
- * /channels/&lt;id&gt;/messages} with an {@code Authorization: Bot} header).
- * Pure REST - a bot may send without ever touching the gateway; it merely
- * shows as offline, which a mirror does not care about.
- *
- * <p>Why a bot and not a webhook here: Discord caps webhook messages at 30
- * per minute per channel, a bot at 5 per 5 seconds - twice the sustained
- * rate, which the busy hub channel needs. One token also replaces eleven
- * hand-created webhooks.
- *
- * <p>Same shape as {@link DiscordWebhook}: one instance per channel, one
- * request in flight, 429 honoured via {@code retry_after}, a hard rejection
- * (bad token, missing access, deleted channel) marks the channel broken
- * instead of retrying forever. The token is shared across channels and can be
- * swapped at runtime; swapping it also un-breaks the channel, so a fixed
- * token heals an earlier 401 without a restart.
- */
+// Plain REST, one request in flight. A 429 is honoured; a hard rejection - bad token, no access, channel
+// deleted - marks the channel broken instead of retrying for ever, and a new token mends it without a
+// restart. Why a bot and not a webhook: ChatLogReporter.
 final class DiscordBotChannel {
 
     private static final String API_BASE =

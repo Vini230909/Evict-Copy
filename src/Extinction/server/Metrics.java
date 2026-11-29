@@ -11,7 +11,8 @@ import mindustry.gen.Groups;
 public final class Metrics {
 
     private static final long INTERVAL_MS = 60_000L;
-    // Worker chat, playtime and ban requests share this background status poll.
+    // How often the count for the server list is worked out anew. That call is also the status poll that
+    // brings worker chat, playtime and ban requests across, so this paces them too.
     private static final long ADVERTISED_COUNT_REFRESH_MILLIS = 1000L;
 
     private final Matches matches;
@@ -40,18 +41,8 @@ public final class Metrics {
         );
     }
 
-    /**
-     * Keeps the hub's advertised player count in sync with the FFA hub plus the
-     * players in every duel worker. Mindustry's server ping reports the
-     * "totalPlayers" setting, falling back to the live hub count, so folding the
-     * duel players in makes the multiplayer menu show everyone online.
-     *
-     * <p>Driven from the persistent {@link Trigger#update} hook rather than a
-     * self-rescheduling {@link Time#run} chain: {@code Logic.reset()} calls
-     * {@code Time.clear()} on every map/round reload, which would silently
-     * destroy such a chain and freeze the count at its last (hub-only) value.
-     * The wall-clock throttle keeps the per-frame work cheap.
-     */
+    // The player count the server list shows: the hub plus every match server. It runs from the update
+    // trigger, not from a Time.run chain: such a chain dies on every map reload.
     public void refreshAdvertisedPlayerCount() {
         if (Time.timeSinceMillis(advertisedPlayerCountRefreshedAtMillis)
                 < ADVERTISED_COUNT_REFRESH_MILLIS) {

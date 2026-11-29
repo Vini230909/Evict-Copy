@@ -1,3 +1,4 @@
+// An online player: found by name or UUID, and how a name is shown.
 package Extinction.players;
 
 import arc.struct.Seq;
@@ -9,13 +10,6 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Player-lookup helpers.
- *
- * <p>Centralises the {@code Groups.player.find(p -> p.uuid().equals(uuid))}
- * idiom that was hand-written in a dozen places, so there is a single seam for
- * finding players (and a single thing to change if lookup ever needs caching).
- */
 public final class Players {
 
     private Players() {

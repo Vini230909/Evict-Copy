@@ -1,3 +1,4 @@
+// Has the bot create the chat mirror's channels: one category, a channel for the hub and one per port.
 package Extinction.discord.chatlog;
 
 import Extinction.discord.DiscordFormat;
@@ -15,26 +16,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Creates the chat mirror's Discord channels with the bot, so the eleven
- * channels and their ids do not have to be made and copied by hand - the one
- * genuinely tedious part of setting the mirror up, and the one where a
- * mis-pasted id goes unnoticed until a match is missing from the log.
- *
- * <p>Idempotent: an existing category or channel of the same name is adopted
- * rather than duplicated, so running it again after raising
- * {@code maxWorkers} only creates the ports that are missing.
- *
- * <p>Every channel is created denying {@code VIEW_CHANNEL} to
- * {@code @everyone} - these channels carry every line players type, and
- * staff-only is not something to remember afterwards - plus an explicit allow
- * for the bot itself, which that deny would otherwise lock out of its own
- * channels.
- *
- * <p>Blocking, so the caller runs it off the main thread. Requests are paced
- * and 429s are waited out: creating a dozen channels at once is exactly what
- * Discord rate-limits.
- */
+// A category or channel of the same name is adopted, not made twice: a second run adds only what is missing.
+// Every channel denies viewing to @everyone - they carry all chat - and allows the bot, which the deny would
+// lock out. It blocks: the caller runs it off the main thread. Requests are paced and a 429 is waited out.
 final class ChatLogSetup {
 
     private static final String API = "https://discord.com/api/v10";

@@ -12,7 +12,7 @@ public final class StartGate {
 
     private static final int COUNTDOWN_SECONDS = 5;
 
-    // Live ticks after a duelist joins before the freeze, so their camera lands on their unit.
+    // Live ticks after a participant joins before the freeze, so their camera lands on their unit.
     // See docs/GAMEPLAY.md, Matches (an instant freeze parks the camera at the map origin).
     private static final float CAMERA_SETTLE_TICKS = 18f;
 
@@ -75,7 +75,7 @@ public final class StartGate {
         settleCamerasThenFreeze();
     }
 
-    // A duelist arrived: let the world settle their camera before the freeze.
+    // A participant arrived: let the world settle their camera before the freeze.
     public void participantJoined() {
         settleCamerasThenFreeze();
     }
@@ -92,7 +92,7 @@ public final class StartGate {
     // Lets the world tick briefly so the joiner's camera settles, then re-freezes or counts down.
     // Each call supersedes the previous one, so rapid joins do not stack freeze/start tasks.
     private void settleCamerasThenFreeze() {
-        // The second duelist joins while the first is frozen; resume so their camera settles too.
+        // A later participant joins while the earlier ones are frozen; resume so their camera settles too.
         if (Vars.state.isPaused()) {
             referee.resumeGame();
         }

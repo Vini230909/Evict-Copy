@@ -1,3 +1,4 @@
+// The secrets file config/evict.env: read, never written, and the names of its keys.
 package Extinction.shared;
 
 import java.io.File;
@@ -8,32 +9,17 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * The server's one secrets file, {@code config/evict.env}, and the names of
- * the keys in it.
- *
- * <p>One place for every credential the plugin needs, so the next one is a
- * new key rather than a new file, a new command or a new properties entry.
- * Read-only from the plugin's side (see {@link EnvFile}) and hub-only in
- * practice: nothing copies it into a worker folder.
- */
+// One place for every credential, so the next one is a new key here - not a new file, command or properties
+// entry. Hub-only in practice: nothing copies the file into a worker folder.
 public final class Secrets {
 
-    /**
-     * Bot token for Discord. Named for the chat mirror, which was the first
-     * feature to need it; the {@code /ban} and {@code /unban} slash commands
-     * use the same bot, because one bot with one token is one credential to
-     * rotate rather than two.
-     */
+    // The Discord bot's token. Named after the chat mirror, the first feature to need it; the slash commands
+    // use the same bot, so there is one credential to rotate and not two.
     public static final String DISCORD_CHAT_BOT_TOKEN =
             "DISCORD_CHAT_BOT_TOKEN";
 
-    /**
-     * vpnapi.io key for the VPN scan ({@code vpn}), which looks up
-     * the address of every join. Optional: ip-api.com needs no key and is
-     * asked either way; this adds vpnapi.io as the second opinion. Free
-     * tier: 1000 lookups a day.
-     */
+    // The vpnapi.io key for the VPN scan ('vpn'). Optional: ip-api.com needs no key and is asked either way;
+    // this adds vpnapi.io as the second opinion. Free tier: 1000 lookups a day.
     public static final String VPNAPI_KEY = "VPNAPI_KEY";
 
     private static final String TEMPLATE = """
@@ -81,27 +67,10 @@ public final class Secrets {
     }
 }
 
-/**
- * A {@code KEY=VALUE} secrets file in the usual {@code .env} shape, read into
- * memory and never written back.
- *
- * <p>Secrets do not belong in the places this plugin otherwise keeps
- * configuration: a console command writes whatever is typed into the server
- * log (and the start script's screen log) permanently, and the settings
- * properties file is rewritten by the plugin and synced into worker folders.
- * A file the plugin only reads has neither problem, and one file with named
- * keys scales to the next credential without inventing a new place for it.
- *
- * <p>Format: {@code KEY=value} per line, {@code #} comments and blank lines
- * ignored, an optional {@code export } prefix tolerated, surrounding single
- * or double quotes stripped. Keys are matched case-insensitively.
- *
- * <p>The file is created once with a template if it is missing, and never
- * touched again. Deliberately with the same permissions as every other
- * config file the plugin creates: the server is administered from elsewhere
- * (FTP, a panel), and a locked-down file would be one an admin cannot edit.
- * Restricting it is the operator's call, on a box where that makes sense.
- */
+// A KEY=value file (its format: docs/GAMEPLAY.md, "Secrets file"), read into memory and never written back.
+// Secrets do not go through a console command - what is typed lands in the server log for good - or the
+// settings file, which the plugin rewrites and copies to match servers. Created once from the template when
+// missing and never touched again, with every other config file's rights on purpose: an admin edits it over FTP or a panel.
 final class EnvFile {
 
     private final File file;
@@ -120,13 +89,8 @@ final class EnvFile {
         return file.getPath();
     }
 
-    /**
-     * Re-reads the file. Creates the commented template first if the file is
-     * missing, so an admin has something to fill in rather than having to
-     * know the key names.
-     *
-     * @return how many keys were found
-     */
+    // Re-reads the file and returns how many keys it holds. A missing file is created from the template
+    // first, so an admin has something to fill in and need not know the key names.
     public synchronized int reload() {
         if (!file.exists()) {
             writeTemplate();

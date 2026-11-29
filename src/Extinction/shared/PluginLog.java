@@ -1,13 +1,9 @@
+// Log lines with the plugin's [EvictMapGenerator] prefix.
 package Extinction.shared;
 
 import arc.util.Log;
 
-/**
- * Server-console logging with the plugin's {@code [EvictMapGenerator]} prefix
- * applied once, instead of hand-typing the tag in every {@link Log} call.
- *
- * <p>Uses arc's {@code @} placeholder formatting, exactly like {@link Log}.
- */
+// The @ placeholders work as in arc's Log.
 public final class PluginLog {
 
     private static final String PREFIX = "[EvictMapGenerator] ";

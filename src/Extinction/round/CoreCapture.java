@@ -1,3 +1,4 @@
+// Taking a core: the five seconds the hex stands empty, the wipe, and the new core.
 package Extinction.round;
 
 import Extinction.round.Hexes.HexSlot;
@@ -19,30 +20,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * EVERYTHING about taking over a core lives here: the capture pipeline AND the
- * actual core placement.
- * Why it is more than one method: a capture happens over real time. The old
- * core dies, the hex sits empty for 5 seconds, then the attacker's Core Shard
- * appears. Time.run(delay, ...) runs code LATER on the main thread; we must
- * never block the thread to "wait". So the flow is cut into steps ONLY at the
- * points where it genuinely has to wait:
- * handleCoreChange     now      a core changed - is it really a death, and
- * who captured it?
- * startCapture         now      mark the hex captured, schedule the wipe
- * captureClearHex      +1 tick  wipe the hex, attrition, hand over ownership,
- * decide elimination + victory
- * replaceCapturedCore  +5 s     wipe again (anti-abuse), place the Core Shard;
- * retries every 60 ticks if the center is blocked
- * Every step does its own visible work and then schedules the next one at the
- * very end - no method just calls another. captureStepValid() is the single
- * shared "is this still the live capture?" guard.
- * This class only asks Teams for shared round/team state (slots, victory,
- * elimination) through a handful of clearly named calls. Teams calls back
- * for a few things it reuses elsewhere: placeCore() (surrender restores Fallen
- * cores), clearBuildingsInHex() (a new start hex is wiped first) and
- * explodeCore() (a surrendered team's hexes ripple out on /die).
- */
+// A capture takes real time, and nothing here waits by blocking: each step does its work and schedules the next.
+//   handleCoreChange     now      a core changed - was it a death, and who took it?
+//   startCapture         now      mark the hex as being captured
+//   captureClearHex      +1 tick  wipe the hex, attrition, decide elimination and victory
+//   replaceCapturedCore  +5 s     wipe again, place the Core Shard; retries every 60 ticks while the center is blocked
+// captureStepValid() is the one test whether a step still belongs to the live capture.
+// From outside: Elimination calls placeCore (a surrender gives Fallen its cores back) and explodeCore (a
+// surrendered team's buildings go); Teams calls clearBuildingsInHex (a new start hex is wiped first).
 public final class CoreCapture {
 
     /**
@@ -51,32 +36,19 @@ public final class CoreCapture {
      */
     private static final float CAPTURE_DELAY_TICKS = 5f * 60f;
 
-    /**
-     * Capture cleanup follows the real Evict core range exactly: every synthetic
-     * building whose center is within 40 tiles of the destroyed core is removed,
-     * including the overlap with a neighboring hex. This is core range, not
-     * build range.
-     */
+    // The capture wipe follows the core's range: every synthetic building whose center is within 40 tiles of
+    // the destroyed core goes, the overlap with a neighbouring hex included. Core range, not build range.
     private static final int CAPTURE_CLEAR_RADIUS = 40;
     private static final int CAPTURE_CLEAR_RADIUS_SQUARED =
             CAPTURE_CLEAR_RADIUS * CAPTURE_CLEAR_RADIUS;
 
-    /**
-     * Total duration of the outward core-explosion fade, in ticks (~0.33s at
-     * 60tps). Buildings nearest the core are destroyed first, the outermost ring
-     * last, so a server-driven destruction ripples out instead of killing a whole
-     * team's base in one tick (which desynced clients).
-     */
+    // How long the explosion takes to fade outward, in ticks (a third of a second). Nearest the core first,
+    // the outermost ring last: a whole base killed in one tick desynced clients.
     private static final float EXPLOSION_FADE_TICKS = 20f;
 
-    /**
-     * Replacement-core placement can transiently fail (a unit/building reappears
-     * on the center tile, a floor change still settling, etc.). Retry instead of
-     * abandoning the hex: an abandoned hex stays coreless, so the attacker's
-     * units standing there immediately start taking range attrition. Retries
-     * keep the hex logically the attacker's and attrition-protected until a real
-     * core exists.
-     */
+    // Placing the new core can fail for a moment (something back on the center tile, a floor change still
+    // settling), so it is retried: an abandoned hex stays coreless, and the attacker's units standing in it
+    // would take range attrition at once. Until a core stands, the hex stays the attacker's.
     private static final int MAX_REPLACEMENT_RETRIES = 10;
     private static final float REPLACEMENT_RETRY_DELAY_TICKS = 60f;
 
@@ -126,12 +98,8 @@ public final class CoreCapture {
         });
     }
 
-    /**
-     * Everything one capture needs, carried as a single value through the
-     * delayed steps instead of repeating five parameters on every method.
-     * hex = the hex being captured, defender = who owned the core,
-     * attacker = who destroyed it, serial = which round this belongs to.
-     */
+    // One capture, carried through the delayed steps: the hex, who owned the core, who destroyed it, and the
+    // serial of the round it belongs to.
     private record Capture(HexSlot hex, Team defender, Team attacker, long serial, Attrition attrition) {
     }
 
@@ -207,7 +175,7 @@ public final class CoreCapture {
         Time.run(0f, () -> captureClearHex(c));
     }
 
-    // step 2 (+1 tick): wipe the hex, apply attrition, hand over ownership, judge the round.
+    // step 2 (+1 tick): wipe the hex, apply attrition, judge the round.
     private void captureClearHex(Capture c) {
         if (!captureStepValid(c)) {
             return;
@@ -337,14 +305,10 @@ public final class CoreCapture {
         suppressCoreChangeEvents = suppressed;
     }
 
-    // ----- hex building cleanup (shared with start-hex setup) -----
+    // ----- hex building cleanup (for start-hex setup) -----
 
-    /**
-     * Removes every player-built structure inside a hex. Used by the capture
-     * cleanup passes and by Teams when a new personal team is dropped onto
-     * a Fallen hex, so anything raised there is wiped before the start schematic
-     * and its core land.
-     */
+    // Removes every player-built structure in a hex. Teams calls it when a new personal team is put on a
+    // Fallen hex, so anything raised there is gone before the start schematic and its core land.
     int clearBuildingsInHex(HexSlot hex) {
         List<Tile> centersToRemove = new ArrayList<>();
 
@@ -375,34 +339,12 @@ public final class CoreCapture {
 
     // ----- outward core "explosion" (server-driven destruction) -----
 
-    /**
-     * The ~0.33s outward core explosion. Destroys every synthetic, non-core
-     * building whose center is within {@link #CAPTURE_CLEAR_RADIUS} of
-     * ({@code centerX}, {@code centerY}) with a genuine {@code kill()} - exactly
-     * like a turret or unit killing it - so each client creates the rebuild
-     * blueprint the owner can rebuild from on recapture. (A silent {@code
-     * removeNet} skips the client-side destruction the ghost is built from, so it
-     * cannot leave a working blueprint.) Buildings therefore carry their normal
-     * destroy effect and sound, spread out by the fade.
-     * <p>
-     * {@code fade} spreads the removals outward from the center over
-     * {@link #EXPLOSION_FADE_TICKS} ticks - used by a capture's first wipe and by
-     * every core on a {@code /die}, so a whole team dying no longer wipes
-     * everything in one tick (which desynced clients). {@code false} removes them
-     * all this tick (the capture anti-abuse second wipe).
-     * <p>
-     * {@code onlyTeam} restricts the clear to one team's buildings so a surrender
-     * cannot wipe a neighbour's overlapping structures; pass {@code null} to clear
-     * every team's buildings in range (capture cleanup, which intentionally clears
-     * the neighbour overlap).
-     * <p>
-     * Cores are never removed here: on a capture the center core is already dead,
-     * and a surrender removes its own cores separately under event suppression.
-     * Because this method only ever touches non-core buildings, its fade can run
-     * unsuppressed without a removal being misread as a capture.
-     *
-     * @return how many buildings were scheduled for removal.
-     */
+    // Destroys every synthetic building that is not a core within CAPTURE_CLEAR_RADIUS, and returns how many.
+    // A real kill(), not removeNet: only then each client keeps the blueprint the owner rebuilds from.
+    // fade spreads the removals outward over EXPLOSION_FADE_TICKS - a team's whole base in one tick desynced
+    // clients; without it they all go in this tick (a capture's second wipe).
+    // onlyTeam keeps a surrender from wiping a neighbour's buildings; null clears every team's, as a capture wants.
+    // Cores are never removed here, so the fade needs no event switch: no removal can be taken for a capture.
     int explodeCore(int centerX, int centerY, boolean fade, Team onlyTeam) {
         List<Tile> targets = new ArrayList<>();
 
@@ -481,13 +423,8 @@ public final class CoreCapture {
         return Math.max(0, Math.min((int) EXPLOSION_FADE_TICKS, step));
     }
 
-    /**
-     * Destroys one building for real ({@link mindustry.gen.Building#kill()}),
-     * exactly like a turret or unit killing it - which is what makes each client
-     * create the rebuild-blueprint ghost so the owner can rebuild it on recapture.
-     * A silent removal ({@code removeNet}) skips the client-side destruction the
-     * ghost is built from, so it cannot be used here.
-     */
+    // A real kill(), as a turret's would be: only that makes each client keep the rebuild blueprint.
+    // A silent removeNet leaves none, so it cannot be used here.
     private void killBuilding(Tile tile) {
         tile.build.kill();
     }
@@ -500,15 +437,9 @@ public final class CoreCapture {
 
     // ----- core placement (shared with surrender's Fallen-core restore) -----
 
-    /**
-     * Places a core block centred on a hex and verifies it registered. Tries
-     * twice (a networked setNet does not always "stick" on the first attempt)
-     * and suppresses capture events while doing so (this placement is not itself
-     * a capture). Returns false if the core could not be verified.
-     * Assumes the center tile is already clear - the callers wipe the hex first
-     * (capture: explodeCore; surrender: clearSurrenderedTeamAssets), and
-     * the engine removes any unit standing under a freshly placed core.
-     */
+    // Places a core on a hex's center and checks that it stands; false when it does not. Two tries: a setNet
+    // does not always stick the first time. The event switch is down meanwhile: this placement is no capture.
+    // The center tile must be clear already - both callers wipe the hex first.
     boolean placeCore(HexSlot slot, Block coreBlock, Team coreTeam, String reason) {
         if (
                 slot == null

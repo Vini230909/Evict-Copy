@@ -289,15 +289,9 @@ public final class MatchHistory {
         }
     }
 
-    /**
-     * Records a finished ranked 1v1: a win for the winner, a loss for the loser,
-     * a played match for both, the ELO swing on both profiles (see
-     * {@link Leaderboard.Elo}) and one ranked row in the match history carrying the
-     * before/after ratings. Called on the hub once a worker reports its result;
-     * no-op if either UUID is missing (e.g. the worker could not identify a
-     * winner). Only the Ranked mode reaches this path; casual 1v1 goes through
-     * {@link #recordCasualDuelResult}.
-     */
+    // A finished Ranked match: win, loss and a played match on the two profiles, the ELO swing, and one
+    // history row with the ratings before and after. Does nothing when a UUID is missing. Only Ranked comes
+    // here; a casual 1v1 goes through recordCasualDuelResult.
     public void recordRankedResult(
             String winnerUuid,
             String winnerName,
@@ -307,12 +301,8 @@ public final class MatchHistory {
         recordRankedResult(winnerUuid, winnerName, loserUuid, loserName, null);
     }
 
-    /**
-     * Same as {@link #recordRankedResult(String, String, String, String)}, but
-     * also hands the applied ELO movement (both players' before/after ratings)
-     * back on the main thread - the Discord chat log's match-end entry shows
-     * it. A null callback is simply not called.
-     */
+    // The same, and hands the ELO movement back on the main thread, for the chat mirror's line after the
+    // match-end embed. A null callback is not called.
     public void recordRankedResult(
             String winnerUuid,
             String winnerName,
@@ -348,12 +338,8 @@ public final class MatchHistory {
         leaderboard.eloChangeListener.run();
     }
 
-    /**
-     * Records a finished casual 1v1 as an unranked history entry: one row with
-     * win/lose and no ELO, and no ranked counters or rating change touched. The
-     * unranked counterpart to {@link #recordRankedResult}, called on the hub
-     * once a worker reports a casual 1v1 result.
-     */
+    // A finished casual 1v1: one unranked history row with win/lose and no ELO, and the normal counters.
+    // The ranked counters and the ratings are not touched.
     public void recordCasualDuelResult(
             String winnerUuid,
             String winnerName,
@@ -380,12 +366,8 @@ public final class MatchHistory {
         ));
     }
 
-    /**
-     * Records a finished /play FFA: one history row listing every participant
-     * plus a normal win for the winner and a normal loss for everyone else.
-     * Never touches ranked counters or ELO. Called on the hub once a worker
-     * reports an FFA result.
-     */
+    // A finished /play FFA: one history row listing every participant, a normal win for the winner and a
+    // normal loss for everyone else. Never the ranked counters or ELO.
     public void recordFfaMatch(
             String winnerUuid,
             String winnerName,
@@ -415,12 +397,8 @@ public final class MatchHistory {
         ));
     }
 
-    /**
-     * Records a finished Teams match: one history row with the two rosters and
-     * who won, plus a normal win for every winner and a normal loss for every
-     * loser. Never touches ranked counters or ELO. Called on the hub once a
-     * worker reports a Teams result.
-     */
+    // A finished Teams match: one history row with the rosters and who won, a normal win for every winner
+    // and a normal loss for every loser. Never the ranked counters or ELO.
     public void recordTeamsMatch(
             List<String> winnerUuids,
             String winnerTeamLabel,
@@ -703,7 +681,7 @@ public final class MatchHistory {
 
     /**
      * Bumps one player's win-or-loss and matches-played counters for one
-     * counter set: "ranked" (rated matches only) or "normal" (casual 1v1).
+     * counter set: "ranked" (rated matches only) or "normal" (casual 1v1, Teams, FFA).
      */
     private void updateOutcome(
             Connection connection,

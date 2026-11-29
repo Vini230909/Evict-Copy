@@ -78,9 +78,9 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 5a | Names and comments, first: the checks learn the second names; the rename list and the code comparison are built. No code of the plugin | done |
 | 5b | The renames: 13 files and 61 names, applied from the list; `plugin.json` names the new main class | done |
 | 5c | Dead weight in the code: imports that do nothing, names written out in full, two methods nobody calls | done |
-| 5d | Comments: a first sentence for every file, what is no longer true, what is longer than rule 6 allows | planned, see "Step 5" |
-| 6 | Docs: `GAMEPLAY.md` readable, `CLAUDE.md`, a short `README.md` | open |
-| 7 | Version, clean build, all checks, push | open |
+| 5d | Comments: a first sentence for every file, what is no longer true, what is longer than rule 6 allows | done |
+| 6 | Docs, two commits: 6a the spec `GAMEPLAY.md` true to the tree; 6b what the owner reads first - a short `README.md`, `CLAUDE.md`, a new `CONTRIBUTING.md`, the code rules | planned, see "Step 6" |
+| 7 | The end: 7a version 1.16.0 and the last word of every check (a commit); 7b the owner plays the jar on the server; 7c the restructure's tools leave (a commit); 7d push and pull request | planned, see "Step 7" |
 
 One commit per row: each of 4a to 4f is planned, built, reviewed and
 committed on its own; 4e is two rows. 4f-0 touches nothing under `src/`
@@ -6740,6 +6740,1313 @@ of its own if the owner wants it.
   older names (`WorkerFolder`, `EvictSettings`, `PlayerDataManager`) for
   the old jars. They go when `restructure/` goes.
 
+## Step 6 - Docs
+
+The owner does not read Java. He reads these files and the file tree and
+judges the project by them: they are to be short and true. Nothing under
+`src/` changes in this step, no test and no check; the jar stays the jar
+of 5d. The owner's decisions at the end of this plan bind this step.
+
+Two commits, so that nothing waits while the owner reads:
+
+| # | What | Touches | Who says yes | What proves it |
+|---|---|---|---|---|
+| 6a | The spec says what the tree holds | `docs/GAMEPLAY.md`, `docs/CHATLOG_SETUP.md` (one line), `build.gradle` (one comment) | Reviewer, Chef | every line but the listed ones is the same bytes; every code span, number and bold label of the old spec is in the new one, but for a list; every name the spec quotes is in the tree; every comment in `src/` that points into a doc finds what it promises |
+| 6b | What the owner reads first | `README.md`, `CLAUDE.md`, `CONTRIBUTING.md` (new), `docs/CODE_RULES.md` | Reviewer, Chef, **the owner** | the files are the texts of this plan; every fact in them against the place that confirms it; every sentence of the old `CLAUDE.md` accounted for |
+
+- **6a starts when 5d is committed** - not before: the Coder of 5d and
+  the Coder of 6a would share one working tree, and 6a needs 5d's
+  hand-in.
+- **6b waits for the owner and blocks nothing.** Its texts stand below,
+  so the session can show them to him as soon as this plan is signed. If
+  he has not answered when 6a is committed, step 7a goes first: a jar
+  holds no doc. 6b must be committed before 7c.
+- This step names `docs/CODE_RULES.md` and `CLAUDE.md`: the Coder
+  places the texts written here and changes nothing else in them.
+- The whole texts of three files stand in this section, and the text of
+  the pull request in step 7, each inside a fenced block. They have
+  headings of their own: a search for `^## ` in this plan finds those
+  too. The sections of the plan are "Step 6 - Docs", "Step 7 - The end"
+  and "Target tree".
+
+### What stays, in all of step 6
+
+- `src/`, `tests/`, `restructure/` (but this plan), `plugin.json`,
+  `check.sh`, `.github/workflows/build.yml`, `.claude/`, `LICENSE`,
+  `.gitattributes`.
+- **`docs/GAMEPLAY.md` stays the spec.** No rule of the game is dropped
+  and none is reworded into something else. It does not get shorter:
+  since 5d it is also the place the comments in the code point at for
+  the reason behind a piece of code.
+- **Its 21 section names stay, letter for letter.** Comments in `src/`
+  point at them by name ("see docs/GAMEPLAY.md, Bans", `"Console
+  commands"`, `"Properties-only settings"`, `"/over"`).
+
+Looked at and left, because no name in it is wrong:
+
+- `check.sh`: it names no file of the plugin; its three numbers are the
+  three of the code rules.
+- `.github/workflows/build.yml`: no comment, no class; `EvictMapGenerator`
+  is the jar's name. Its own Gradle 8.7 and the missing `pull_request:`
+  are points 2 and 6 of the cleanup list.
+- `.claude/agents/*.md`: they name `restructure/PLAN.md` and
+  `restructure/verify.sh`, which exist until step 7c. They change there.
+- `plugin.json`: its `description` says "Evict-style". The server's mod
+  list prints it; not a doc.
+- `LICENSE`: the owner's text. Two things in it are his to look at, see
+  "For the owner, before 6b".
+
+### 6a - `docs/GAMEPLAY.md`
+
+Four kinds of change and nothing else. Line numbers are those of the
+file at the commit of 5d (the file has not changed since step 1b); the
+quoted words are the handle.
+
+**1. Names and paths the restructure made wrong.** Replace the words,
+leave the sentence.
+
+| Line | Old | New |
+|---|---|---|
+| 46 | `TeamManager.eligibleEarlyEndTeam()` | `RoundEnd.eligibleEarlyEndTeam()` |
+| 60 | `Matchmaking` | `PlayMenu` |
+| 84 | `WorkerFolder` | `MatchFolder` |
+| 84 | `WorkerReports` | `MatchReports` |
+| 93 | (`TeamManager` skips extinct slots) | (`Hexes` leaves extinct hexes out of its counts, and the victory check in `RoundEnd` passes over them) |
+| 93 | `TeamManager.finishExtinction` | `RoundEnd.finishExtinction` |
+| 98 | `HexGrid.HEX_RADIUS` | `Hexes.HEX_RADIUS` |
+| 131 | `DiscordModeration` | `DiscordCommands` |
+| 143 | `src/Extinction/BannedWords.java` | `src/Extinction/moderation/BannedWords.java` |
+| 165 | `TeamManager.assignLocked` | `Teams.assignLocked` |
+| 165 | `TeamManager.releaseLocked` | `Teams.releaseLocked` |
+| 173 | `core/util/MessageIdFilter` | `shared/MessageIdFilter` |
+| 180 | (`core/io/EnvFile` + `core/io/Secrets`) | (`shared/Secrets`, with `EnvFile` inside it) |
+| 190 | `DiscordGuildSetup` | `ChatLogSetup` |
+| 197 | `core/util/MessageIdFilter.strip` | `MessageIdFilter.strip` |
+| 216 | `docs/CODE_RULES.md`, rule 2 | `docs/CODE_RULES.md`, rule 3 |
+
+Checked for this plan and true as they stand, so not touched:
+`MatchBans` (line 71; a class inside `Referee`'s file), `AdminSync`
+(inside `MatchFolder`'s file), `ChatLogTail` (inside `ChatLogFile`'s
+file), `assignConnectedPlayers(spectator, locked)` (line 165; the method
+with two arguments stays in `Teams`), `Help.DISPLAY_ORDER`,
+`Help.UNLISTED_ARGS`, `StartGate.restart`, `Matches.matchStatuses()`,
+`RoundEnd.pinNextMap`, `checkVictory` and
+`eliminateCorelessTeamsThroughExtinction()` (line 93, written without
+their class: `RoundEnd` and `Elimination`), and the category name *Evict
+Logs* (line 190: it is the text the code sends to Discord).
+
+**2. Sentences that tell where code once was.** They are not rules of
+the game.
+
+| Line | Today | Becomes |
+|---|---|---|
+| 3 | "Moved here from `CLAUDE.md` unchanged." | goes. At the end of that line comes: "The section names are fixed: comments in the code point at them by name." |
+| 28 | "`MatchHistory` owns the history schema, reader and one-time stats recount (move-only, 1.15.25); it uses the same player-data queue and connections." | "`PlayerDb` owns the file and its one writer thread; `StoredPlayers`, `Playtime`, `Leaderboard` (with `Elo`) and `MatchHistory` queue their work there." The recount itself is described further down, under "One-time stats repair", and stays there |
+| 69 | "the same generated Evict map" | "the same generated hex map" - the game is Extinction |
+| 90 | "(`ExtinctionManager`, deleted in 1.9.4) " | goes; "It replaced the ring collapse and inherited ..." stays |
+| 111 | "; moved into the new shape 1.15.18" | goes |
+| 131 | "; moved into the new shape 1.15.19" | goes |
+| 153 | "; moved into the new shape 1.15.21" | goes |
+| 162 | "; moved into the new shape 1.15.15" | goes |
+| 188 | "`ChatLogCapture` lives at the source root; its chat/join/leave events are wired directly in the plugin (move-only, 1.15.23)." | "`ChatLogCapture` and the other classes of the mirror are in `discord/chatlog`; its chat, join and leave events are wired in the plugin file." |
+
+Everything else that carries a version number or a name ("1.15.20,
+Vinny's request", "since 1.15.16", "the 1.9.2/1.9.3 test switch
+`/extinction` is gone") is the history of a rule of the game, not of the
+code, and stays.
+
+**3. What the spec says and the code does not do, and what the code's
+comments promise and the spec does not have.** Each text below is
+written from the code; the Reviewer reads the named place.
+
+*Line 222, the build speed.* The spec says the setting applies. Nothing
+applies it. The bullet becomes:
+
+```text
+- Build speed: `rules.unitBuildSpeedMultiplier` — read, checked (0 to 100), written back, printed by `oregen` and copied into every worker; default `1.4`. **Nothing applies it:** every round sets unit-factory build speed to a fixed `1.0` and building speed to a fixed `1.4` (`Rules`). The key stays so that the file stays as it is.
+```
+
+Confirmed in `round/Rules` (`buildSpeedMultiplier = 1.4f`,
+`unitBuildSpeedMultiplier = 1.0f`) and in `Config` (the value is only
+read, checked, printed and written).
+
+*A new bullet behind line 224,* in the same list:
+
+```text
+- Banned blocks: `rules.bannedBlocks` — a comma-separated list of block names. At every spawn the hub writes the blocks banned in its running round into the worker's copy of the file. Nothing reads the key to ban a block: the banned blocks are fixed in `Rules` (see Matches, Sandbox).
+```
+
+*Line 216,* one sentence in front of "Set once, ...": "Every key of the
+file is a field of `Config`."
+
+*Two new paragraphs at the end of "Properties-only settings",* behind
+the list. The comment over the second half of `Config` points here:
+
+```text
+**A bad value.** The file is read in two halves, and they treat a bad value differently. The first half — `moderation.*`, `discord.webhook.url`, `discord.message.id`, `discord.banlog.webhook.url`, `discord.commands.*`, `duel.*`, `attrition.*` and `extinction.terrainChangesPerTick` — reads each key on its own: a value that cannot be read or is out of range leaves that key at its default and the default is written over it in the file; a number out of range also logs an error. `1,5` counts as `1.5` there. The second half — walls, build speed, water, the six ores, the chat mirror's channels and the banned blocks, in this order — reads in one go: the first bad value ends it with `Could not load persistent settings. Keeping defaults.` What was read before it holds, everything behind it keeps its default, and nothing is written back. The chat mirror's channels come nearly last, so one mistyped ore number leaves the mirror without channels for that run. `1,5` is a bad value there, and the four wall percentages must add up to exactly 100.
+
+**Why two halves.** One load that falls back key by key and one write for all keys would be simpler. It would change what lies on disk after a bad value and after an edit made by hand while the server runs, so both halves are kept as they are. Known and kept with them: after a bad value in the second half, the next `chatlog` command that stores a channel writes that whole half from memory — defaults over everything that was not read.
+```
+
+Source: step 4b of this plan, "Two halves, and why both stay" and the
+table of cases under it; `Config.load`, `loadStrict`, `saveStrict`.
+
+*A new paragraph at the end of "Generation".* The comment over the
+records `Cell` and `Edge` in `map/Layout` points here:
+
+```text
+**Same seed, same map.** The seed, the settings (walls, water, ores) and the size of the base map decide the map tile for tile, on the hub and on a match server alike. Two random generators are made from the seed: one for the layout (which hexes are filled, which wall stands between two neighbours, the repairs that keep the map connected) and one for the resources (water, tar, the few ore tiles every hex is guaranteed); each is drawn from in a fixed order. The ore fields come from noise, which depends on the seed and the tile alone. Two hash sets are walked while drawing — the filled hexes and the pairs of neighbours — and their order is part of the result: that is why the records `Cell` and `Edge` in `map/Layout` keep their components in their order. On another world size the grid lies elsewhere on the noise: the same hexes and walls, other ore and water.
+```
+
+Source: step 4d of this plan, the table of draws and "Hash order".
+
+*Line 84, one sentence at its end.* The comment over
+`MatchFolder.refreshJars` points at "Matches" for it:
+
+```text
+At hub start-up `MatchFolder.refreshJars` copies the hub's server jar over the jar of every existing worker folder that differs from it in size or is older, so a folder left from before a server update never hosts the old server version; the folders are kept, with their logs.
+```
+
+*Line 69, one sentence at its end.* The comment in `StartGate` points at
+"Matches" for it:
+
+```text
+A joining participant is frozen only after 18 ticks: frozen at once, their camera would stay at the map's origin instead of landing on their unit.
+```
+
+**4. The rules step 5d hands over.** Where 5d cut a rule of the game
+from a comment and the spec did not have it, the Coder of 5d names it in
+his hand-in; at the sign-off of 5d the Chef writes the list into
+"Collected for step 6 (docs)", under its bullet on rule 6. 6a does not
+start before that list is there, or says "none". For each entry:
+
+- it goes into the section of the spec its comment now points at, as a
+  bullet of that section's list or as a sentence at the end of the
+  paragraph it belongs to - never into a new section;
+- it is written from the old comment (the hand-in names file and lines
+  of the commit before 5d: `git show <commit>:<file>`) **and** read
+  against the code under that comment. Where the two differ, the code
+  holds and the Coder says so in the hand-in;
+- it says what a player or an admin sees and, where the comment gave
+  one, the reason. No history of the code.
+
+**The pointers.** After 5d the Coder lists every comment that points
+into a doc:
+
+```text
+grep -rnE "GAMEPLAY|CODE_RULES|CHATLOG_SETUP|CLAUDE\.md|docs/" src
+```
+
+For each line the hand-in says where in the doc the promised thing
+stands. On the tree of 5c fourteen comments point into the spec and one
+at `docs/RESTART_LOOP.md`, which does not exist. Two of the fourteen
+find nothing there (`MatchFolder`, `StartGate`). 5d adds more - the one
+over the second half of `Config` among them - and turns the one in
+`server/Restart` to "Console commands". Point 3 serves those three. A
+pointer that still finds nothing after point 4 either gets its sentence
+in the spec, by the rules of point 4, or is reported: `src/` is not
+touched in this step.
+
+**Not done, on purpose.** No sentence is reworded because it is long or
+technical. No section is moved, joined or renamed. The paragraphs on why
+something is built as it is ("Why a wave", "Two permission layers", the
+ban cascade) stay whole: comments point at them. Seen and left: lines
+38, 121 and 195 call the hub's poll of a worker's files "~2 s", line 83
+"once a second" - the hub asks once a second, the worker writes once a
+second, so news is at most about two seconds old; both are true, neither
+is changed.
+
+### 6a - the two small files
+
+- `docs/CHATLOG_SETUP.md`, last line: "See `CLAUDE.md`, section "Discord
+  chat mirror", for the full specification." becomes "See
+  `docs/GAMEPLAY.md`, section "Discord chat mirror", for the full
+  specification." The section moved there before the restructure.
+  Nothing else: the jar's name, `config/evict.env`, `duel.maxWorkers`,
+  the category *Evict Logs* and the console words are those of the code.
+- `build.gradle`, the comment over the encoding: its last sentence "Pin
+  it so the build works on any JDK, not just the VSCode-bundled 21."
+  becomes "Pin it so the build works on any JDK." No line of the build
+  changes.
+
+### 6a - what proves it
+
+The Coder runs these and puts their output into the hand-in; the
+Reviewer runs them again.
+
+| # | Proof | Must say |
+|---|---|---|
+| 1 | `git diff --cached --stat HEAD` | three files: `docs/GAMEPLAY.md`, `docs/CHATLOG_SETUP.md`, `build.gradle`. Nothing under `src/` |
+| 2 | `git diff --cached -U0 HEAD -- docs/GAMEPLAY.md \| grep "^@@"` | every changed line of the old file is a line of points 1 to 3, or a line an entry of point 4 was added to. Every other line is the same bytes |
+| 3 | the token comparison below | on the side of the old file only the tokens of "What goes". On the side of the new file only the new names of point 1 and what stands in the texts of points 2 to 4 |
+| 4 | the name check below | no name of the plugin's code that the tree does not hold |
+| 5 | `git show HEAD:docs/GAMEPLAY.md \| grep "^## "` against `grep "^## " docs/GAMEPLAY.md` | the same 21 lines |
+| 6 | the pointer list of the hand-in | every pointer lands |
+| 7 | `restructure/verify.sh --quick`, `./check.sh` | `VERIFIED`; `GREEN` - the one comment in `build.gradle` broke nothing. The full run is 7a's |
+
+**The token comparison** - how the Reviewer proves that no rule was
+lost. A token is a code span (command names, setting keys, file names,
+messages, class names: everything between two backticks), a bold label,
+or a number. Each is counted, as the texts-and-numbers list counts:
+
+```text
+tokens() { grep -oE '`[^`]+`|\*\*[^*]+\*\*|[0-9]+([.,:][0-9]+)*' | LC_ALL=C sort | uniq -c; }
+git show HEAD:docs/GAMEPLAY.md | tokens > build/gameplay-old.txt
+tokens < docs/GAMEPLAY.md > build/gameplay-new.txt
+diff build/gameplay-old.txt build/gameplay-new.txt
+```
+
+The old file has 717 different tokens, 1,085 in all. **What goes** -
+the whole list; a `<` line of the diff that is not explained by it is a
+lost command, key, number or message, and a defect:
+
+- eighteen code spans, each of them once in the old file: the sixteen of
+  point 1 (every row but the last has one; in the row of line 93 it is
+  `TeamManager`, the row of line 180 has two, `core/io/EnvFile` and
+  `core/io/Secrets`), and `CLAUDE.md` and `ExtinctionManager` of point 2;
+- seven numbers: `1.15.25`, `1.15.18`, `1.15.19`, `1.15.21`, `1.15.23`
+  and `1.9.4`, each once in the old file, and one of the two `1.15.15`;
+- one of the eight `2` (the rule's number; a `3` comes for it).
+
+A token that is new, or whose count rises, is not a loss: `RoundEnd`,
+`Hexes`, `Elo`, `Rules`, `100` and others stand in the added texts. What
+the comparison cannot see is a sentence that keeps its tokens and says
+something else. That is what proof 2 is for: the Reviewer reads every
+changed line, old beside new - about thirty lines.
+
+**The name check.** Every word in a code span that looks like a name of
+code is looked for in `src/`:
+
+```text
+grep -o '`[^`]*`' docs/GAMEPLAY.md | grep -oE '[A-Za-z_][A-Za-z0-9_]*' \
+  | grep -E '^[A-Z][a-z]+[A-Z]|^[a-z]+[A-Z]|^[A-Z][a-z]{2,}$|^[A-Z_]{4,}$' | sort -u \
+  | while read -r word; do grep -rqw -- "$word" src || echo "$word"; done
+```
+
+On the tree of 5c it prints 25 words. After 6a it prints these sixteen:
+`ArcConnection`, `ArcNetProvider`, `CHATLOG_SETUP`, `CODE_RULES`,
+`HttpURLConnection`, `Independently`, `KickReason`, `Mod`, `Name`,
+`Net`, `Quan`, `TeamData`, `Units`, `eachClass`, `filterMessage`,
+`getCap` - classes of the game and of Java, two file names and three
+words of example text. A seventeenth can only be a class of the game or
+of Java whose last mention in `src/` was a comment that 5d cut; the
+Coder names it. A name of the plugin's own code in the output is a
+defect. Then every `Class.member` the spec quotes: the
+Reviewer greps the member in the class's file. The ones of our code
+after 6a: `Bans.Origin`, `Bans.Request`, `ChatLogCapture.setLockMarker`,
+`DiscordFormat.playerName`, `DiscordFormat.sanitize`,
+`Help.DISPLAY_ORDER`, `Help.UNLISTED_ARGS`, `Hexes.HEX_RADIUS`,
+`LockGate.prefetch`, `Matches.matchStatuses`, `MatchFolder.refreshJars`,
+`MessageIdFilter.strip`, `PlayerLock.NAME_PREFIX`, `PlayerLock.free`,
+`PlayerLock.stripPrefix`, `RoundEnd.eligibleEarlyEndTeam`,
+`RoundEnd.finishExtinction`, `RoundEnd.pinNextMap`, `StartGate.restart`,
+`Teams.assignLocked`, `Teams.releaseLocked`, `VpnScan.check`,
+`VpnScan.prefetch`, `VpnSources.Result`, `VpnVerdict.Hit`.
+
+**The wrong results that must be caught.** A rule that went with a
+sentence around it (the token comparison; the reading of proof 2). A
+name replaced by a name that also exists but is the wrong owner (the
+`Class.member` list). A section renamed, so that a comment points at
+nothing (proof 5). An added text that says more than the code does (the
+Reviewer reads the place named under each text of point 3; for point 4
+the code under the comment). A line reflowed, so that the diff shows the
+whole file (proof 2: `docs/GAMEPLAY.md` has one line per paragraph and
+keeps it).
+
+### 6b - `README.md`, the whole text
+
+Today the file is called "Evict Map Generator", gives version 1.9.1, and
+lists rules, modes and commands that the spec holds. The owner's order:
+what Extinction is, the Discord link, the server address. The file
+becomes this and nothing else:
+
+````markdown
+# Extinction
+
+Persistent PvP for [Mindustry](https://mindustrygame.github.io/) on a hex map
+that is generated anew every round. Every player gets a team of their own and
+one hex. Take your neighbours' cores, hex by hex. After an hour and a half the
+Extinction eats the map from the outside in, and whoever holds the centre wins.
+`/play` starts a match on a server of its own: 1v1, ranked, teams or
+free-for-all.
+
+Nothing to install: the plugin runs on the server.
+
+- **Play:** `extinction.servegame.com`
+- **Discord:** <https://discord.gg/ytT9caGCjj>
+
+How the game works: [docs/GAMEPLAY.md](docs/GAMEPLAY.md).
+Want to change something: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+© Vini2309. All Rights Reserved. 2026 — see [LICENSE](LICENSE).
+````
+
+The last line is the old file's, unchanged. What goes: the old title,
+the version, the lists of rules, modes and commands, and the section
+"Credits" - see "For the owner, before 6b".
+
+### 6b - `CLAUDE.md`, the whole text
+
+The file becomes this. The paragraph that begins "**A restructure is in
+progress**" is today's, word for word, and goes in step 7c.
+
+````markdown
+# CLAUDE.md — Extinction
+
+Server-side Mindustry plugin (game v157.4, Java 17) for persistent PvP on a
+procedurally generated hex map. It runs on a dedicated server; clients install
+nothing. Extinction started as a copy of the retired Evict plugin: its jar, its
+log lines and its files on the server still carry the name "Evict". The
+project's name is Extinction.
+
+One jar, two roles:
+- **Hub** — the server players connect to, with the round everyone plays.
+- **Match server** ("worker" in the code) — started by the hub for one `/play`
+  match, with `-Devict.duelWorker=true`. It runs the same game plus the
+  `Referee`, and exits by itself when it is empty.
+
+## Read first, every session
+
+1. `docs/CODE_RULES.md` — how the code is shaped and how a change is made.
+2. The section of `docs/GAMEPLAY.md` that the task touches — the spec of how the
+   game behaves. Keep it in sync when behaviour changes.
+3. Only then the code files the task touches. There is no code map: the file
+   tree under `src/Extinction/` is the map.
+
+## How work runs
+
+The owner talks to one session, and that session tells him in plain words what
+happened.
+
+- A small fix is made directly. Everything beyond that runs through the three
+  roles in `.claude/agents/` — see `docs/CODE_RULES.md`, "Who does what".
+- A change is a branch and a pull request against `main`. Nobody commits on
+  `main`; only the owner merges.
+- One commit per task, not one per file or sub-step.
+- No `Co-Authored-By` line in a commit message.
+- English everywhere outside the chat with the owner: code, comments, docs,
+  commit messages, branch names, pull requests.
+
+**A restructure is in progress on branch `restructure`.** Its plan, its state and its
+checks are in `restructure/PLAN.md`.
+
+## Build
+
+```bash
+./gradlew jar   # → build/libs/EvictMapGenerator.jar
+./check.sh      # GREEN, or RED when plugin.json and the start-up line disagree; sizes are hints
+```
+
+Needs a JDK 17 with `JAVA_HOME` pointing at it; `./gradlew` fetches its own
+Gradle. The tests are `tests/test-*.ps1` (PowerShell 7, `pwsh`); they run
+against the classes of the last build. GitHub builds the jar on every push
+(`.github/workflows/build.yml`).
+
+The version stands in two places that must match: `version` in `plugin.json`
+and the start-up line in `ExtinctionPlugin` (`Code revision <version>.`). A
+version is finished when the build is clean, `./check.sh` says GREEN and every
+changed and new file is in the commit.
+
+## The server
+
+Deploy is done by the owner: copy the jar into the server's `config/mods/` and
+restart. Nothing else.
+
+- `duel-workers/` is left alone. Every match server's folder gets `config/mods`
+  and `config/maps` copied in each time it is started, and when the hub starts,
+  `MatchFolder.refreshJars()` brings the server jar in every folder up to date.
+  So match servers pick up a new plugin by themselves; deleting the folder
+  gains nothing and loses their logs.
+- The plugin does not host the hub and does not set its port: that is the
+  server's own configuration. Whenever a world loads, the plugin builds the hex
+  map on it and a round begins (`oregen auto`, on by default, not saved).
+- A match server is hosted by the hub, which types `config port <port>` and
+  `host <map> pvp` into it.
+- The hub is the only writer of the player database. A match server reads it
+  and reports its results through files.
+
+## Other docs
+
+- `CONTRIBUTING.md` — for people who want to change something: fork, build,
+  pull request.
+- `docs/CHATLOG_SETUP.md` — operator walkthrough for the Discord chat mirror.
+````
+
+**Each fact, and what confirms it** - the Reviewer goes to every place:
+
+| The text says | Confirmed by |
+|---|---|
+| a JDK 17 with `JAVA_HOME`; the wrapper fetches Gradle | this machine: `JAVA_HOME` is set for the whole machine to Temurin 17.0.19, `java -version` says 17.0.19, `./gradlew --version` runs as it is and says Gradle 9.4.1 on that JDK. There is no `gradle` on the path, and none is needed. The JDK inside the VS Code extension is 25 and is not used. GitHub builds with Temurin 17 (`build.yml`) |
+| the tests need `pwsh` and the last build's classes | every `tests/test-*.ps1` takes `$env:JAVA_HOME` and puts `build/classes/java/main` on the class path; `pwsh` 7.7 is installed |
+| GitHub builds on every push | `build.yml`: `on: push` |
+| the version in two places; RED otherwise | `check.sh`, its first check |
+| a match server exits by itself when empty | `matches/worker/WorkerExit`; `docs/GAMEPLAY.md`, "Matches" |
+| `config/mods` and `config/maps` copied at every start | `MatchFolder.provision`, called for every spawn from `Matches` |
+| `refreshJars()` at hub start | `ExtinctionPlugin.init`, the hub's branch; `MatchFolder.refreshJars` and `jarOutOfDate` |
+| deleting the folder gains nothing and loses logs | `provision` makes a missing folder anew and copies the server jar when it is missing; `launch` writes the match server's console into `worker.log` in that folder |
+| the plugin does not host the hub nor set its port | the only `host` and `config port` in `src/` are the two lines `MatchFolder.launch` types into a match server |
+| a world load builds the map; on by default; not saved | the `WorldLoadEvent` listener in `ExtinctionPlugin`; `Seeds.autoGenerate = true`; console `oregen auto` sets the field and nothing writes it |
+| the hub types `config port` and `host <map> pvp` | `MatchFolder.launch` |
+| only the hub writes the database; a match server reads it | `ExtinctionPlugin.bootstrap`: `playerDb.useHubDatabase("../../config/evict-players.db")` on a match server; `PlayerDb.start` creates the schema only when not read-only |
+
+### 6b - `CLAUDE.md`, before and after, for the owner
+
+The session shows him this list, in German. It is also the Reviewer's
+list: every sentence of the old file is either still in the new one or
+in one of these rows.
+
+**Gone, because it was not true**
+
+- "No system `java`/`gradle` on this machine - point `JAVA_HOME` at the
+  VS Code JDK." Java 17 is installed and the build runs as it is.
+- "Set the port with `config port <n>`, host with `host evict-map pvp`",
+  and "the server console is not a shell". The owner types neither; his
+  server hosts by itself.
+- "Workers ... never touch SQLite." A match server reads the hub's
+  player database - that is how `/info`, `/top` and `/history` work
+  there. It never writes. The new sentence says that.
+
+**Gone, because `docs/CODE_RULES.md` says it and every session reads
+that file first**
+
+- The three lines that describe Chef, Coder and Reviewer.
+- "They are recommendations a reviewer judges; the build is the one hard
+  gate. The rules and `./check.sh` are edited only when the owner asks."
+- "Preserve existing gameplay unless a gameplay change is explicitly
+  requested."
+- "Restructuring is move-only ... 'Improve while moving' is two
+  changes."
+- "Build after every code change; fix compile errors immediately."
+
+**Gone, because it goes stale**
+
+- The version number (1.15.32). It stands in `plugin.json` and in the
+  start-up line; a third copy is the one nobody updates - the README
+  still said 1.9.1. The rule that the two must match stays.
+
+**Gone, because the owner decided otherwise**
+
+- "Review is internal, not on GitHub." From the merge on a change is a
+  pull request; the Reviewer reads it and only the owner merges.
+
+**New**
+
+- The working conventions: a change is a branch and a pull request,
+  nobody commits on `main`, only the owner merges; one commit per task;
+  no `Co-Authored-By` line; English everywhere outside the chat with
+  him.
+- A small fix is made directly; everything beyond it runs through the
+  three roles.
+- What the build needs (a JDK 17), and where the tests are.
+- Two facts about the server, read from the code: a round begins
+  whenever a world loads; a match server is started and hosted by the
+  hub.
+- A pointer to `CONTRIBUTING.md`.
+
+**Said differently**
+
+- "Worker" is introduced as "Match server ('worker' in the code)", and
+  "self-terminates (`System.exit`)" is "exits by itself". The hub is
+  "the server players connect to, with the round everyone plays"
+  instead of "the normal FFA server".
+- "`oregen auto` defaults ON, so hosting auto-generates a round" becomes
+  "whenever a world loads, the plugin builds the hex map on it and a
+  round begins (`oregen auto`, on by default, not saved)".
+- "Before declaring a version finished: clean build, check GREEN,
+  startup revision matches `plugin.json`, every changed and newly
+  required file included" loses its third part: that the two versions
+  match is what GREEN means.
+- "The code still says 'Evict' in many places" becomes "its jar, its log
+  lines and its files on the server still carry the name" - after step 5
+  the class names no longer do.
+- "`duel-workers/` must **not** be deleted" becomes "is left alone ...
+  deleting the folder gains nothing and loses their logs": a deleted
+  folder is simply made anew at the next match.
+- The section "Build & deploy" is two sections, "Build" and "The
+  server". "Working rules" is gone as a heading: two of its four lines
+  are in the code rules, the database line stands under "The server",
+  the version line under "Build".
+
+**Goes in step 7c, not now:** the paragraph "A restructure is in
+progress".
+
+### 6b - `CONTRIBUTING.md`, the whole text
+
+New, at the top of the repository, for people.
+
+````markdown
+# Contributing to Extinction
+
+Changes are welcome. If it is more than a small fix, talk to us first on
+[Discord](https://discord.gg/ytT9caGCjj), so that nobody builds something twice.
+
+Extinction is not open source: read [LICENSE](LICENSE) first. A fork is for
+preparing a pull request to this repository.
+
+## How a change gets in
+
+1. Fork the repository and make a branch for your change.
+2. Build it and run the check (below).
+3. Open a pull request against `main`. Say what a player or an admin will
+   notice.
+4. The project's Reviewer reads every pull request before it is merged. Only
+   the owner merges.
+
+One pull request is one change. Moving code and changing what it does are two
+pull requests.
+
+## Build
+
+You need a JDK 17. Gradle comes with the repository.
+
+```bash
+./gradlew jar   # → build/libs/EvictMapGenerator.jar
+./check.sh      # must end with GREEN
+```
+
+## The rules
+
+- [docs/CODE_RULES.md](docs/CODE_RULES.md) — how the code is shaped: where a
+  file goes, what it is called, how long a comment is.
+- [docs/GAMEPLAY.md](docs/GAMEPLAY.md) — how the game behaves. If your change
+  alters that, change this file in the same pull request.
+- Everything in English: code, comments, commit messages, pull requests.
+````
+
+### 6b - `docs/CODE_RULES.md`, every change
+
+The first paragraph, rule 2, rule 6 and the first three lines of
+"Changing code" stay as they are, byte for byte. Seven passages change.
+The whole new text of each:
+
+**Rule 1** - one sentence more, at its end:
+
+```text
+1. **A folder is a feature.** `src/Extinction/` itself holds only the plugin
+   file and `Config`. Everything else lives in a folder named after something
+   a player or an admin would recognise — `bans`, `matches`, `round`,
+   `discord`. A feature with parts of its own may have folders inside it.
+   What several features use lives in `shared`.
+```
+
+**Rule 3** - one sentence more, at its end:
+
+```text
+3. **Commands are data, in one place.** Every command is one entry in
+   `commands/Player`, `commands/Admin` or `commands/Console` — arguments,
+   description, permission, handler. A command is never its own class; what
+   the command does lives in its feature's folder. A console command exists
+   only for something an admin changes while the server runs; a value set
+   once lives in the properties file, without a command. Two exceptions
+   stand, on purpose: a match server's `/t` is registered by
+   `matches/worker/MatchChat`, because it has to replace the game's own; and
+   the Discord wiring (`discordstatus`, `banlog`, `chatlog`,
+   `discordcommands`) is set from the console although it is set once.
+```
+
+**Rule 4:**
+
+```text
+4. **One config.** Every setting is a field of `Config`, which reads and
+   writes the properties file. A new setting is one new field and its line
+   in `load()` and in `save()` — no getter, no setter, no command. The map's
+   settings (walls, water, ores) and the chat mirror's channels are an older
+   half of the same file, read, checked and written as groups. They stay as
+   they are, and a new setting does not copy them.
+```
+
+**Rule 5:**
+
+```text
+5. **Start-up is one readable list.** The plugin file builds the features and
+   switches them on, in order. A feature registers its own events, chat
+   filters and packet handlers itself, in the method the plugin file calls
+   for it: `install()`, or `start()` when it also reads what it stored or
+   opens a connection. An event that belongs to no single feature, or whose
+   place among the other listeners matters, is wired in the plugin file,
+   with the call it makes. Features that need each other in a circle are
+   introduced to each other there as well. No class whose job is to hold
+   other classes, none that only forwards.
+```
+
+**"Sizes worth a second look"** - two sentences more, behind the three
+bullets:
+
+```text
+A hint is a question, not an order. A short file that is a topic of its own
+(`commands/Admin`, `server/Js`) is right as it is.
+```
+
+**"Changing code"**, its last bullet:
+
+```text
+- Build after every change: `./gradlew jar`. Then `./check.sh` and the tests
+  (`tests/test-*.ps1`).
+```
+
+**"Who does what"** - its first sentence, and the paragraph behind the
+three roles. The three bullets for Chef, Coder and Reviewer and the last
+line stay:
+
+```text
+A small fix is made directly. Everything beyond that runs through three roles
+(`.claude/agents/`), started one after another by the session the owner talks
+to:
+```
+
+```text
+A change reaches `main` as a pull request. The Reviewer reads it before the
+owner merges it, and only the owner merges. GitHub builds the jar on every
+push; the owner copies it to the server and plays a round. Only then is a
+change really done — no session can verify that part.
+```
+
+**Each new claim, and what confirms it:**
+
+| The rule says | Confirmed by |
+|---|---|
+| rule 1: what several features use is in `shared` | `shared/` holds `Dialogs`, `MessageIdFilter`, `PluginLog`, `PropertiesFile`, `Secrets`, `Text`; each is used from more than one folder |
+| rule 2: `Bans`, `Teams`, `Leaderboard`; no `*Manager`, `*Helper`, `*Util` | the tree after 5b |
+| rule 3: `/t` on a match server | `ExtinctionPlugin.registerClientCommands`, its last lines; `MatchChat.registerTeamChatCommand` |
+| rule 3: the Discord wiring is set from the console | `commands/Console`: `discordstatus <url>`, `banlog <url>`, `chatlog hub <id>`, `discordcommands role <name>`; `docs/GAMEPLAY.md`, "Secrets file", last bullet, says why |
+| rule 4: a field and its line in `load()` and `save()` | `Config`: the first twenty keys |
+| rule 4: an older half, in groups | `Config.loadStrict`, `saveStrict`, the five private checkers, the four `compact...Settings()`, the three chat-mirror methods |
+| rule 5: `install()` or `start()` | twelve calls of `install()` and six of `start()` in the plugin file. `start()`: `PlayerDb` (schema, shutdown hook), `BanLog` and `DiscordStatus` (the stored webhook), `VpnScan` (key and cache), `ChatLogReporter` (token and channels), `DiscordCommands` (token, connection) |
+| rule 5: an event whose place matters is wired in the plugin | the six listeners at the end of `init()`, behind the update trigger: they must come after the join and leave lists |
+| rule 5: introduced to each other there | the six setter calls at the end of `bootstrap()` |
+| sizes: `check.sh` prints hints and never fails for them | `check.sh`: 1000, 100, 12; only the version sets RED |
+| changing code: the tests | the nine `tests/test-*.ps1` |
+
+Two calls are named `installChatFilter()` (`ChatLogCapture`, `MatchChat`)
+and two `load()` (`Config`, `AdminSync`), and `Referee.install`
+registers nothing with the game. The rule names the two common words and
+is not made longer for these; they are on the list of what is left as it
+is.
+
+### 6b - the rule changes in plain words, for the owner
+
+The session shows him this list with the other texts, in German.
+
+1. **Rule 1** says one thing more: what several features need lives in
+   the folder `shared`. It was so already; the rule did not say it.
+2. **Rule 3** names the two places where the code does not follow it,
+   and that this is on purpose: a match server brings its own `/t`, and
+   the Discord wiring is set at the console although it is set only
+   once.
+3. **Rule 4** said a new setting is "one new field". In truth it is a
+   field and one line each for reading and for writing. And it now says
+   that the map's settings and the chat mirror's channels are an older
+   part of the file that works differently, and that a new setting does
+   not copy it.
+4. **Rule 5** said every part switches itself on in a method called
+   `install()`. Some are called `start()`. It also says now what the
+   plugin file does besides: it wires the events whose order matters,
+   and it introduces the parts that need each other.
+5. **Sizes:** one addition - a hint is a question, not an order. About
+   eleven small files are each a topic of their own and stay;
+   `./check.sh` goes on printing them. If he would rather not see them,
+   that is a change to `check.sh` and his to ask for.
+6. **Changing code:** after the build and `./check.sh`, the tests are
+   run too.
+7. **Who does what:** a small fix is made directly, the three roles are
+   for everything beyond. "Review happens here, not on GitHub" is
+   replaced: a change reaches `main` as a pull request, the Reviewer
+   reads it, only the owner merges.
+
+Rules 2 and 6 and the opening paragraph are unchanged.
+
+### For the owner, before 6b
+
+Four things the texts cannot settle. The session asks him; none of them
+stops 6a.
+
+1. **The credits.** The README of today names three owners of "Evict" -
+   actualquak, Vini2309, Virogens - "equally, nobody is the boss". His
+   order for the new README names three things and no credits, so the
+   text above has none. `LICENSE` still names the three. Should a
+   credits line stay in the README?
+2. **`LICENSE` and contributions.** It says that copying and changing
+   the code needs his written permission first. `CONTRIBUTING.md`
+   invites forks and pull requests. The text above bridges it with one
+   sentence ("A fork is for preparing a pull request to this
+   repository"). Whether that is what he means, and whether `LICENSE`
+   should say it, is his.
+3. **`LICENSE` says "Evict is run by ..."** The project is Extinction
+   and lives in an organization now. His text, his call; this step does
+   not touch it.
+4. **The size hints** for small files (rule change 5): leave
+   `./check.sh` printing them, or not.
+
+### 6b - order of work and what proves it
+
+1. The Coder places the four texts: `README.md` and `CONTRIBUTING.md`
+   whole, `CLAUDE.md` whole, the seven passages of `docs/CODE_RULES.md`.
+   Stages the four files. Commits nothing.
+2. The Reviewer checks the facts (below), so that the owner reads
+   nothing that is wrong.
+3. The session shows the owner: the before-and-after list of
+   `CLAUDE.md`, `CONTRIBUTING.md` whole, the rule changes in plain
+   words, the README, and the four questions. He says yes or names what
+   to change.
+4. What he changes, the Chef changes in this plan; the Coder places it;
+   the Reviewer reads the changed sentences. The session commits only
+   after his yes.
+
+The session may show him the texts earlier, as soon as this plan is
+signed. What the Reviewer or he changes afterwards is shown to him again
+as the changed sentence, not as the whole file.
+
+| Proof | Must say |
+|---|---|
+| `git diff --cached --stat HEAD` | `README.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/CODE_RULES.md` and no other file |
+| the three whole texts against this plan, with the lines below this table | no difference, three times |
+| `git diff --cached HEAD -- docs/CODE_RULES.md` | the seven passages and nothing else |
+| the two tables "what confirms it" | the Reviewer goes to every place named and finds it so |
+| every path, file and command the four files name | exists: `ls` for each path, `grep` in `src/` for each class and method, the console words in `commands/Console` |
+| the old `CLAUDE.md` (`git show HEAD:CLAUDE.md`), sentence by sentence | each sentence is in the new file or in a row of the before-and-after list. A sentence in neither is a defect |
+| the two links and the address | the Discord link and `extinction.servegame.com` are those of the owner's decisions, letter for letter |
+| `restructure/verify.sh --quick` | `VERIFIED` - nothing a build is made of was touched |
+
+Each whole text stands in this plan between a line of four backticks
+with the word `markdown` and a line of four backticks alone. This cuts
+one out and compares it with its file:
+
+```text
+text_of() { awk -v h="$1" 'index($0, h) == 1 {s = 1} s && /^````$/ {exit} f {print} s && /^````markdown$/ {f = 1}' restructure/PLAN.md; }
+text_of '### 6b - `README.md`, the whole text'       | diff --strip-trailing-cr - README.md
+text_of '### 6b - `CLAUDE.md`, the whole text'       | diff --strip-trailing-cr - CLAUDE.md
+text_of '### 6b - `CONTRIBUTING.md`, the whole text' | diff --strip-trailing-cr - CONTRIBUTING.md
+```
+
+The Coder may place the texts the same way (`text_of ... > README.md`)
+instead of typing them. Line ends are no matter: git stores each of
+these files with Unix line ends whatever the working tree has.
+
+**The wrong results that must be caught.** A sentence of the old
+`CLAUDE.md` that went and is in no row (the last but one proof). A fact
+written from memory instead of from the code (the two tables). A rule
+changed in meaning beyond the seven passages (the diff). A link typed
+wrong.
+
+## Step 7 - The end
+
+Twenty commits meet the real server. The owner's decisions fix the
+frame: version 1.16.0; the jar is built here; **he plays it on the
+server with a game account first**; only then the branch is pushed and a
+pull request opened, its commits kept; only he merges.
+
+| # | What | Who | A commit | What proves it |
+|---|---|---|---|---|
+| 7a | Version 1.16.0, and the last word of every check | Coder, Reviewer | yes | `VERIFIED` on the code before the version; after it one class file differs, in one text; the jar differs from the checked jar in two files; every check runs once more on the jar of 1.16.0 |
+| 7b | The owner plays that jar on the server | the owner | no | his word |
+| 7c | The restructure's tools leave the repository | Coder, Reviewer | yes | the tip builds, file for file, the jar he played; build, `./check.sh`, the nine tests |
+| 7d | Push and pull request | the session | no | GitHub's build of the branch |
+
+**Why this order.**
+
+- **Every check speaks on the final code, twice.** Once before the
+  version changes, with a plain `VERIFIED`; once after it, on the jar
+  the owner gets. The version itself is a change no check could judge:
+  the round proof compares with a jar that says 1.15.32 at start-up, so
+  after the version it differs in that one line, and 7a shows that it is
+  the only one.
+- **The tools stay until his test has passed.** If the server shows
+  something the checks could not see, the fix is made with every check
+  still in the repository.
+- **After his test only 7c follows,** and 7c touches nothing a jar is
+  made of. That is not taken on trust: the jar built from the tip is
+  compared with the jar he played, entry for entry.
+
+**The jar comparison,** used in 7a and 7c. For each entry of a jar its
+length, its checksum and its name:
+
+```text
+entries() { unzip -v "$1" | awk '$7 ~ /^[0-9a-f]{8}$/ {print $1, $7, $8}' | LC_ALL=C sort -k3; }
+diff <(entries <one jar>) <(entries <the other>)
+```
+
+Tried on a jar of step 5: 495 entries, 242 of them under `Extinction/`
+(227 classes and 15 folders), `plugin.json` among the rest. A jar file as
+a whole is never the same twice - it carries the time it was built -, so
+"the same jar" always means this comparison, and "the jar he played" is
+one file that is kept, not built again.
+
+### 7a - version 1.16.0
+
+The tree is clean; the last commit is 6a (or 6b, if the owner has
+answered).
+
+**Order of work.**
+
+1. `build/classes` and `build/libs` are deleted - not all of `build/`,
+   which holds the old jars of the two-jar checks. `restructure/verify.sh`
+   in full: `VERIFIED`, every line `ok`. This is the last run on the code
+   as it was built and reviewed in steps 0 to 6. The jar is copied to
+   `build/final/before-version.jar`.
+2. Three edits, each inside one line:
+   - `plugin.json`: `"version": "1.16.0"`.
+   - `src/Extinction/ExtinctionPlugin.java`, the start-up line: `Code
+     revision 1.15.32.` becomes `Code revision 1.16.0.` Nothing else of
+     that line, nothing else of that file.
+   - `restructure/inventory-before.txt`, the one line that holds that
+     text: the same replacement, by hand. The list is **not** written
+     anew from the code; its own diff is then this one line.
+3. `build/classes` and `build/libs` are deleted again. `./gradlew jar`.
+   `./check.sh`.
+4. `restructure/code.sh HEAD`.
+5. The jar comparison: `build/final/before-version.jar` against
+   `build/libs/EvictMapGenerator.jar`.
+6. `restructure/verify.sh` in full, once more.
+7. The six transcripts of that run (below).
+8. The jar is copied to `build/final/EvictMapGenerator.jar`, and
+   `sha256sum build/final/EvictMapGenerator.jar` goes into the hand-in.
+   **This file is the release.** It goes to the owner; nobody builds
+   another for him, and nobody runs `./gradlew clean` until the branch is
+   merged - `build/final/` must survive.
+9. Stage `plugin.json`, `src/Extinction/ExtinctionPlugin.java`,
+   `restructure/inventory-before.txt`.
+
+If 6b is not committed yet, `CLAUDE.md` still says "Current version
+**1.15.32**": the session changes the number in this commit, as it did
+with the two names in 5b. `docs/GAMEPLAY.md` says "Since 1.15.32" of a
+rule of `/info`; that is the rule's history and stays.
+
+**What proves it.**
+
+| Proof | Must say |
+|---|---|
+| `restructure/verify.sh`, before the edits | `VERIFIED` |
+| `./check.sh` | `ok    1.16.0 in plugin.json and in the startup line`, `GREEN` |
+| `restructure/code.sh HEAD` | `DIFFERENT: 1 of 227 classes` - `Extinction/ExtinctionPlugin.class`, and under it one `<` line and one `>` line, the text of the start-up line with the old number and with the new |
+| the jar comparison | two entries differ, `Extinction/ExtinctionPlugin.class` and `plugin.json`, each one byte shorter - `1.16.0` is one character shorter than `1.15.32`; the other 493 are the same |
+| `restructure/verify.sh`, after the edits | the build, the texts and numbers (`identical`: the list changed by the same word as the code), the nine tests, the real server, the settings file, the player database and the maps say `ok`. **The rounds say `FAIL`, and must:** the old jar of that check is the plugin before step 4e, which logs `Code revision 1.15.32.` when it starts. So the run ends `NOT VERIFIED: 1 check(s) failed`. Any other `FAIL` is a finding |
+| the six transcripts | each the same on both jars once the old side's version is read as the new one - six times `same but for the version` |
+| `git diff --cached --stat HEAD` | three files, one line each |
+
+The real-server check after the edits is the one proof that `plugin.json`
+still loads: `check.sh` reads the version with a pattern and would say
+`GREEN` to a file with a comma missing, and no class file holds it. The
+server check boots the jar as hub and as match server and stops when the
+plugin's start-up line does not come.
+
+The transcripts, with `$OUT` the folder `build/round/<...>` that the
+last line but one of `build/verify/round.log` names behind `Outputs:`:
+
+```text
+(cd "$OUT/old" && find . -name round.txt | LC_ALL=C sort) | while read -r scene; do
+    if diff <(sed 's/Code revision 1\.15\.32\./Code revision 1.16.0./' "$OUT/old/$scene") "$OUT/new/$scene" > /dev/null
+    then echo "same but for the version: $scene"; else echo "DIFFERENT: $scene"; fi
+done
+```
+
+**What the Reviewer does.** Reads the three changed lines. Runs
+`./check.sh`, `restructure/code.sh HEAD`, the jar comparison,
+`restructure/verify.sh` in full and the transcript loop himself. Then
+compares `build/libs/EvictMapGenerator.jar` with
+`build/final/EvictMapGenerator.jar` by the jar comparison: no entry
+differs - the file that goes to the owner is the jar that was checked.
+
+**The wrong results that must be caught.** The version in one place only
+(`check.sh`: `RED`). A `plugin.json` that no longer loads (the server
+check). A second line of code touched (`code.sh` shows more than one
+pair; the jar comparison shows a third entry). The list of texts written
+anew instead of changed by one word (its diff shows more than one line).
+A round that differs in more than the version (the loop says
+`DIFFERENT`). A jar handed over that is not the jar checked (the
+Reviewer's last comparison; the checksum in the hand-in).
+
+### 7b - the owner's test
+
+**The session pushes nothing before the owner has said that his test on
+the server passed. Not after the checks, not after the Reviewer, not
+because GitHub would build it anyway.** Until then the restructure
+exists on this machine and on his server and nowhere else.
+
+The session gives him the file `build/final/EvictMapGenerator.jar` and
+the list below, in German. He needs the server's console, Discord, the
+game, and for part D a second player (a friend, or a second account on
+another device). About an hour.
+
+**Before he starts**
+
+- Keep the jar that is on the server now (1.15.32). Going back is
+  copying it over the new one and restarting. Nothing else is different
+  between the two: the same settings file, the same player database, the
+  same ban, lock, mute and warning files.
+- Copy the new jar over the one in the server's `config/mods/`. Do not
+  delete `duel-workers/`.
+- **Restart at once** - `restart now`, or stop and start. Not a queued
+  `restart`: until the hub restarts it runs the old plugin, but every
+  match it starts already copies the new jar.
+- If he or another admin keeps `js` lines of his own that name a class
+  of the plugin, they need the new names - the thirteen of step 5, "For
+  the owner" (`Packages.Extinction.round.TeamManager` is now
+  `...round.Teams`, and so on).
+
+**The list.** The items marked ★ matter most; if time is short, those.
+
+*A. Start-up, at the console*
+
+1. ★ The console prints `[EvictMapGenerator] Loaded. Code revision
+   1.16.0.` and no red error and no stack trace before it.
+2. The server hosts by itself as always and a round begins: a line
+   `World loaded. Generating Evict terrain with seed ...` and then
+   `Done. seed=...`.
+3. Type `oregen`: a few lines of status, the first `autoGenerate: true`.
+   Type `chatlog`: the checklist as he knows it - the token loaded, `hub`
+   and every port as they were set up. Type `matchstatus`: the pool's
+   settings.
+
+*B. Alone on the hub*
+
+4. ★ Join with the game account. He gets a team of his own and a start
+   hex with a core and the start buildings; the map looks as always -
+   hexes, walls, ore, water. In Discord, `#hub` says `<name> joined.`
+5. A chat line, then `/help`, `/time`, `/info`, `/top`, `/history`: each
+   answers as before, and the chat line and the commands appear in
+   `#hub`.
+6. At the console `oregen gen`, while he is connected. It throws the
+   running round away, so now, while nobody else plays. The console
+   prints `Done. seed=...` without an error; he is on a new map and has
+   a team and a start hex again. If the picture looks wrong, reconnect
+   once - that is normal for this command.
+7. ★ Take a core: destroy a neighbouring Fallen core. The hex is his at
+   once, the buildings in it are gone, and five seconds later a Core
+   Shard of his stands there.
+8. At the console `corecap 1`: no error, and his unit cap is higher by
+   one per core. It is gone again with the restart at the end.
+9. The status message in Discord shows one player and the round's
+   running time, and its "Updated ... ago" keeps moving.
+
+*C. A match, alone*
+
+10. ★ `/play`, then Training. He is moved to a match server, reads
+    `Training starts in 5` down to `GO!`, and has a hex. The Discord
+    channel of that port gets a start entry; the status message shows
+    the match.
+11. `/restart` there: `New world in 3`, `2`, `1`, a new map, and the
+    five-second start again.
+12. ★ `/die`: the match ends, five seconds later he is back on the hub
+    and gets a hex. The port's channel gets the end entry.
+
+*D. With a second player*
+
+13. ★ `/play`, then 1v1, pick the other player; they accept. Nowhere in
+    the menus or the invitation do the words "Pure" or "Nerf" appear.
+    Both are moved; the countdown; play a minute.
+14. ★ One of the two types `/die`. The other wins; both are back on the
+    hub five seconds later. `/history` shows the match for both, one win
+    and one loss. The port's channel in Discord: start entry, their
+    chat, end entry with winner, loser and duration. If they play Ranked
+    as well: a line with the ELO change follows the end entry, and
+    `/top` and the ladder in the status message have moved.
+15. While one of them is in a match (Training will do), the other types
+    `/spectate` on the hub: one button per match, with **two lines** -
+    the names above, the mode below. A click: he watches the match. `/s`
+    there, `Return to the lobby`: back on the hub.
+16. At the same time, in the game's server list: the server counts the
+    players on the hub and the players in matches together.
+17. If they are three: `/play`, then Teams, Random Teams or FFA.
+    Everybody picked gets an invitation to accept or decline; one
+    decline cancels it for all; when all accept, the match starts.
+18. On the hub he destroys the second player's only core. They are
+    Fallen and are told so. They type `/invite`; he, the leader of his
+    team, accepts with `/invite <number>`; they are on his team.
+19. ★ A ban and an unban through Discord, on the second account. Its
+    UUID: `playerinfo <name>` at the console. In Discord `/ban <uuid>
+    <reason>`: only he sees the answer; the account is kicked and reads
+    the ban screen with the appeal link; the hub's chat says `<name> was
+    banned.`; the ban-log channel has the entry with his Discord name,
+    the reason, the uuid and the address. Then `/unban <uuid>`: the
+    answer, an `unbanned` entry in the ban log, and the account can join
+    again.
+20. If he has a fresh account and a VPN: join through the VPN. The
+    account is locked - a red padlock in front of the name, it cannot
+    chat or build, it reads the notice with the Discord invite - and the
+    ban-log channel says `VPN check: <name> joined first time`. `/free`
+    in the game, pick the account, confirm: it gets a team and a hex.
+    Without a fresh account: `free` at the console lists the locked
+    accounts, and `vpn test <an address>` prints what each service
+    answered and posts a test line into the ban-log channel.
+
+*E. The end of a round*
+
+21. ★ At the console `round time 5395`. Within seconds the Extinction
+    warnings and `Extinction has begun.`; the map is eaten from the
+    outside in. Within ten to fifteen minutes the round ends - the chat
+    says who won EXTINCTION -, a new map is generated and everyone
+    connected gets a new hex. `#hub` in Discord: the round-end entry
+    (who won, how long the round ran, how it was won) and `A new round
+    has started (seed ...)`. The console: `Done. seed=...` and no error.
+
+*F. The restart*
+
+22. `restart now` at the console: a ten-second countdown on the screen
+    and in the chat, the server exits, his start script brings it back.
+    The status message in Discord goes to `Offline` and comes back. The
+    console says `Loaded. Code revision 1.16.0.` again.
+
+He answers with "passed", or with the number of the item and what he
+saw.
+
+**Where the list comes from.** It is what no check here could see: a
+real client that joins and what it is sent (the round proof, step 4e,
+"What it cannot see"); a real connection, the ban screen, a VPN verdict
+that takes time; `/play` from the hub through to a match server and back
+- the checks start a match server from a handshake file, never from a
+hub -; Training, Ranked and Random Teams, `TrainingRestart`, `Restart`
+and `DiscordStatus`, which no scene plays; the round-end report beyond
+its one sentence; `oregen gen` with players connected, the one case in
+which the scan inside the generation meets a player; anything that
+happens in a tick - the update trigger, the count for the server list
+(step 4f); and the code no scene reaches (step 5, "What no check sees").
+The console words `oregen`, `corecap` and `chatlog` are the three whose
+work step 4a moved.
+
+### If his test finds something
+
+- **First question: does 1.15.32 do the same?** He knows it, or he puts
+  the old jar back and looks. If it does, it is an old fault and not the
+  restructure's: it is written down for afterwards and does not stop the
+  test.
+- If it does not: a normal step, on the branch, before any push. The
+  Chef plans it - what is wrong, in which file, and what will prove the
+  fix -, a Coder builds it, a Reviewer judges it, the session commits it
+  as a commit of its own. The tools are still there; that is why 7c
+  comes after the test.
+- For such a step the checks are read as after 7a: the rounds say `FAIL`
+  for the version line, so the transcript loop of 7a is run, or the
+  round proof is given the jar he played as its old side - `pwsh
+  tests/round/compare.ps1 -Old build/final/EvictMapGenerator.jar` - and
+  the fix's plan names the lines that are meant to differ.
+- The version stays 1.16.0: nothing has been released. The new jar
+  replaces `build/final/EvictMapGenerator.jar`, with its new checksum in
+  the hand-in, and the owner plays again - the item that failed and the
+  marked ones.
+
+### 7c - the tools leave
+
+Only after the owner's "passed". 6b must be committed. The head of this
+plan says the folder is deleted before the merge; this is where.
+
+**What is removed** - 37 files, with `git rm -r`:
+
+| Path | Files | What it was |
+|---|---|---|
+| `restructure/` | 12 | this plan, `verify.sh`, `Inventory.java`, the three frozen lists, `smoke.ps1`, `maps.ps1`, `Rename.java` and `renames.txt`, `code.sh`, `long-comments.awk` |
+| `tests/round/` | 8 | the round proof: `compare.ps1`, `drive.js`, six scenes |
+| `tests/config-file/` | 12 | the settings-file check |
+| `tests/data-file/` | 5 | the player-database check |
+
+The places that looked a name up twice, for an old jar and a new one
+(`drive.js`, `Drive.java`, `Probe.java`, `smoke.ps1`), are all inside
+these folders and go with them. The nine tests that lie directly in
+`tests/` stay; thinning them out is point 1 of the cleanup list.
+
+**What is edited with it** - looked for in every tracked file: nothing
+else names the folders. Not `check.sh`, not `build.gradle`, not the
+workflow, not the nine tests, not a doc under `docs/`.
+
+| File | Today | Becomes |
+|---|---|---|
+| `.gitattributes` | the comment "Shell scripts and the restructure comparison lists keep Unix line ends on every machine." and the line `restructure/*.txt text eol=lf` | the comment "Shell scripts keep Unix line ends on every machine."; the line goes. `*.sh text eol=lf` stays |
+| `CLAUDE.md` | the paragraph "**A restructure is in progress on branch `restructure`.** Its plan, its state and its checks are in `restructure/PLAN.md`." | goes, with the empty line behind it |
+| `.claude/agents/chef.md`, `coder.md`, `reviewer.md`, the line "Read first" | "... `CLAUDE.md`, `docs/CODE_RULES.md`, and while the restructure runs `restructure/PLAN.md`." | "Read first: `CLAUDE.md` and `docs/CODE_RULES.md`." |
+| `chef.md` | "You write no Java. You write plan text in `restructure/PLAN.md` and nothing else." | "You write no Java and change no file of the project. Your plan is your report." |
+| `coder.md` | "Never edit `docs/CODE_RULES.md`, `check.sh`, `.claude/`, or the files in `restructure/` other than what your step names." | "Never edit `docs/CODE_RULES.md`, `check.sh` or `.claude/` other than what your step names." |
+| `coder.md`, "Before you report", points 1 and 2 | `restructure/verify.sh --quick` while working; `restructure/verify.sh` once at the end, it must end with `VERIFIED` ... | "1. `./gradlew jar` while working." and "2. At the end `./gradlew jar`, `./check.sh` - it must say `GREEN` - and every `tests/test-*.ps1`. If one fails and the plan expects exactly that, say which and why." Point 3 stays |
+| `coder.md`, "Your report" | "The last lines of `restructure/verify.sh`, copied, not summarised." | "The last lines of `./check.sh` and the result of every test, copied, not summarised." |
+| `reviewer.md`, point 3 | "Run `restructure/verify.sh` yourself and read its output. A difference it reports is a defect unless the plan says to expect exactly that." | "Run `./gradlew jar`, `./check.sh` and every `tests/test-*.ps1` yourself and read their output. A failure is a defect unless the plan says to expect exactly that." |
+| `reviewer.md`, "Your report" | "Then the last lines of `restructure/verify.sh`, copied." | "Then the last lines of `./check.sh` and the result of every test, copied." |
+
+This step names the three files under `.claude/`: the Coder places
+these sentences and nothing else there. They change as far as a name is
+gone and no further. That the roles were written for a restructure
+("Behaviour never changes", "Move text unchanged") and will plan and
+build features after it is a pass of its own, for the owner to order;
+see "Afterwards".
+
+**Order of work.**
+
+1. The hash of the last commit that still holds this plan is noted: `git
+   rev-parse HEAD`. It goes into the pull request's text.
+2. `git rm -r restructure tests/round tests/config-file tests/data-file`;
+   the edits of the table.
+3. `build/classes` and `build/libs` are deleted - **not** `build/final/`.
+   `./gradlew jar`. `./check.sh`.
+4. The nine tests: `for t in tests/test-*.ps1; do pwsh -NoProfile -File
+   "$t" > /dev/null 2>&1 && echo "ok    $t" || echo "FAIL  $t"; done`.
+5. The jar comparison: `build/libs/EvictMapGenerator.jar` against
+   `build/final/EvictMapGenerator.jar`.
+6. Stage everything.
+
+**What proves it.**
+
+| Proof | Must say |
+|---|---|
+| `git diff --cached --stat HEAD` | 37 files deleted, five edited (`.gitattributes`, `CLAUDE.md`, the three role files); nothing under `src/`, not `plugin.json`, not `build.gradle`, not `check.sh`, not one of the nine tests |
+| `./gradlew jar` | builds |
+| `./check.sh` | the same lines as in 7a, `GREEN` |
+| the nine tests | nine `ok` |
+| the jar comparison | no entry differs: the tip builds the jar the owner played |
+| `git grep -nI -e "restructure" -e "verify\.sh" -e "PLAN\.md" -e "tests/round" -e "tests/config-file" -e "tests/data-file" --cached` | nothing |
+| `git ls-files \| sort -f \| uniq -di` | nothing: no two paths that differ only in capitals. GitHub builds on Linux, where that matters, and has never built this tree |
+
+**The wrong results that must be caught.** A file removed that the build
+or a test needs (the build; the nine tests). A reference left behind
+(`git grep`). A jar that is no longer the one he played (the jar
+comparison) - then something under `src/` or `plugin.json` moved, and
+that is a defect whatever it is. `build/final/` swept away with the rest
+(the comparison has no second side: stop and say so; the jar is still on
+the server).
+
+**What is left on the machine and not in the repository:** `build/` and
+`.gradle/server-cache/` - old jars, transcripts, the downloaded server.
+Both are ignored by git. `build/final/` is kept until the branch is
+merged; the rest may go any time.
+
+**What survives of this plan.** The file is in the history: `git show
+<the hash of point 1>:restructure/PLAN.md`. The commits are kept, so the
+hash stays valid on `main`. What is still open - "Open points" 3, 4, 5
+and 7, "Left as it is, on purpose" of step 5, and "Cleanup the owner
+raised" - goes into the pull request's text, below, so that it can be
+read without git.
+
+### 7d - push and pull request
+
+**Only after the owner's "passed" and after 7c is committed.** See the
+hard line at the head of 7b.
+
+1. `git status` is clean; `git log --oneline main..restructure` shows
+   one commit per step, and the fixes if there were any.
+2. `git push -u origin restructure`.
+3. GitHub builds the branch (the workflow runs on every push). It has
+   never built this tree: it uses its own Gradle 8.7, Temurin 17, on
+   Linux. The session waits for it - `gh run watch` - and reports. A red
+   build is a normal fix step on the branch.
+4. `gh pr create --base main --head restructure`, with the title and the
+   text below.
+5. The session tells the owner the pull request is open. **Only he
+   merges** - with "Create a merge commit". Not "Squash", which would
+   make one commit of twenty; not "Rebase", which would give every
+   commit a new hash and break the one the text names.
+
+The jar on the server stays where it is. The jar GitHub builds is the
+same code built by another machine; it is not the file he played, and
+nothing has to be copied again after the merge.
+
+**Title:** `Restructure: one folder per feature, readable names, Pure and Nerf removed (1.16.0)`
+
+**Text** - the session fills in the hash:
+
+````markdown
+The plugin as it was, built cleanly. One commit per step - please merge with a
+merge commit, so they stay.
+
+## What changes for a player or an admin
+
+- **Pure matches and Nerf are gone**: the `Extinction | Pure` question in
+  `/play`, `/maps` and the map vetoes, `/play nerf`. Everything else in `/play`
+  is as it was.
+- Nothing else. The same commands and answers, the same settings file, the same
+  player database, the same files on the server, the same log lines, the same
+  jar name. An admin's own `js` line that names a class of the plugin needs the
+  new name.
+
+## What changes for a contributor
+
+- **The tree.** `src/Extinction/` holds `ExtinctionPlugin` and `Config`.
+  Everything else is in a folder named after its feature: `bans`, `commands`,
+  `discord` (with `chatlog`), `map`, `matches` (with `menus` and `worker`),
+  `moderation`, `players`, `round`, `server`, `shared`, `vpn`. 101 files in 14
+  folders.
+- **The big files are cut along their topics**: `TeamManager`,
+  `PlayerDataManager`, the two map generators and the plugin file. Small files
+  that belonged together are joined. `ConsoleCommands` and `EvictSettings` are
+  dissolved into `commands/Console` and `Config`.
+- **Names say what the thing is today.** 13 files:
+
+  | Was | Is |
+  |---|---|
+  | `EvictMapPlugin` | `ExtinctionPlugin` |
+  | `TeamManager` | `round/Teams` |
+  | `InviteManager` | `round/Invites` |
+  | `HexGrid` | `round/Hexes` |
+  | `EvictTerrainGenerator` | `map/MapGenerator` |
+  | `ResourceGenerator` | `map/Resources` |
+  | `EvictRuntimeState` | `map/Seeds` |
+  | `WorkerFolder` | `matches/MatchFolder` |
+  | `WorkerReports` | `matches/MatchReports` |
+  | `Matchmaking` | `matches/menus/PlayMenu` |
+  | `History` | `players/HistoryMenu` |
+  | `DiscordModeration` | `discord/DiscordCommands` |
+  | `DiscordGuildSetup` | `discord/chatlog/ChatLogSetup` |
+
+  With the classes, fields and methods that follow them, 61 names in all
+  (`duel...` is `match...` where any `/play` match is meant).
+- **Comments are short** (`docs/CODE_RULES.md`, rule 6). A rule of the game
+  that a comment had to drop stands in `docs/GAMEPLAY.md`.
+- **Docs.** A short `README.md`, a new `CONTRIBUTING.md`, `CLAUDE.md` and
+  `docs/CODE_RULES.md` brought up to the tree, `docs/GAMEPLAY.md` with the
+  names of today.
+- **Version 1.16.0.**
+
+## How it was checked
+
+Every step was compared with the plugin before it: every text and number in the
+code, the nine tests, real servers booted as hub and as match server, the list
+of commands, the map from fixed seeds, the settings file, the player database
+and six scripted rounds. Then the owner played the jar of this branch on the
+live server. The tools of those comparisons are removed in the last commit; they
+and the plan with every decision are in the history:
+`git show <hash>:restructure/PLAN.md`.
+
+## Left as it is, on purpose
+
+Seen on the way and not changed, because each is a change of its own:
+
+- Two settings that nothing applies: `rules.unitBuildSpeedMultiplier` and
+  `rules.bannedBlocks` (`docs/GAMEPLAY.md` now says so).
+- `Config` reads and writes its file in two halves that treat a bad value
+  differently (`docs/GAMEPLAY.md`, "Properties-only settings").
+- Switching a port's chat mirror off (`chatlog <port> off`, `chatlog off`) may
+  not survive a restart - read from the code, not tried.
+- The clean-up of a leftover Nerf patch file in `MatchFolder` stays until the
+  live server's match folders are known to be clean.
+- 43 methods nobody calls, and a few doubles (`Invites.onlinePlayer` beside
+  `Teams.onlinePlayer`; three members of `MatchHistory` beside `PlayerDb`'s).
+- The `chatlog` entry in `commands/Console` does work that belongs in
+  `discord/chatlog`; `Referee.install` registers nothing; `RoundEnd.matchServer`
+  and `Elimination.inMatch` are two switches for one fact.
+- The files under 100 lines that `./check.sh` hints at: each is a topic of its
+  own.
+- The nine tests are to be thinned out: keep what a player or an admin would
+  notice.
+- The workflow builds with its own Gradle and only on `push`; `./gradlew jar`
+  and `pull_request:` are to come.
+- The three role files in `.claude/agents/` are still written for moving code,
+  not for building something new.
+
+## Pull request #38
+
+"Build checkpoints" was written against the old tree and has to be adapted to
+this one. Not part of this pull request.
+````
+
+### Afterwards
+
+Not planned here; each starts when the owner says so.
+
+- **Pull request 38** ("Build checkpoints", from a fork, open): who
+  adapts it to the new tree is decided after the merge.
+- **The cleanup list** at the end of this plan, gone through with the
+  owner: the tests, the workflow (`./gradlew jar`, `pull_request:`), the
+  stale branches, `.claude/settings.json`, the clutter on his machine.
+- **The open points** 3, 4, 5 and 7, and "Left as it is, on purpose" of
+  step 5. All of them are in the pull request's text.
+- **The role files** for work after a restructure.
+- **A `.github` repository** for the organization's profile page.
+
 ## Target tree
 
 Written by the Chef in step 1, brought up to date for step 1b and for the
@@ -7526,6 +8833,37 @@ step 5.
   changes its lines in those names, and the plan of step 5 lists them.
 
 **Collected for step 6 (docs).**
+
+- **Handed in by step 5d - rules of the game that stood only in comments and that
+  `docs/GAMEPLAY.md` lacks** (the Reviewer of 5d found the list complete):
+  1. Start hexes are chosen with two whole hexes between two starts (grid distance
+     3); a match FFA uses 2.
+  2. A start hex protected by the map edge or a filled wall hex is preferred.
+  3. Reconnecting during the same round returns the player to the same team.
+  4. When no safe start hex is left, the player stays on Fallen and can still play
+     there.
+  5. A captured core comes as a Core Shard; the capture neither adds nor clears
+     items, because a team's cores share one inventory.
+  6. Fallen can win only after at least one personal start core was assigned.
+  7. An unclaimed Fallen player may have requests open with several teams at once.
+  8. A request disappears when its sender disconnects.
+  9. A claim persists through reconnects for the current round.
+  10. Every normal hex gets at least three tiles of each ore, counted within 32
+      tiles of the hex center; a missing ore gets one patch of 3 to 5 tiles at the
+      hex's best noise spot for that ore.
+  11. A tile carries one ore; where two fields meet, the later one in the order
+      copper, lead, coal, titanium, thorium, scrap takes the tile.
+  Rules 7 to 9 belong under "Commands": `round/Invites.java` line 18 points there
+  for the rules of `/invite`.
+- **Pointers from comments that the spec must honour** (Reviewer of 5d): `Config.java`
+  line 76 points at "Properties-only settings" for why the file has two halves;
+  `matches/MatchFolder.java` line 49 points at "Matches" for the stale-jar rule;
+  `matches/worker/StartGate.java` line 16 points at "Matches" for the camera at the
+  map origin. None of the three is in the spec yet.
+- **A text that is untrue, outside the docs:** the template string in
+  `shared/Secrets.java` lines 41-42 says "the address of every join is looked up";
+  since 1.15.16 only new and locked accounts are. It is a string that ends up in a
+  file on the server, so changing it is a behaviour change and the owner's to order.
 
 - **From the Reviewer of step 5b:** `docs/GAMEPLAY.md` lines 46, 60, 84, 93,
   98, 131, 165 and 190 still carry seven old class names. The row of step

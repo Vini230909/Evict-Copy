@@ -43,15 +43,6 @@ final class Ores {
     // Global warped-noise presets
     // ---------------------------------------------------------------------
 
-    /*
-     * Patch size remains close to 0.4.2 / 0.4.3.
-     * New:
-     * - warpStrength distorts otherwise rounded blobs
-     * - richnessScale and richnessStrength create large areas that are
-     *   naturally resource-rich or resource-poor
-     * - small tilts make some fields slightly stretched instead of circular
-     */
-
     /**
      * Ore settings are loaded from persistent server configuration.
      * Tilt, coordinate warp and richness modifiers stay disabled for the
@@ -116,6 +107,10 @@ final class Ores {
 
     private Ores() {
     }
+
+    // ---------------------------------------------------------------------
+    // The main pass: one noise field per ore over the whole map
+    // ---------------------------------------------------------------------
 
     static void generateOreNoise(
             int seed,

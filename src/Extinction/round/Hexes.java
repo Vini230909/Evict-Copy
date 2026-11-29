@@ -1,3 +1,4 @@
+// The hexes of a round and who owns them; the grid's measures and its distance math.
 package Extinction.round;
 
 import Extinction.round.Hexes.HexSlot;
@@ -17,12 +18,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Shared hex-grid geometry, measured from the editor reference map. Generation
- * and the round systems must agree on these; if the grid changes, it changes
- * here and nowhere else.
- */
 public final class Hexes {
+
+    // The grid's measures, from the editor reference map. Generation and the round must agree on them: if the
+    // grid changes, it changes here and nowhere else.
 
     /** Columns in the short (even) rows. */
     public static final int SHORT_ROW_COLS = 7;
@@ -48,15 +47,9 @@ public final class Hexes {
 
     final List<HexSlot> slots = new ArrayList<>();
 
-    /**
-     * Every hex on the map (the owned/ownable {@link #slots} plus the filled
-     * wall hexes), used only to resolve which hex a unit physically sits in.
-     * Filled hexes carry no core and never appear in {@link #slots}, but a unit
-     * standing over one must still be recognised as inside that hex - otherwise
-     * range attrition snaps it to the nearest normal hex, which can be two grid
-     * steps from an adjacent owned core, and kills a unit that is really only
-     * one hex away. Never used for ownership, capture or victory.
-     */
+    // Every hex of the map, the filled wall hexes included, only to tell which hex a unit is in. Without the
+    // filled ones range attrition takes a unit over a wall hex for one in the nearest normal hex - which can
+    // be two steps from an owned core next door - and kills it. Never used for ownership, capture or victory.
     private final List<HexSlot> locationHexes = new ArrayList<>();
     final Map<Integer, Integer> maximumOwnedHexesByTeamId =
             new HashMap<>();
@@ -87,12 +80,8 @@ public final class Hexes {
         }
     }
 
-    /**
-     * True once a team has captured at least one core, counting neutral Fallen
-     * cores too. Every personal team starts owning exactly one hex, so any peak
-     * above that means it took over another core - the signal that it is
-     * actually playing rather than sitting on its start.
-     */
+    // True once a team has captured a core, a neutral Fallen one included: every personal team starts with
+    // one hex, so a peak above one means it took another core - it is playing, not sitting on its start.
     boolean hasCapturedAnyCore(int teamId) {
         return maximumOwnedHexesByTeamId.getOrDefault(teamId, 0) > 1;
     }
@@ -187,13 +176,9 @@ public final class Hexes {
             return null;
         }
 
-        /*
-         * Confirm the core covering the hex center is a genuinely registered
-         * core for its team (guards against a phantom build that has not joined
-         * the team core list yet). Identity is used instead of comparing tile
-         * coordinates so an even-sized Foundation, whose origin tile sits
-         * off-center, still verifies.
-         */
+        // The core over the hex center counts only when it is registered with its team: a phantom build that
+        // has not joined the team's core list is none. Compared by identity, not by tile: an even-sized
+        // Foundation's origin tile sits off-center.
         for (CoreBuild registeredCore : Vars.state.teams.cores(team)) {
             if (registeredCore == centerCore) {
                 return registeredCore;
@@ -223,15 +208,9 @@ public final class Hexes {
         return slots;
     }
 
-    /**
-     * Resolves the hex a core belongs to by footprint, not by an exact
-     * origin-tile match. Odd-sized cores (Shard 3x3, Nucleus 5x5) anchor their
-     * {@code tile} on the center, but the even-sized Foundation (4x4) anchors
-     * one tile off-center, so a plain {@code slot.x == core.tile.x} test misses
-     * an upgraded core. A core covers exactly one hex center (hexes are 74
-     * tiles apart, cores are at most 5 wide), so the slot whose center tile is
-     * inside the core footprint is unambiguous.
-     */
+    // The hex a core belongs to, by its footprint and not by its origin tile: the 4x4 Foundation anchors one
+    // tile off-center, so slot.x == core.tile.x misses an upgraded core. A core covers exactly one hex
+    // center - hexes are 74 tiles apart, a core at most 5 wide -, so the answer is unambiguous.
     HexSlot slotForCore(Building core) {
         if (core == null || core.tile == null || core.block == null) {
             return null;
@@ -312,12 +291,8 @@ public final class Hexes {
         return cores;
     }
 
-    /**
-     * /fullassault targets the globally closest currently existing enemy core
-     * for each eligible unit. Pending captures are deliberately skipped until
-     * their delayed Core Shard actually exists, which is why the snapshot only
-     * contains cores that already exist on a slot.
-     */
+    // /fullassault sends each eligible unit at the closest enemy core that exists. A pending capture is
+    // skipped until its Core Shard stands, which is why the snapshot holds only cores that exist on a slot.
     public CoreBuild closestEnemyCore(Unit unit, List<CoreBuild> coreSnapshot) {
         if (unit == null) {
             return null;
@@ -342,17 +317,8 @@ public final class Hexes {
         return closest;
     }
 
-    /**
-     * One hex cell of the generated map and its live ownership state.
-     *
-     * <p>The immutable geometry ({@link #col}/{@link #row} grid position,
-     * {@link #x}/{@link #y} center tile, {@link #protectedSides}) is set at
-     * generation time; the mutable fields track capture and Extinction state during
-     * the round. Owned jointly by {@link Teams} (assignment, victory),
-     * {@link CoreCapture} (capture lifecycle), the terrain generator (creation) and
-     * the Extinction system (collapse), so it lives as its own top-level type
-     * instead of nested in {@code Teams}.
-     */
+    // One hex of the generated map. Its place - col and row in the grid, the center tile x and y,
+    // protectedSides - is fixed at generation; the other fields follow capture and Extinction through the round.
     public static final class HexSlot {
 
         public final int col;
@@ -376,13 +342,9 @@ public final class Hexes {
     }
 }
 
-/**
- * Pure offset-grid geometry over {@link HexSlot}s: tile distance, grid distance
- * (BFS on the obstacle-free odd-row offset grid), adjacency, and nearest-slot
- * lookup. Stateless — every method is a function of its arguments and the shared
- * {@link Hexes} constants — so it is easy to read and to unit-test in
- * isolation, and it keeps this math out of {@link Teams}.
- */
+// The grid's distance math over HexSlots: tile distance, grid distance (BFS on the obstacle-free odd-row
+// offset grid), adjacency and the nearest slot. No state: every method depends only on its arguments and
+// the measures of Hexes.
 final class HexGeometry {
 
     private static final int SHORT_ROW_COLS = Hexes.SHORT_ROW_COLS;
@@ -402,7 +364,7 @@ final class HexGeometry {
         return dx * dx + dy * dy;
     }
 
-    /** Grid steps from the center hex to {@code slot}; used to number Extinction rings. */
+    /** Grid steps from the center hex to {@code slot}. */
     static int gridDistanceFromCenter(HexSlot slot) {
         return gridDistance(new HexSlot(CENTER_COL, CENTER_ROW, 0, 0, 0), slot);
     }
@@ -446,12 +408,8 @@ final class HexGeometry {
         return Integer.MAX_VALUE;
     }
 
-    /**
-     * True when two hex slots are the same hex or share an edge. This matches
-     * {@code gridDistance(a, b) <= 1} on the obstacle-free offset grid without
-     * the BFS allocations, which matters because range attrition runs this for
-     * every unit on a fixed interval.
-     */
+    // True when two slots are the same hex or share an edge: gridDistance(a, b) <= 1 without the BFS and its
+    // allocations, because range attrition asks this for every unit, every interval.
     static boolean isSameOrAdjacentHex(HexSlot a, HexSlot b) {
         int colDelta = b.col - a.col;
         int rowDelta = b.row - a.row;

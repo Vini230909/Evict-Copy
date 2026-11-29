@@ -1,3 +1,4 @@
+// Reading and writing .properties files: folders made, errors logged, typed getters with a default.
 package Extinction.shared;
 
 import java.io.File;
@@ -8,16 +9,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Properties;
 
-/**
- * Loading and saving {@link Properties} files with the mkdirs + error-logging
- * dance done once.
- *
- * <p>The handshake ({@code duel.properties}), result ({@code result.properties})
- * and status ({@code status.properties}) files, plus the settings file, all
- * repeated this boilerplate by hand across several classes. Centralising it also
- * gives typed getters that fall back to a default instead of throwing on a
- * missing or malformed value.
- */
+// A getter answers its default for a missing or malformed value; it never throws.
 public final class PropertiesFile {
 
     private PropertiesFile() {

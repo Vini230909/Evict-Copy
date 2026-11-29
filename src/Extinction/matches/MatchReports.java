@@ -111,7 +111,7 @@ public final class MatchReports {
         creditedPlaytimeByPort.remove(port);
     }
 
-    // Players connected across all workers (duelists plus spectators), from the status files.
+    // Players connected across all workers (participants plus spectators), from the status files.
     // Called per frame: returns the last total and starts at most one background refresh.
     public int connectedMatchPlayers(List<Integer> ports) {
         if (ports.isEmpty()) {

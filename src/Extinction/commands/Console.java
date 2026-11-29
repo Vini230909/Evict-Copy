@@ -1,4 +1,4 @@
-// Console commands: one entry each, nothing else. Registered by ExtinctionPlugin.
+// Console commands: one entry each; the methods under register() serve single entries. Registered by ExtinctionPlugin.
 package Extinction.commands;
 
 import Extinction.discord.BanLog;
@@ -76,7 +76,7 @@ public final class Console {
                 .run(ctx -> Rules.addCoreCap(ctx.raw()));
 
         // Never takes the bot token: typed here it would sit in the server log for good. What each word does:
-        // docs/GAMEPLAY.md, "Console commands". chatLogReporter is null on a duel worker.
+        // docs/GAMEPLAY.md, "Console commands". chatLogReporter is null on a match server.
         commands.command("chatlog").console()
                 .args("target:string?", "value:string?")
                 .description("Discord chat mirror: status, setup <server-id>, hub/<port> + channel id, reload, off, test.")
@@ -276,7 +276,7 @@ public final class Console {
                     }
                 });
 
-        // discordStatus is null on a duel worker, which never reports to Discord.
+        // discordStatus is null on a match server, which never reports to Discord.
         commands.command("discordstatus").console()
                 .args("url/off/test:string?")
                 .description("Discord webhook for the live status message.")
@@ -308,7 +308,7 @@ public final class Console {
                     }
                 });
 
-        // banLog is null on a duel worker: the hub owns the ban log.
+        // banLog is null on a match server: the hub owns the ban log.
         commands.command("banlog").console()
                 .args("action:string?")
                 .description("Discord ban log: status, <webhook-url>, off, test. Staff-only: it posts IPs.")
@@ -409,7 +409,7 @@ public final class Console {
                 });
 
         // For a stored player, online or not - harassment found in the chat log after the offender left.
-        // bans is null on a duel worker: only the hub decides who is banned.
+        // bans is null on a match server: only the hub decides who is banned.
         commands.command("banplayer").console()
                 .args("name/uuid:text")
                 .description("Ban a stored player by name or UUID, online or not.")
@@ -455,7 +455,7 @@ public final class Console {
                 });
 
         // The whole checklist, because "is it working" has four answers; 'test' spends one lookup to prove the key.
-        // scan is null on a duel worker: the hub looks the addresses up.
+        // scan is null on a match server: the hub looks the addresses up.
         commands.command("vpn").console()
                 .args("action:string?", "value:string?")
                 .description("VPN scan: status, on/off, lock on/off, reload the key, test <ip>.")
@@ -525,7 +525,7 @@ public final class Console {
                     }
                 });
 
-        // lock is null on a duel worker: the hub owns the lock list.
+        // lock is null on a match server: the hub owns the lock list.
         commands.command("free").console()
                 .args("target:text?")
                 .description("Free a locked account by name or UUID; no argument lists the locked ones.")

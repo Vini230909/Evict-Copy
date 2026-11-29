@@ -25,16 +25,12 @@ public final class PlayerDb {
             new File("config/evict-players.db");
     private static final int DEFAULT_ELO = Leaderboard.Elo.STARTING_ELO;
 
-    /**
-     * Database every read goes to. Defaults to this server's own DB. A duel
-     * worker points this at the hub DB (the worker's own DB is empty - it never
-     * writes one), so /info, /top and /history on a match server show
-     * the same numbers as the hub instead of blank profiles.
-     */
+    // The database every read goes to: this server's own, or on a match server the hub's - a worker never
+    // writes one of its own -, so /info, /top and /history show the hub's numbers there.
     private volatile File readDatabaseFile = DATABASE_FILE;
 
     /**
-     * True on a duel worker: the hub is the single DB writer, so the worker
+     * True on a match server: the hub is the single DB writer, so the worker
      * keeps its session bookkeeping in memory, reports it to the hub through
      * status.properties and never opens a database for writing.
      */
@@ -117,10 +113,8 @@ public final class PlayerDb {
                 Statement statement = connection.createStatement()
         ) {
             statement.executeUpdate(
-                    // Old databases may additionally carry legacy
-                    // ffa_playtime_ms / ffa_played / ffa_won /
-                    // ranked_playtime_ms columns from removed features; they
-                    // are simply ignored.
+                    // Old databases may also carry ffa_playtime_ms, ffa_played, ffa_won and
+                    // ranked_playtime_ms from removed features; those columns are ignored.
                     "CREATE TABLE IF NOT EXISTS players ("
                             + "uuid TEXT PRIMARY KEY,"
                             + "last_name TEXT NOT NULL,"
@@ -138,10 +132,9 @@ public final class PlayerDb {
                             + ")"
             );
 
-            // Databases created by older plugin versions predate some of the
-            // columns above; CREATE TABLE IF NOT EXISTS never adds them, so
-            // ranked writes and /info reads would fail silently on upgraded
-            // servers. ALTER fails harmlessly where a column already exists.
+            // A database made by an older version lacks some of the columns above, and CREATE TABLE IF NOT
+            // EXISTS never adds them: ranked writes and /info reads would fail silently. The ALTER fails
+            // harmlessly where a column already exists.
             addColumnIfMissing(
                     statement, "players",
                     "ranked_wins INTEGER NOT NULL DEFAULT 0"
@@ -214,12 +207,9 @@ public final class PlayerDb {
         }
     }
 
-    /**
-     * Duel-worker setup: read everything from the hub's database and never
-     * write. Must be called before {@link #start()}, which would otherwise
-     * create a throwaway local database. The worker's own playtime is handed
-     * back to the hub through {@link Playtime#sessionPlaytimeSnapshot()}.
-     */
+    // On a match server: read everything from the hub's database and never write. Must be called before
+    // start(), which would otherwise create a throwaway database here. The worker's own playtime goes
+    // back to the hub through Playtime.sessionPlaytimeSnapshot().
     public void useHubDatabase(File file) {
         if (file != null) {
             readDatabaseFile = file;
