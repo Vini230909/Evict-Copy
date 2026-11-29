@@ -641,8 +641,8 @@ public final class ChatLogReporter {
             return;
         }
 
-        List<DiscordGuildSetup.Wanted> wanted = new ArrayList<>();
-        wanted.add(new DiscordGuildSetup.Wanted(
+        List<ChatLogSetup.Wanted> wanted = new ArrayList<>();
+        wanted.add(new ChatLogSetup.Wanted(
                 HUB_KEY,
                 "hub",
                 "Chat mirror of the main server."
@@ -650,7 +650,7 @@ public final class ChatLogReporter {
 
         for (int offset = 0; offset < maxWorkers; offset++) {
             int port = basePort + offset;
-            wanted.add(new DiscordGuildSetup.Wanted(
+            wanted.add(new ChatLogSetup.Wanted(
                     Integer.toString(port),
                     "port-" + port,
                     "Chat mirror of the match server on port " + port + "."
@@ -661,8 +661,8 @@ public final class ChatLogReporter {
 
         Thread worker = new Thread(
                 () -> {
-                    DiscordGuildSetup.Result result =
-                            new DiscordGuildSetup(client, currentToken, guildId)
+                    ChatLogSetup.Result result =
+                            new ChatLogSetup(client, currentToken, guildId)
                                     .run(CATEGORY_NAME, wanted);
 
                     Core.app.post(() -> report.accept(applySetup(result)));
@@ -674,7 +674,7 @@ public final class ChatLogReporter {
     }
 
     /** Stores what the setup created and turns it into console lines. */
-    private List<String> applySetup(DiscordGuildSetup.Result result) {
+    private List<String> applySetup(ChatLogSetup.Result result) {
         for (Map.Entry<String, String> entry : result.idsByKey().entrySet()) {
             if (HUB_KEY.equals(entry.getKey())) {
                 configureHub(entry.getValue());

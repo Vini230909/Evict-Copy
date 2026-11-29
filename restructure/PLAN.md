@@ -76,7 +76,7 @@ the lines, and the `-before` file is written anew when the Chef signs off.
 | 4f-0 | A check, no code of the plugin: what start-up leaves behind joins the server check (`order.txt`), and `smoke-before.txt` is frozen again from the jar of 4e-2 | done |
 | 4f | `EvictMapPlugin`, last: eight pieces to the six files they belong to; the start-up order stays | done |
 | 5a | Names and comments, first: the checks learn the second names; the rename list and the code comparison are built. No code of the plugin | done |
-| 5b | The renames: 13 files and 61 names, applied from the list; `plugin.json` names the new main class | planned, see "Step 5" |
+| 5b | The renames: 13 files and 61 names, applied from the list; `plugin.json` names the new main class | done |
 | 5c | Dead weight in the code: imports that do nothing, names written out in full, two methods nobody calls | planned, see "Step 5" |
 | 5d | Comments: a first sentence for every file, what is no longer true, what is longer than rule 6 allows | planned, see "Step 5" |
 | 6 | Docs: `GAMEPLAY.md` readable, `CLAUDE.md`, a short `README.md` | open |
@@ -7527,6 +7527,16 @@ step 5.
 
 **Collected for step 6 (docs).**
 
+- **From the Reviewer of step 5b:** `docs/GAMEPLAY.md` lines 46, 60, 84, 93,
+  98, 131, 165 and 190 still carry seven old class names. The row of step
+  5's table "What depends on a name at run time" that says the plugin
+  declares no exception class is wrong: it declares two, `CommandError`
+  (`commands/Commands.java`) and the private `SetupException`
+  (`discord/chatlog/ChatLogSetup.java`); no effect, only `getMessage()` is
+  used. The two-name lookups in `tests/round/drive.js`,
+  `tests/data-file/Drive.java` and `restructure/smoke.ps1` go when
+  `restructure/` goes.
+
 - **`README.md`, from the owner (2026-11-29):** short - what the plugin is, the
   Discord link `https://discord.gg/ytT9caGCjj` and the server address
   `extinction.servegame.com`. No setup rules, no command list.
@@ -7671,6 +7681,50 @@ final; these are the places where a rule and the tree after step 5 part:
    save but a `chatlog` command); and, on Java 17, possibly the order of
    the lines when a key is new. The restructure keeps the two halves. A
    change of its own afterwards, if the owner wants it.
+
+## The owner's decisions for steps 6 and 7
+
+Given on 2026-11-29. They bind the Chef's plans for those steps.
+
+**Step 6, docs**
+
+- The working conventions go into `CLAUDE.md`, so that every session and every
+  contributor sees them: one commit per task, no `Co-Authored-By` line,
+  everything outside the chat with the owner in English, and - from the merge
+  of the restructure on - a change is a branch and a pull request, not a
+  commit on `main`.
+- The roles (Chef, Coder, Reviewer) are for everything beyond a small fix; a
+  small fix is made directly.
+- A short `CONTRIBUTING.md` for the people who contribute: fork, pull
+  request, how to build, where the rules are. **The owner reads it before it
+  is committed.** The same holds for the new `CLAUDE.md`: he gets a
+  before/after list in plain words first.
+- `CLAUDE.md`'s server notes are wrong where they say the owner types
+  `config port <n>` and `host evict-map pvp`: on his server hosting happens by
+  itself through a start-up command in the server's config, and the port is
+  the default. Write what the code can confirm and no more.
+- The `README.md` stays short: what it is, the Discord link
+  `https://discord.gg/ytT9caGCjj`, the server address
+  `extinction.servegame.com`. The repo is
+  `https://github.com/Extinction-Community/Extinction`.
+- A pass over `docs/CODE_RULES.md` against the tree as it is after step 5; he
+  said many rules are outdated.
+
+**Step 7, the end**
+
+- The version becomes **1.16.0** (`plugin.json` and the start-up line).
+- Order: the jar is built here (`./gradlew jar`); **the owner tests it on the
+  server with a game account first**; only then the branch is pushed and a
+  pull request is opened. Its commits are kept as they are, one per step, not
+  squashed into one. GitHub builds it; only the owner merges into `main`.
+- No rule on `main` for now.
+
+**After the merge**
+
+- Pull request 38 ("Build checkpoints"): who adapts it to the new tree is
+  decided then.
+- The cleanup list below: yes, gone through together with the owner then.
+- A `.github` profile repo for the organization: yes, after everything else.
 
 ## Cleanup the owner raised
 

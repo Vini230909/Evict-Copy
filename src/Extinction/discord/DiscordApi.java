@@ -32,7 +32,7 @@ final class DiscordApi {
     private static final int CHAT_INPUT = 1;
     private static final int STRING_OPTION = 3;
 
-    // BAN_MEMBERS: hides the commands from members without it - a convenience; DiscordModeration checks the role itself.
+    // BAN_MEMBERS: hides the commands from members without it - a convenience; DiscordCommands checks the role itself.
     private static final long BAN_MEMBERS = 1L << 2;
 
     private static final String ARGUMENT_DESCRIPTION =

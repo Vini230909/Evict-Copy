@@ -1,7 +1,7 @@
 // A team is out: it lost its last core, surrendered, or Extinction took its cores; and which team claims its players.
 package Extinction.round;
 
-import Extinction.round.HexGrid.HexSlot;
+import Extinction.round.Hexes.HexSlot;
 
 import arc.func.Cons;
 import arc.util.Log;
@@ -25,15 +25,15 @@ import java.util.Set;
 public final class Elimination {
 
     private final RoundTime roundTime;
-    private final HexGrid hexGrid;
+    private final Hexes hexes;
     private final CoreCapture coreCapture;
-    private final TeamManager teamManager;
+    private final Teams teams;
 
     final Map<String, Integer> claimTeamIdByPlayerUuid = new HashMap<>();
     private final Map<Integer, Map<Integer, Integer>>
             capturesByDefenderTeamId = new HashMap<>();
     final Set<Integer> eliminatedTeamIds = new HashSet<>();
-    private InviteManager inviteManager;
+    private Invites invites;
     private RoundEnd roundEnd;
 
     /**
@@ -41,9 +41,9 @@ public final class Elimination {
      * neither block nor win (they are not a playable team), elimination never
      * moves the loser to Fallen, and the match ends the instant only one
      * roster is left. Whether a surrender restores Fallen backup cores depends
-     * on the match mode - see {@link #duelSurrenderRestoresFallenCores}.
+     * on the match mode - see {@link #matchSurrenderRestoresFallenCores}.
      */
-    boolean duelMode = false;
+    boolean inMatch = false;
 
     /**
      * In duel mode: whether surrendered hexes get Fallen backup cores like on
@@ -51,43 +51,43 @@ public final class Elimination {
      * after a surrender; 1v1/Training/Sandbox end right away, so their
      * surrendered hexes just go derelict.
      */
-    private boolean duelSurrenderRestoresFallenCores = false;
+    private boolean matchSurrenderRestoresFallenCores = false;
 
     /**
      * In duel mode: called with a team that was just eliminated or
      * surrendered (in place of the normal move-to-Fallen). An FFA worker
      * uses it to demote knocked-out players to spectators.
      */
-    private Cons<Team> duelEliminationHandler;
+    private Cons<Team> matchEliminationHandler;
 
-    public Elimination(RoundTime roundTime, HexGrid hexGrid, CoreCapture coreCapture, TeamManager teamManager) {
+    public Elimination(RoundTime roundTime, Hexes hexes, CoreCapture coreCapture, Teams teams) {
         this.roundTime = roundTime;
-        this.hexGrid = hexGrid;
+        this.hexes = hexes;
         this.coreCapture = coreCapture;
-        this.teamManager = teamManager;
+        this.teams = teams;
     }
 
-    public void setInviteManager(InviteManager inviteManager) {
-        this.inviteManager = inviteManager;
+    public void setInvites(Invites invites) {
+        this.invites = invites;
     }
 
-    public void setDuelMode(boolean duelMode) {
-        this.duelMode = duelMode;
+    public void setInMatch(boolean inMatch) {
+        this.inMatch = inMatch;
     }
 
     public void setRoundEnd(RoundEnd roundEnd) {
         this.roundEnd = roundEnd;
     }
 
-    public void setDuelSurrenderRestoresFallenCores(
-            boolean duelSurrenderRestoresFallenCores
+    public void setMatchSurrenderRestoresFallenCores(
+            boolean matchSurrenderRestoresFallenCores
     ) {
-        this.duelSurrenderRestoresFallenCores =
-                duelSurrenderRestoresFallenCores;
+        this.matchSurrenderRestoresFallenCores =
+                matchSurrenderRestoresFallenCores;
     }
 
-    public void setDuelEliminationHandler(Cons<Team> duelEliminationHandler) {
-        this.duelEliminationHandler = duelEliminationHandler;
+    public void setMatchEliminationHandler(Cons<Team> matchEliminationHandler) {
+        this.matchEliminationHandler = matchEliminationHandler;
     }
 
     public void beginRound() {
@@ -96,15 +96,15 @@ public final class Elimination {
         eliminatedTeamIds.clear();
     }
 
-    void announceEliminationIfNeeded(
+    void eliminateIfOut(
             Team defenderTeam,
             Team attackerTeam
     ) {
         if (
-                defenderTeam == TeamManager.FALLEN_TEAM
+                defenderTeam == Teams.FALLEN_TEAM
                         || defenderTeam == attackerTeam
                         || eliminatedTeamIds.contains(defenderTeam.id)
-                        || hexGrid.ownsAnyHex(defenderTeam.id)
+                        || hexes.ownsAnyHex(defenderTeam.id)
         ) {
             return;
         }
@@ -117,8 +117,8 @@ public final class Elimination {
 
         transferExistingClaims(defenderTeam, claimantTeam);
 
-        if (inviteManager != null) {
-            inviteManager.handleTeamEliminated(
+        if (invites != null) {
+            invites.handleTeamEliminated(
                     defenderTeam,
                     claimantTeam,
                     newlyEliminatedPlayerUuids
@@ -127,18 +127,18 @@ public final class Elimination {
 
         String message =
                 "[accent]"
-                        + teamManager.displayTeam(defenderTeam)
+                        + teams.displayTeam(defenderTeam)
                         + "[] has been eliminated by [scarlet]"
-                        + teamManager.displayTeam(attackerTeam)
+                        + teams.displayTeam(attackerTeam)
                         + "[].";
 
         Call.sendMessage(message);
 
         Log.info(
                 "[EvictMapGenerator] Elimination: @ was eliminated by @. claimant=@.",
-                teamManager.displayTeam(defenderTeam),
-                teamManager.displayTeam(attackerTeam),
-                claimantTeam == null ? "none" : teamManager.displayTeam(claimantTeam)
+                teams.displayTeam(defenderTeam),
+                teams.displayTeam(attackerTeam),
+                claimantTeam == null ? "none" : teams.displayTeam(claimantTeam)
         );
     }
 
@@ -149,8 +149,8 @@ public final class Elimination {
         if (
                 defenderTeam == null
                         || attackerTeam == null
-                        || defenderTeam == TeamManager.FALLEN_TEAM
-                        || attackerTeam == TeamManager.FALLEN_TEAM
+                        || defenderTeam == Teams.FALLEN_TEAM
+                        || attackerTeam == Teams.FALLEN_TEAM
                         || defenderTeam == attackerTeam
                         || attackerTeam == Team.derelict
         ) {
@@ -252,7 +252,7 @@ public final class Elimination {
 
     private boolean validClaimant(Team team) {
         return team != null
-                && team != TeamManager.FALLEN_TEAM
+                && team != Teams.FALLEN_TEAM
                 && team != Team.derelict
                 && isActivePersonalTeam(team.id);
     }
@@ -278,22 +278,22 @@ public final class Elimination {
         // In a duel the loser stays on their own (now core-less) team rather
         // than becoming Fallen, which is not a playable team. The elimination
         // handler lets an FFA worker demote the knocked-out players instead.
-        if (duelMode) {
-            if (duelEliminationHandler != null) {
-                duelEliminationHandler.get(previousTeam);
+        if (inMatch) {
+            if (matchEliminationHandler != null) {
+                matchEliminationHandler.get(previousTeam);
             }
 
             return affectedUuids;
         }
 
-        for (Map.Entry<String, Integer> entry : teamManager.teamIdByPlayerUuid.entrySet()) {
+        for (Map.Entry<String, Integer> entry : teams.teamIdByPlayerUuid.entrySet()) {
             if (entry.getValue() != previousTeam.id) {
                 continue;
             }
 
             String uuid = entry.getKey();
             affectedUuids.add(uuid);
-            entry.setValue(TeamManager.FALLEN_TEAM_ID);
+            entry.setValue(Teams.FALLEN_TEAM_ID);
 
             if (claimantTeam == null) {
                 claimTeamIdByPlayerUuid.remove(uuid);
@@ -301,16 +301,16 @@ public final class Elimination {
                 claimTeamIdByPlayerUuid.put(uuid, claimantTeam.id);
             }
 
-            Player player = teamManager.onlinePlayer(uuid);
+            Player player = teams.onlinePlayer(uuid);
 
             if (player != null) {
-                teamManager.assignPlayerToTeam(player, TeamManager.FALLEN_TEAM);
+                teams.assignPlayerToTeam(player, Teams.FALLEN_TEAM);
                 player.sendMessage(playerMessage);
 
                 if (claimantTeam != null) {
                     player.sendMessage(
                             "[accent]You were claimed by "
-                                    + teamManager.displayTeam(claimantTeam)
+                                    + teams.displayTeam(claimantTeam)
                                     + "'s team.[]"
                     );
                 }
@@ -346,14 +346,14 @@ public final class Elimination {
                 !roundTime.roundActive
                         || roundTime.resetting
                         || team == null
-                        || team == TeamManager.FALLEN_TEAM
+                        || team == Teams.FALLEN_TEAM
                         || team == Team.derelict
                         || !isActivePersonalTeam(team.id)
         ) {
             return false;
         }
 
-        String surrenderName = teamManager.displayTeam(team);
+        String surrenderName = teams.displayTeam(team);
         Team claimantTeam = determineSurrenderClaimantTeam(team);
 
         /*
@@ -371,12 +371,12 @@ public final class Elimination {
          * right after the surrender, so the hexes just go derelict.
          */
         boolean restoreFallenCores =
-                !duelMode || duelSurrenderRestoresFallenCores;
+                !inMatch || matchSurrenderRestoresFallenCores;
         int surrenderedOwnerId =
-                restoreFallenCores ? TeamManager.FALLEN_TEAM_ID : Team.derelict.id;
+                restoreFallenCores ? Teams.FALLEN_TEAM_ID : Team.derelict.id;
 
-        for (HexSlot slot : hexGrid.slots) {
-            if (hexGrid.effectiveOwnerTeamId(slot) == team.id) {
+        for (HexSlot slot : hexes.slots) {
+            if (hexes.effectiveOwnerTeamId(slot) == team.id) {
                 surrenderedSlots.add(slot);
                 slot.ownerTeamId = surrenderedOwnerId;
                 slot.pendingCaptureTeamId = surrenderedOwnerId;
@@ -412,8 +412,8 @@ public final class Elimination {
          */
         transferExistingClaims(team, claimantTeam);
 
-        if (inviteManager != null) {
-            inviteManager.handleTeamEliminated(
+        if (invites != null) {
+            invites.handleTeamEliminated(
                     team,
                     claimantTeam,
                     surrenderedPlayerUuids
@@ -428,7 +428,7 @@ public final class Elimination {
         if (claimantTeam != null) {
             surrenderMessage +=
                     " [lightgray]Their players were claimed by []"
-                            + teamManager.displayTeam(claimantTeam)
+                            + teams.displayTeam(claimantTeam)
                             + "[lightgray].[]";
         }
 
@@ -437,7 +437,7 @@ public final class Elimination {
         Log.info(
                 "[EvictMapGenerator] Surrender: @ gave up. Buildings and units removed. claimant=@.",
                 surrenderName,
-                claimantTeam == null ? "none" : teamManager.displayTeam(claimantTeam)
+                claimantTeam == null ? "none" : teams.displayTeam(claimantTeam)
         );
 
         roundEnd.checkVictory();
@@ -463,7 +463,7 @@ public final class Elimination {
                     !coreCapture.placeCore(
                             slot,
                             Blocks.coreNucleus,
-                            TeamManager.FALLEN_TEAM,
+                            Teams.FALLEN_TEAM,
                             "surrender"
                     )
             ) {
@@ -507,7 +507,7 @@ public final class Elimination {
         // core below clears core.build, which slotForCore needs.
         List<int[]> explosionCenters = new ArrayList<>();
         for (Tile coreTile : coreTiles) {
-            HexSlot slot = hexGrid.slotForCore(coreTile.build);
+            HexSlot slot = hexes.slotForCore(coreTile.build);
             int centerX = slot != null ? slot.x : coreTile.x;
             int centerY = slot != null ? slot.y : coreTile.y;
             explosionCenters.add(new int[]{centerX, centerY});
@@ -548,9 +548,9 @@ public final class Elimination {
     }
 
     public boolean isActivePersonalTeam(int teamId) {
-        return teamId != TeamManager.FALLEN_TEAM_ID
+        return teamId != Teams.FALLEN_TEAM_ID
                 && !eliminatedTeamIds.contains(teamId)
-                && hexGrid.ownsAnyHex(teamId);
+                && hexes.ownsAnyHex(teamId);
     }
 
     Integer claimTeamId(String playerUuid) {
@@ -558,12 +558,12 @@ public final class Elimination {
     }
 
     public void eliminateCorelessTeamsThroughExtinction() {
-        List<Integer> teamIds = new ArrayList<>(teamManager.personalTeamCreationOrder);
+        List<Integer> teamIds = new ArrayList<>(teams.personalTeamCreationOrder);
 
         for (int teamId : teamIds) {
             if (
                     eliminatedTeamIds.contains(teamId)
-                            || hexGrid.ownsAnyHex(teamId)
+                            || hexes.ownsAnyHex(teamId)
             ) {
                 continue;
             }
@@ -572,14 +572,14 @@ public final class Elimination {
         }
 
         if (!hasActivePersonalTeam()) {
-            roundEnd.finishExtinction(TeamManager.FALLEN_TEAM);
+            roundEnd.finishExtinction(Teams.FALLEN_TEAM);
         }
     }
 
     private void eliminateTeamThroughExtinction(Team team) {
         if (
                 team == null
-                        || team == TeamManager.FALLEN_TEAM
+                        || team == Teams.FALLEN_TEAM
                         || team == Team.derelict
                         || eliminatedTeamIds.contains(team.id)
         ) {
@@ -601,8 +601,8 @@ public final class Elimination {
          */
         transferExistingClaims(team, null);
 
-        if (inviteManager != null) {
-            inviteManager.handleTeamEliminated(
+        if (invites != null) {
+            invites.handleTeamEliminated(
                     team,
                     null,
                     eliminatedPlayerUuids
@@ -611,21 +611,21 @@ public final class Elimination {
 
         Call.sendMessage(
                 "[scarlet]"
-                        + teamManager.displayTeam(team)
+                        + teams.displayTeam(team)
                         + "[] was eliminated by EXTINCTION."
         );
 
         Log.info(
                 "[EvictMapGenerator] Extinction elimination: @ lost every surviving core.",
-                teamManager.displayTeam(team)
+                teams.displayTeam(team)
         );
     }
 
     private boolean hasActivePersonalTeam() {
-        for (int teamId : teamManager.personalTeamCreationOrder) {
+        for (int teamId : teams.personalTeamCreationOrder) {
             if (
                     !eliminatedTeamIds.contains(teamId)
-                            && hexGrid.ownsAnyHex(teamId)
+                            && hexes.ownsAnyHex(teamId)
             ) {
                 return true;
             }

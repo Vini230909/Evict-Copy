@@ -206,14 +206,14 @@ public final class DiscordStatus {
 
     // Main thread only (it walks Mindustry groups), except the offline capture, which runs after the game loop stopped.
     private Snapshot capture(boolean online) {
-        int duelPlayers = pool.connectedDuelPlayers();
+        int matchPlayers = pool.connectedMatchPlayers();
         List<Match> matches = captureMatches();
 
         return new Snapshot(
                 online,
                 Administration.Config.serverName.string(),
                 Groups.player.size(),
-                duelPlayers,
+                matchPlayers,
                 Math.max(0, Vars.netServer.admins.getPlayerLimit()),
                 roundTime.roundRuntimeMillis() / 1000L,
                 (long) extinction.secondsUntilExtinction(),
@@ -351,10 +351,10 @@ public final class DiscordStatus {
             value.append(" / ").append(snapshot.playerLimit());
         }
 
-        if (snapshot.duelPlayers() > 0) {
+        if (snapshot.matchPlayers() > 0) {
             value.append("\n")
                     .append(snapshot.hubPlayers()).append(" in lobby · ")
-                    .append(snapshot.duelPlayers()).append(" in matches");
+                    .append(snapshot.matchPlayers()).append(" in matches");
         }
 
         return value.toString();
@@ -482,7 +482,7 @@ public final class DiscordStatus {
             boolean online,
             String serverName,
             int hubPlayers,
-            int duelPlayers,
+            int matchPlayers,
             int playerLimit,
             long roundSeconds,
             long extinctionInSeconds,
@@ -496,7 +496,7 @@ public final class DiscordStatus {
     ) {
 
         int totalPlayers() {
-            return hubPlayers + duelPlayers;
+            return hubPlayers + matchPlayers;
         }
     }
 

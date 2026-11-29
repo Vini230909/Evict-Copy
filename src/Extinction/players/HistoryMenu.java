@@ -15,7 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-public final class History {
+public final class HistoryMenu {
 
     private static final int ENTRIES_PER_PAGE = 10;
     private static final int PICKER_MENU_COLUMNS = 2;
@@ -35,10 +35,10 @@ public final class History {
     private static final class View {
         final String subjectUuid;
         final String subjectName;
-        final List<MatchHistory.DuelMatch> matches;
+        final List<MatchHistory.PlayedMatch> matches;
         int page;
 
-        View(String subjectUuid, String subjectName, List<MatchHistory.DuelMatch> matches) {
+        View(String subjectUuid, String subjectName, List<MatchHistory.PlayedMatch> matches) {
             this.subjectUuid = subjectUuid;
             this.subjectName = subjectName;
             this.matches = matches;
@@ -55,7 +55,7 @@ public final class History {
     // Viewer UUID -> their open history view.
     private final Map<String, View> viewsByViewerUuid = new HashMap<>();
 
-    public History(MatchHistory matchHistory) {
+    public HistoryMenu(MatchHistory matchHistory) {
         this.matchHistory = matchHistory;
         this.pickerMenuId = Menus.registerMenu(this::handlePicker);
         this.historyMenuId = Menus.registerMenu(this::handleMenu);
@@ -126,7 +126,7 @@ public final class History {
         Player subject = Groups.player.find(online -> online != null && online.uuid().equals(subjectUuid));
         String subjectName = subject != null ? PlayerNames.displayName(subject) : subjectUuid;
 
-        matchHistory.findDuelHistory(subjectUuid, matches -> {
+        matchHistory.findHistory(subjectUuid, matches -> {
             View view = new View(subjectUuid, subjectName, matches);
             viewsByViewerUuid.put(player.uuid(), view);
             showPage(player, view);
@@ -167,7 +167,7 @@ public final class History {
     }
 
     private void showPage(Player player, View view) {
-        List<MatchHistory.DuelMatch> matches = view.matches;
+        List<MatchHistory.PlayedMatch> matches = view.matches;
         int pages = pageCount(matches.size());
         view.page = Math.max(0, Math.min(view.page, pages - 1));
 
@@ -209,7 +209,7 @@ public final class History {
     }
 
     // Ranked shows the ELO swing; casual 1v1, Teams and FFA are unranked, so just win/lose.
-    private String formatMatch(String subjectUuid, MatchHistory.DuelMatch match) {
+    private String formatMatch(String subjectUuid, MatchHistory.PlayedMatch match) {
         if ("no-contest".equals(match.outcome())) {
             MatchMode mode = MatchMode.fromId(match.mode());
             String names = PlayerNames.joinShortened(List.of(match.participantNamesPacked().split("\n")),

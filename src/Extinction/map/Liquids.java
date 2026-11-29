@@ -2,11 +2,11 @@
 package Extinction.map;
 
 import Extinction.Config;
-import Extinction.map.ResourceGenerator.Candidate;
-import Extinction.map.ResourceGenerator.CorrectionCounter;
-import Extinction.map.ResourceGenerator.HexCenter;
-import Extinction.map.ResourceGenerator.NoisePreset;
-import Extinction.map.ResourceGenerator.TilePoint;
+import Extinction.map.Resources.Candidate;
+import Extinction.map.Resources.CorrectionCounter;
+import Extinction.map.Resources.HexCenter;
+import Extinction.map.Resources.NoisePreset;
+import Extinction.map.Resources.TilePoint;
 
 import mindustry.Vars;
 import mindustry.content.Blocks;
@@ -199,8 +199,8 @@ final class Liquids {
         boolean rare = random.nextDouble() < RARE_LIQUID_PATCH_CHANCE;
 
         return rare
-                ? ResourceGenerator.inclusiveRandom(random, TAR_RARE_PATCH_MIN_SIZE, TAR_RARE_PATCH_MAX_SIZE)
-                : ResourceGenerator.inclusiveRandom(random, TAR_NORMAL_PATCH_MIN_SIZE, TAR_NORMAL_PATCH_MAX_SIZE);
+                ? Resources.inclusiveRandom(random, TAR_RARE_PATCH_MIN_SIZE, TAR_RARE_PATCH_MAX_SIZE)
+                : Resources.inclusiveRandom(random, TAR_NORMAL_PATCH_MIN_SIZE, TAR_NORMAL_PATCH_MAX_SIZE);
     }
 
     private static TilePoint bestLiquidPatchStart(
@@ -232,7 +232,7 @@ final class Liquids {
                     continue;
                 }
 
-                float noise = ResourceGenerator.sample(seed, preset, x, y);
+                float noise = Resources.sample(seed, preset, x, y);
 
                 if (noise > bestNoise) {
                     bestNoise = noise;
@@ -253,11 +253,11 @@ final class Liquids {
             int targetSize,
             int localRadius
     ) {
-        PriorityQueue<Candidate> queue = ResourceGenerator.candidateQueue();
+        PriorityQueue<Candidate> queue = Resources.candidateQueue();
         Set<TilePoint> queued = new HashSet<>();
         Set<TilePoint> placed = new HashSet<>();
 
-        queue.add(ResourceGenerator.candidate(seed, preset, start));
+        queue.add(Resources.candidate(seed, preset, start));
         queued.add(start);
 
         while (!queue.isEmpty() && placed.size() < targetSize) {
@@ -265,7 +265,7 @@ final class Liquids {
 
             if (
                     placed.contains(point)
-                            || !ResourceGenerator.insideLocalRadius(point, start, localRadius)
+                            || !Resources.insideLocalRadius(point, start, localRadius)
             ) {
                 continue;
             }
@@ -284,7 +284,7 @@ final class Liquids {
             Tile.setFloor(tile, floor, Blocks.air);
             placed.add(point);
 
-            ResourceGenerator.enqueueNeighbours(seed, preset, point, queue, queued);
+            Resources.enqueueNeighbours(seed, preset, point, queue, queued);
         }
 
         return placed.size();
@@ -296,7 +296,7 @@ final class Liquids {
             int y,
             HexCenter center
     ) {
-        int distanceSquared = ResourceGenerator.squaredDistance(x, y, center.x(), center.y());
+        int distanceSquared = Resources.squaredDistance(x, y, center.x(), center.y());
 
         return distanceSquared >= LIQUID_CORE_SAFE_RADIUS_SQUARED
                 && distanceSquared <= LIQUID_MAX_RADIUS_SQUARED;

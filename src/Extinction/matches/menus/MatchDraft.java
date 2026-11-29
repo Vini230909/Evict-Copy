@@ -74,7 +74,7 @@ public final class MatchDraft {
         StringBuilder names = new StringBuilder();
 
         for (String uuid : uuids) {
-            mindustry.gen.Player player = Matchmaking.onlinePlayerByUuid(uuid);
+            mindustry.gen.Player player = PlayMenu.onlinePlayerByUuid(uuid);
 
             if (!names.isEmpty()) {
                 names.append("[white], ");

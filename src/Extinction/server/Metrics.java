@@ -32,11 +32,11 @@ public final class Metrics {
         lastReportMillis = Time.millis();
 
         int hub = Groups.player.size();
-        int inMatches = matches.connectedDuelPlayers();
+        int inMatches = matches.connectedMatchPlayers();
 
         PluginLog.info(
                 "metrics hubPlayers=@ duelPlayers=@ totalPlayers=@ activeMatches=@",
-                hub, inMatches, hub + inMatches, matches.activeDuels().size()
+                hub, inMatches, hub + inMatches, matches.activeMatches().size()
         );
     }
 
@@ -61,7 +61,7 @@ public final class Metrics {
         advertisedPlayerCountRefreshedAtMillis = Time.millis();
 
         int total =
-                Groups.player.size() + matches.connectedDuelPlayers();
+                Groups.player.size() + matches.connectedMatchPlayers();
 
         if (total != advertisedPlayerCount) {
             advertisedPlayerCount = total;

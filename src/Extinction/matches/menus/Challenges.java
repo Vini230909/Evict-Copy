@@ -17,7 +17,7 @@ import mindustry.ui.Menus;
 
 public final class Challenges {
 
-    private final Matchmaking matchmaking;
+    private final PlayMenu playMenu;
     private final Matches matches;
 
     private final int selectionMenuId;
@@ -31,8 +31,8 @@ public final class Challenges {
 
     private int pendingSerial = 0;
 
-    public Challenges(Matchmaking matchmaking, Matches matches) {
-        this.matchmaking = matchmaking;
+    public Challenges(PlayMenu playMenu, Matches matches) {
+        this.playMenu = playMenu;
         this.matches = matches;
         this.selectionMenuId = Menus.registerMenu(this::handleSelection);
         this.challengeMenuId = Menus.registerMenu(this::handleChallengeResponse);
@@ -62,7 +62,7 @@ public final class Challenges {
     }
 
     void openSelectionMenu(Player player, MatchMode mode) {
-        List<Player> opponents = matchmaking.otherOnlinePlayers(player);
+        List<Player> opponents = playMenu.otherOnlinePlayers(player);
 
         if (opponents.isEmpty()) {
             player.sendMessage("[scarlet]No other players are online.[]");
@@ -77,7 +77,7 @@ public final class Challenges {
             targetUuids.add(opponent.uuid());
             currentRow.add(PlayerNames.displayName(opponent));
 
-            if (currentRow.size() == Matchmaking.SELECTION_MENU_COLUMNS) {
+            if (currentRow.size() == PlayMenu.SELECTION_MENU_COLUMNS) {
                 rows.add(currentRow.toArray(new String[0]));
                 currentRow.clear();
             }
@@ -120,7 +120,7 @@ public final class Challenges {
 
         MatchMode mode = selection.mode();
         Player opponent =
-                Matchmaking.onlinePlayerByUuid(selection.targetUuids().get(option));
+                PlayMenu.onlinePlayerByUuid(selection.targetUuids().get(option));
 
         if (opponent == null || opponent == player) {
             player.sendMessage("[scarlet]That player is no longer online.[]");
@@ -132,7 +132,7 @@ public final class Challenges {
 
     private void sendChallenge(Player player, Player opponent, MatchMode mode) {
         // Refuse instead of overwriting their pending entry.
-        if (matchmaking.isBusy(opponent.uuid())) {
+        if (playMenu.isBusy(opponent.uuid())) {
             player.sendMessage(
                     "[scarlet]"
                             + PlayerNames.displayName(opponent)
@@ -149,7 +149,7 @@ public final class Challenges {
                 new PendingChallenge(player.uuid(), mode, serial)
         );
         Time.run(
-                Matchmaking.PENDING_RESPONSE_TIMEOUT_TICKS,
+                PlayMenu.PENDING_RESPONSE_TIMEOUT_TICKS,
                 () -> expireChallenge(opponentUuid, serial)
         );
 
@@ -183,7 +183,7 @@ public final class Challenges {
 
         if (pending == null) {
             // Only answer an actual click; dismissing a stale menu is silent.
-            if (option == Matchmaking.ACCEPT_OPTION) {
+            if (option == PlayMenu.ACCEPT_OPTION) {
                 opponent.sendMessage(
                         "[lightgray]That challenge is no longer active.[]"
                 );
@@ -195,7 +195,7 @@ public final class Challenges {
         String challengerUuid = pending.challengerUuid();
         MatchMode mode = pending.mode();
 
-        Player challenger = Matchmaking.onlinePlayerByUuid(challengerUuid);
+        Player challenger = PlayMenu.onlinePlayerByUuid(challengerUuid);
 
         if (challenger == null || challenger == opponent) {
             opponent.sendMessage(
@@ -204,7 +204,7 @@ public final class Challenges {
             return;
         }
 
-        if (option != Matchmaking.ACCEPT_OPTION) {
+        if (option != PlayMenu.ACCEPT_OPTION) {
             challenger.sendMessage(
                     "[scarlet]"
                             + PlayerNames.displayName(opponent)
@@ -240,8 +240,8 @@ public final class Challenges {
         challengeByOpponentUuid.remove(opponentUuid);
 
         String modeLabel = pending.mode().label();
-        Player opponent = Matchmaking.onlinePlayerByUuid(opponentUuid);
-        Player challenger = Matchmaking.onlinePlayerByUuid(pending.challengerUuid());
+        Player opponent = PlayMenu.onlinePlayerByUuid(opponentUuid);
+        Player challenger = PlayMenu.onlinePlayerByUuid(pending.challengerUuid());
 
         if (challenger != null) {
             challenger.sendMessage(

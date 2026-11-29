@@ -14,7 +14,7 @@ import mindustry.gen.Groups;
 import mindustry.gen.Player;
 import mindustry.ui.Menus;
 
-public final class Matchmaking {
+public final class PlayMenu {
 
     // Player pickers show this many names per row.
     public static final int SELECTION_MENU_COLUMNS = 2;
@@ -47,7 +47,7 @@ public final class Matchmaking {
     // Players never offered in a picker: a locked account rostered in would sit there unable to play.
     private Predicate<Player> excludedFromPickers = player -> false;
 
-    public Matchmaking(Matches matches) {
+    public PlayMenu(Matches matches) {
         this.matches = matches;
         this.challenges = new Challenges(this, matches);
         this.drafts = new MatchDrafts(this, matches);

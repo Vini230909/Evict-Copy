@@ -128,7 +128,7 @@ public final class Restart {
     }
 
     private int activeWorkers() {
-        return matches.activeDuels().size();
+        return matches.activeMatches().size();
     }
 
     private void attempt(boolean roundJustEnded) {

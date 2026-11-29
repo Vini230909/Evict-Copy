@@ -2,9 +2,9 @@
 package Extinction.round;
 
 import Extinction.shared.PluginLog;
-import Extinction.round.HexGrid;
-import Extinction.round.HexGrid.HexSlot;
-import Extinction.round.TeamManager;
+import Extinction.round.Hexes;
+import Extinction.round.Hexes.HexSlot;
+import Extinction.round.Teams;
 
 import arc.util.Time;
 import mindustry.Vars;
@@ -46,12 +46,12 @@ public final class ExtinctionWave {
 
     private static final long UNIT_SWEEP_INTERVAL_MILLIS = 1000L;
 
-    private static final int HEX_RADIUS_SQUARED = HexGrid.HEX_RADIUS * HexGrid.HEX_RADIUS;
-    private static final int CENTER_COL = HexGrid.SHORT_ROW_COLS / 2;
-    private static final int CENTER_ROW = HexGrid.ROWS / 2;
+    private static final int HEX_RADIUS_SQUARED = Hexes.HEX_RADIUS * Hexes.HEX_RADIUS;
+    private static final int CENTER_COL = Hexes.SHORT_ROW_COLS / 2;
+    private static final int CENTER_ROW = Hexes.ROWS / 2;
 
     private final RoundTime roundTime;
-    private final HexGrid hexGrid;
+    private final Hexes hexes;
     private final CoreCapture coreCapture;
     private final Elimination elimination;
     private final RoundEnd roundEnd;
@@ -78,9 +78,9 @@ public final class ExtinctionWave {
     private int[] slotDistances = new int[0];
     private int nextSlot;
 
-    public ExtinctionWave(RoundTime roundTime, HexGrid hexGrid, CoreCapture coreCapture, Elimination elimination, RoundEnd roundEnd) {
+    public ExtinctionWave(RoundTime roundTime, Hexes hexes, CoreCapture coreCapture, Elimination elimination, RoundEnd roundEnd) {
         this.roundTime = roundTime;
-        this.hexGrid = hexGrid;
+        this.hexes = hexes;
         this.coreCapture = coreCapture;
         this.elimination = elimination;
         this.roundEnd = roundEnd;
@@ -139,7 +139,7 @@ public final class ExtinctionWave {
 
     // Works out what the wave will eat and starts it; null once running, else why it could not.
     private String arm() {
-        List<HexSlot> slots = hexGrid.slots();
+        List<HexSlot> slots = hexes.slots();
         if (slots.isEmpty()) return "no hex slots on this map - nothing to collapse";
 
         centerSlot = findCenterSlot(slots);
@@ -206,7 +206,7 @@ public final class ExtinctionWave {
     }
 
     // The two checks the ring collapse ran after every collapsed hex: coreless teams are
-    // eliminated, and a single remaining owner wins. TeamManager skips extinct slots when counting.
+    // eliminated, and a single remaining owner wins. Teams skips extinct slots when counting.
     private void settleOwnership() {
         elimination.eliminateCorelessTeamsThroughExtinction();
         roundEnd.checkVictory();
@@ -287,7 +287,7 @@ public final class ExtinctionWave {
         }
 
         // No core left means nobody held the middle, which is Fallen's win: no personal team survived.
-        roundEnd.finishExtinction(holder == null ? TeamManager.FALLEN_TEAM : holder);
+        roundEnd.finishExtinction(holder == null ? Teams.FALLEN_TEAM : holder);
     }
 
     private Team centerCoreTeam() {
@@ -310,7 +310,7 @@ public final class ExtinctionWave {
 
     // How far out the front still is. Once the queue is empty the wave rests on the center hex's edge.
     private int currentRadius() {
-        return nextTile < tiles.length ? tileDistances[nextTile] : HexGrid.HEX_RADIUS;
+        return nextTile < tiles.length ? tileDistances[nextTile] : Hexes.HEX_RADIUS;
     }
 
     // The middle hex by grid position; it is protected from filling, so it is always a real slot.

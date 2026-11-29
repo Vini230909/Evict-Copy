@@ -4,11 +4,11 @@ package Extinction.matches.worker;
 import Extinction.shared.Text;
 import Extinction.shared.PluginLog;
 import Extinction.players.Players;
-import Extinction.map.EvictRuntimeState;
-import Extinction.round.HexGrid;
-import Extinction.round.HexGrid.HexSlot;
+import Extinction.map.Seeds;
+import Extinction.round.Hexes;
+import Extinction.round.Hexes.HexSlot;
 import Extinction.round.RoundTime;
-import Extinction.round.TeamManager;
+import Extinction.round.Teams;
 
 import arc.Core;
 import arc.util.Timer;
@@ -36,10 +36,10 @@ public final class TrainingRestart {
     private static final float POLL_SECONDS = 0.5f;
     private static final long PLACEMENT_WINDOW_MILLIS = 30_000L;
 
-    private final EvictRuntimeState runtime;
+    private final Seeds seeds;
     private final RoundTime roundTime;
-    private final HexGrid hexGrid;
-    private final TeamManager teamManager;
+    private final Hexes hexes;
+    private final Teams teams;
     private final Referee referee;
 
     // True from the request until the reload runs, so a second /restart cannot stack.
@@ -48,11 +48,11 @@ public final class TrainingRestart {
     // Watches the latest restart's new world; a newer restart replaces it.
     private Timer.Task watch;
 
-    public TrainingRestart(EvictRuntimeState runtime, RoundTime roundTime, HexGrid hexGrid, TeamManager teamManager, Referee referee) {
-        this.runtime = runtime;
+    public TrainingRestart(Seeds seeds, RoundTime roundTime, Hexes hexes, Teams teams, Referee referee) {
+        this.seeds = seeds;
         this.roundTime = roundTime;
-        this.hexGrid = hexGrid;
-        this.teamManager = teamManager;
+        this.hexes = hexes;
+        this.teams = teams;
         this.referee = referee;
     }
 
@@ -85,10 +85,10 @@ public final class TrainingRestart {
         }
 
         boolean countdown = !adminWord;
-        long seed = word.equals(SAME_SEED_NOW) ? runtime.lastSeed : runtime.randomSeed();
+        long seed = word.equals(SAME_SEED_NOW) ? seeds.lastSeed : seeds.randomSeed();
 
         // Consumed by the world-load generation, exactly like a seed set with 'oregen seed'.
-        runtime.nextSeed = seed;
+        seeds.nextSeed = seed;
         pending = true;
 
         Text.of().player(player).accent(
@@ -132,7 +132,7 @@ public final class TrainingRestart {
         if (pending || ServerControl.instance == null || ServerControl.instance.inGameOverWait) {
             return "[scarlet]A new world is already on its way.[]";
         }
-        if (sameSeed && runtime.lastSeed == null) {
+        if (sameSeed && seeds.lastSeed == null) {
             return "[scarlet]There is no seed to repeat yet.[]";
         }
         return null;
@@ -225,11 +225,11 @@ public final class TrainingRestart {
 
     // The hex the player's personal team holds right after the start; null while they are not placed yet.
     private HexSlot startHex(Player player) {
-        if (!teamManager.isPersonalRoundPlayer(player)) {
+        if (!teams.isPersonalRoundPlayer(player)) {
             return null;
         }
 
-        for (HexSlot slot : hexGrid.slots()) {
+        for (HexSlot slot : hexes.slots()) {
             if (slot.ownerTeamId == player.team().id) {
                 return slot;
             }

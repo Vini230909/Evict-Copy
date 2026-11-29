@@ -7,15 +7,15 @@ import Extinction.bans.Evasion;
 import Extinction.bans.RemoteBan;
 import Extinction.bans.WorkerBans;
 import Extinction.discord.BanLog;
-import Extinction.discord.DiscordModeration;
+import Extinction.discord.DiscordCommands;
 import Extinction.discord.DiscordStatus;
 import Extinction.discord.chatlog.ChatLogCapture;
-import Extinction.map.EvictRuntimeState;
-import Extinction.map.EvictTerrainGenerator;
-import Extinction.matches.WorkerFolder.AdminSync;
+import Extinction.map.Seeds;
+import Extinction.map.MapGenerator;
+import Extinction.matches.MatchFolder.AdminSync;
 import Extinction.matches.Matches;
-import Extinction.matches.WorkerFolder;
-import Extinction.matches.menus.Matchmaking;
+import Extinction.matches.MatchFolder;
+import Extinction.matches.menus.PlayMenu;
 import Extinction.matches.menus.SpectateMenu;
 import Extinction.matches.worker.MatchChat;
 import Extinction.matches.worker.Referee;
@@ -23,7 +23,7 @@ import Extinction.matches.worker.TrainingRestart;
 import Extinction.moderation.Mutes;
 import Extinction.moderation.Warnings;
 import Extinction.moderation.WordFilter;
-import Extinction.players.History;
+import Extinction.players.HistoryMenu;
 import Extinction.players.Leaderboard;
 import Extinction.players.MatchHistory;
 import Extinction.players.PlayerDb;
@@ -35,12 +35,12 @@ import Extinction.round.CoreCapture;
 import Extinction.round.Elimination;
 import Extinction.round.ExtinctionWave;
 import Extinction.round.FullAssault;
-import Extinction.round.HexGrid;
-import Extinction.round.InviteManager;
+import Extinction.round.Hexes;
+import Extinction.round.Invites;
 import Extinction.round.RoundEnd;
 import Extinction.round.RoundTime;
 import Extinction.round.Rules;
-import Extinction.round.TeamManager;
+import Extinction.round.Teams;
 import Extinction.server.Metrics;
 import Extinction.server.Restart;
 import Extinction.vpn.FreeMenu;
@@ -64,13 +64,13 @@ import Extinction.shared.MessageIdFilter;
 import Extinction.shared.PluginLog;
 
 // Plugin lifecycle and direct event wiring.
-public class EvictMapPlugin extends Plugin {
+public class ExtinctionPlugin extends Plugin {
 
     // Declared first because the systems below depend on the hub/worker role.
-    private final boolean duelWorker =
+    private final boolean matchServer =
             "true".equals(System.getProperty("evict.duelWorker"));
 
-    private final EvictRuntimeState runtime = new EvictRuntimeState();
+    private final Seeds seeds = new Seeds();
 
     // What the server remembers about players (config/evict-players.db). PlayerDb owns the file and its one
     // writer thread; the four below it queue their jobs there.
@@ -84,32 +84,32 @@ public class EvictMapPlugin extends Plugin {
     // The round on the hex map. Each is handed the ones above it; bootstrap() introduces those that call each
     // other in a circle.
     private final RoundTime roundTime = new RoundTime();
-    private final HexGrid hexGrid = new HexGrid();
-    private final CoreCapture coreCapture = new CoreCapture(roundTime, hexGrid);
-    private final TeamManager teamManager =
-            new TeamManager(runtime, roundTime, hexGrid, coreCapture, this::isDuelSpectator, this::isLockedOrHeld);
-    private final Elimination elimination = new Elimination(roundTime, hexGrid, coreCapture, teamManager);
+    private final Hexes hexes = new Hexes();
+    private final CoreCapture coreCapture = new CoreCapture(roundTime, hexes);
+    private final Teams teams =
+            new Teams(seeds, roundTime, hexes, coreCapture, this::isMatchSpectator, this::isLockedOrHeld);
+    private final Elimination elimination = new Elimination(roundTime, hexes, coreCapture, teams);
 
-    private final Referee duelWorkerReferee = new Referee();
+    private final Referee referee = new Referee();
 
-    private final MatchChat duelChat = new MatchChat(duelWorkerReferee);
+    private final MatchChat matchChat = new MatchChat(referee);
 
-    private final Attrition attrition = new Attrition(roundTime, hexGrid);
+    private final Attrition attrition = new Attrition(roundTime, hexes);
 
-    private final InviteManager inviteManager =
-            new InviteManager(roundTime, teamManager, elimination);
+    private final Invites invites =
+            new Invites(roundTime, teams, elimination);
 
     private final RoundEnd roundEnd =
-            new RoundEnd(roundTime, hexGrid, teamManager, elimination, duelWorkerReferee, this::handleVictory);
+            new RoundEnd(roundTime, hexes, teams, elimination, referee, this::handleVictory);
 
     // The late-game collapse. Driven by the round clock alone; there is no command that starts it.
     private final ExtinctionWave extinctionWave =
-            new ExtinctionWave(roundTime, hexGrid, coreCapture, elimination, roundEnd);
+            new ExtinctionWave(roundTime, hexes, coreCapture, elimination, roundEnd);
 
-    private final FullAssault fullAssault = new FullAssault(roundTime, hexGrid);
+    private final FullAssault fullAssault = new FullAssault(roundTime, hexes);
 
     private final TrainingRestart trainingRestart =
-            new TrainingRestart(runtime, roundTime, hexGrid, teamManager, duelWorkerReferee);
+            new TrainingRestart(seeds, roundTime, hexes, teams, referee);
 
     /**
      * Hub-only Discord chat mirror (one channel for the hub, one per worker
@@ -130,7 +130,7 @@ public class EvictMapPlugin extends Plugin {
      */
     private final ChatLogCapture chatLogCapture =
             new ChatLogCapture(
-                    duelWorker ? chatLogFile::append : chatLogReporter::hubLine
+                    matchServer ? chatLogFile::append : chatLogReporter::hubLine
             );
 
     // The hub's match worker pool; inert on a worker (its copied settings blank the ip).
@@ -139,20 +139,20 @@ public class EvictMapPlugin extends Plugin {
 
     private final Metrics metrics = new Metrics(matches);
 
-    private final Matchmaking matchmaking = new Matchmaking(matches);
-    private final SpectateMenu spectateMenu = new SpectateMenu(matches, duelWorkerReferee);
+    private final PlayMenu playMenu = new PlayMenu(matches);
+    private final SpectateMenu spectateMenu = new SpectateMenu(matches, referee);
 
-    private final History history = new History(matchHistory);
+    private final HistoryMenu historyMenu = new HistoryMenu(matchHistory);
 
     /**
      * /ban works on the hub and on a match server; a worker's ban is applied
      * locally and forwarded to the hub, which owns bans.
      */
     private final BanMenu banMenu =
-            new BanMenu(storedPlayers, !duelWorker, this::seedBan);
+            new BanMenu(storedPlayers, !matchServer, this::seedBan);
 
-    private final EvictTerrainGenerator terrainGenerator =
-            new EvictTerrainGenerator();
+    private final MapGenerator mapGenerator =
+            new MapGenerator();
 
     private final Restart restart = new Restart(matches, roundTime);
 
@@ -163,8 +163,8 @@ public class EvictMapPlugin extends Plugin {
     // Hub-only ban log; constructed on a worker too, but only the hub starts it.
     private final BanLog banLog = new BanLog();
 
-    private final Mutes mutes = new Mutes(!duelWorker, storedPlayers, duelWorker ? null : banLog);
-    private final Warnings warnings = new Warnings(!duelWorker, storedPlayers, duelWorker ? null : banLog);
+    private final Mutes mutes = new Mutes(!matchServer, storedPlayers, matchServer ? null : banLog);
+    private final Warnings warnings = new Warnings(!matchServer, storedPlayers, matchServer ? null : banLog);
     private final PlayerStats playerStats = new PlayerStats(storedPlayers, leaderboard, mutes, warnings);
 
     /**
@@ -186,12 +186,12 @@ public class EvictMapPlugin extends Plugin {
      */
     private final PlayerLock playerLock =
             new PlayerLock(
-                    !duelWorker,
+                    !matchServer,
                     () -> Config.banAppealUrl,
                     // A freed player who is online gets their team and hex
                     // the way a fresh join would.
-                    teamManager::releaseLocked,
-                    duelWorker ? null : banLog::logLock
+                    teams::releaseLocked,
+                    matchServer ? null : banLog::logLock
             );
 
     /**
@@ -202,8 +202,8 @@ public class EvictMapPlugin extends Plugin {
             new LockGate(
                     playerLock,
                     vpnScan,
-                    teamManager::assignLocked,
-                    teamManager::releaseLocked
+                    teams::assignLocked,
+                    teams::releaseLocked
             );
 
     // /free: the in-game way to free a locked account, with /ban's picker UX.
@@ -214,7 +214,7 @@ public class EvictMapPlugin extends Plugin {
      * Every ban kick goes through it, on the hub and on a match server, and it
      * refuses a banned player's later join attempts - on the hub also telling Evasion.
      */
-    private final BanScreen banScreen = new BanScreen(duelWorker ? null : refusal -> this.evasion.refused(refusal));
+    private final BanScreen banScreen = new BanScreen(matchServer ? null : refusal -> this.evasion.refused(refusal));
 
     /**
      * Widens every ban to the accounts and addresses linked to it, and writes
@@ -244,8 +244,8 @@ public class EvictMapPlugin extends Plugin {
      * and one bot answering per match server would be four answers to one
      * command.
      */
-    private final DiscordModeration discordModCommands =
-            new DiscordModeration(
+    private final DiscordCommands discordCommands =
+            new DiscordCommands(
                     remoteBan::ban,
                     remoteBan::unban,
                     (target, actor) -> playerLock.free(target.trim(), actor).line(),
@@ -259,10 +259,10 @@ public class EvictMapPlugin extends Plugin {
      * throwaway admin store and is lifted again by the next sync.
      */
     private final WorkerBans workerBans =
-            new WorkerBans(duelWorkerReferee, banScreen);
+            new WorkerBans(referee, banScreen);
 
     /** Bans anyone using a filtered word in chat or in their name. */
-    private final WordFilter wordFilter = new WordFilter(!duelWorker, this::seedBan, banScreen);
+    private final WordFilter wordFilter = new WordFilter(!matchServer, this::seedBan, banScreen);
 
     @Override
     public void init() {
@@ -279,8 +279,8 @@ public class EvictMapPlugin extends Plugin {
         playerLock.install();
         chatLogCapture.setLockMarker(player -> playerLock.isLocked(player.uuid()));
 
-        if (duelWorker) {
-            duelWorkerReferee.install(teamManager, elimination);
+        if (matchServer) {
+            referee.install(teams, elimination);
 
             // A ban made on a match server - /ban, the hammer, the console -
             // only sticks if the hub hears about it.
@@ -290,7 +290,7 @@ public class EvictMapPlugin extends Plugin {
             // startup bring every existing duel-worker folder onto the current
             // jar. This keeps idle workers off a version-mismatched server
             // without deleting the folders and losing their logs.
-            WorkerFolder.refreshJars();
+            MatchFolder.refreshJars();
 
             // Hub only: the next round stays on the Extinction map.
             RoundEnd.pinNextMap();
@@ -318,15 +318,15 @@ public class EvictMapPlugin extends Plugin {
 
             // Hub only: Discord's /ban and /unban. Started after the mirror,
             // which shares the same bot token out of the secrets file.
-            discordModCommands.start();
+            discordCommands.start();
         }
 
         Events.on(WorldLoadEvent.class, event -> {
-            if (!runtime.autoGenerate || terrainGenerator.refreshingWorldIndexes) {
+            if (!seeds.autoGenerate || mapGenerator.refreshingWorldIndexes) {
                 return;
             }
 
-            long seed = runtime.consumeNextSeed();
+            long seed = seeds.consumeNextSeed();
 
             Log.info(
                     "[EvictMapGenerator] World loaded. Generating Evict terrain with seed @.",
@@ -348,24 +348,24 @@ public class EvictMapPlugin extends Plugin {
         });
 
         Events.on(PlayEvent.class, event -> {
-            duelWorkerReferee.begin();
+            referee.begin();
 
-            if (!runtime.autoGenerate) {
+            if (!seeds.autoGenerate) {
                 return;
             }
 
-            teamManager.scheduleConnectedPlayerAssignmentScan();
+            teams.scheduleConnectedPlayerAssignmentScan();
 
-            if (duelWorker) {
-                duelWorkerReferee.applyModeToRound(roundEnd, elimination, inviteManager);
+            if (matchServer) {
+                referee.applyModeToRound(roundEnd, elimination, invites);
             }
 
             Rules.apply();
 
             // Rules.apply resets what a mode changes (sandbox resources, its
             // buildable processors), so the mode's own pass runs after it.
-            if (duelWorker) {
-                Rules.applyMatchMode(duelWorkerReferee.matchMode());
+            if (matchServer) {
+                Rules.applyMatchMode(referee.matchMode());
             }
         });
 
@@ -378,7 +378,7 @@ public class EvictMapPlugin extends Plugin {
 
             // On a duel worker, restore admin for players the hub synced over;
             // the worker has no access to the hub's own admin list.
-            if (duelWorker) {
+            if (matchServer) {
                 adminSync.markSyncedAdmin(event.player);
 
                 // A locked player who hopped over to watch is reminded here
@@ -389,8 +389,8 @@ public class EvictMapPlugin extends Plugin {
             // On the hub: a player who is mid-duel is bounced straight back to
             // their worker instead of being onboarded into the FFA round.
             if (
-                    !duelWorker
-                            && matches.tryReturnToActiveDuel(event.player)
+                    !matchServer
+                            && matches.tryReturnToActiveMatch(event.player)
             ) {
                 return;
             }
@@ -399,12 +399,12 @@ public class EvictMapPlugin extends Plugin {
             // /spectate spectator: park them on derelict (no cores) and skip the
             // normal FFA onboarding so they only watch.
             if (
-                    duelWorker
-                            && !duelWorkerReferee.isParticipant(event.player.uuid())
+                    matchServer
+                            && !referee.isParticipant(event.player.uuid())
             ) {
-                guarded("spectator assign", () -> teamManager.assignSpectator(event.player));
-                guarded("duelWorker join", () -> duelWorkerReferee.handlePlayerJoin(event.player));
-                duelWorkerReferee.announceSpectator(event.player);
+                guarded("spectator assign", () -> teams.assignSpectator(event.player));
+                guarded("duelWorker join", () -> referee.handlePlayerJoin(event.player));
+                referee.announceSpectator(event.player);
 
                 return;
             }
@@ -421,27 +421,27 @@ public class EvictMapPlugin extends Plugin {
             // Only new and locked accounts are looked up at all.
             boolean[] onboardNow = {true};
 
-            if (!duelWorker) {
+            if (!matchServer) {
                 guarded("lock gate", () -> onboardNow[0] = lockGate.handlePlayerJoin(event.player));
             }
 
             if (onboardNow[0]) {
-                guarded("teamManager join", () -> teamManager.handlePlayerJoin(event.player));
+                guarded("teamManager join", () -> teams.handlePlayerJoin(event.player));
             }
 
-            guarded("duelWorker join", () -> duelWorkerReferee.handlePlayerJoin(event.player));
+            guarded("duelWorker join", () -> referee.handlePlayerJoin(event.player));
         });
 
         Events.on(PlayerLeave.class, event -> {
             guarded("playerData leave", () -> playtime.handlePlayerLeave(event.player));
-            guarded("invite leave", () -> inviteManager.handlePlayerLeave(event.player));
-            guarded("matchmaking leave", () -> matchmaking.handlePlayerLeave(event.player));
+            guarded("invite leave", () -> invites.handlePlayerLeave(event.player));
+            guarded("matchmaking leave", () -> playMenu.handlePlayerLeave(event.player));
             guarded("spectate leave", () -> spectateMenu.handlePlayerLeave(event.player));
-            guarded("history leave", () -> history.handlePlayerLeave(event.player));
+            guarded("history leave", () -> historyMenu.handlePlayerLeave(event.player));
             guarded("info leave", () -> playerStats.handlePlayerLeave(event.player));
             guarded("ban leave", () -> banMenu.handlePlayerLeave(event.player));
             guarded("free leave", () -> freeMenu.handlePlayerLeave(event.player));
-            guarded("duelWorker leave", () -> duelWorkerReferee.handlePlayerLeave(event.player));
+            guarded("duelWorker leave", () -> referee.handlePlayerLeave(event.player));
         });
 
         // A core that falls: CoreCapture listens to the two tile events around it.
@@ -453,8 +453,8 @@ public class EvictMapPlugin extends Plugin {
 
             // Scrubs blueprints queued during a disconnect pause; must run in
             // this trigger because it fires even while the game is paused.
-            if (duelWorker) workerBans.update();
-            duelWorkerReferee.update();
+            if (matchServer) workerBans.update();
+            referee.update();
 
             // Both roles: a worker follows the hub's lock list, and locked
             // players are kept slow.
@@ -469,7 +469,7 @@ public class EvictMapPlugin extends Plugin {
 
             // Only the hub is listed in the multiplayer browser; keep its
             // advertised count folded with the players inside the duel workers.
-            if (!duelWorker) {
+            if (!matchServer) {
                 metrics.refreshAdvertisedPlayerCount();
 
                 // Lets a queued restart fire once the hub runs empty, instead
@@ -514,7 +514,7 @@ public class EvictMapPlugin extends Plugin {
             return;
         }
 
-        if (duelWorker) {
+        if (matchServer) {
             workerBans.ban(request);
         } else {
             bans.ban(request);
@@ -536,14 +536,14 @@ public class EvictMapPlugin extends Plugin {
         // up) so /info, /top and /history show real numbers on a match
         // server, and it never writes - the hub stays the single writer. Set
         // before start(), which would otherwise create a throwaway local DB.
-        if (duelWorker) {
+        if (matchServer) {
             playerDb.useHubDatabase(
                     new java.io.File("../../config/evict-players.db")
             );
         }
 
         playerDb.start();
-        if (!duelWorker) banLog.start();
+        if (!matchServer) banLog.start();
 
         // Freeze first; the mirror still sees ordinary word-filter hits.
         banMenu.freeze.install();
@@ -555,16 +555,16 @@ public class EvictMapPlugin extends Plugin {
         // handed on to whatever the next filter would do with it.
         wordFilter.install();
 
-        if (duelWorker) {
+        if (matchServer) {
             // The worker's session bookkeeping is published in status.properties
             // for the hub to credit, so match time counts as playtime.
-            duelWorkerReferee.setPlaytimeSource(
+            referee.setPlaytimeSource(
                     playtime::sessionPlaytimeSnapshot
             );
 
             // After the word filter: a blocked message must be gone before
             // the ranked routing can deliver it to the spectators.
-            duelChat.installChatFilter();
+            matchChat.installChatFilter();
         } else {
             // A finished ranked match must show up on the Discord ladder now,
             // not whenever its slow refresh comes round.
@@ -578,10 +578,10 @@ public class EvictMapPlugin extends Plugin {
         // The round's parts that are built first meet the later ones here.
         coreCapture.setElimination(elimination);
         coreCapture.setRoundEnd(roundEnd);
-        teamManager.setElimination(elimination);
-        elimination.setInviteManager(inviteManager);
+        teams.setElimination(elimination);
+        elimination.setInvites(invites);
         elimination.setRoundEnd(roundEnd);
-        elimination.setDuelMode(duelWorker);
+        elimination.setInMatch(matchServer);
     }
 
     @Override
@@ -590,14 +590,14 @@ public class EvictMapPlugin extends Plugin {
 
         // No locked account in any /play picker (an invite is a
         // menu, which the lock's command gate cannot refuse).
-        matchmaking.excludeFromPickers(player -> playerLock.isLocked(player.uuid()) || warnings.busy(player));
-        Extinction.commands.Player.register(handler, matchmaking, spectateMenu, roundEnd, roundTime, history, playerStats, leaderboard, fullAssault, inviteManager, trainingRestart);
+        playMenu.excludeFromPickers(player -> playerLock.isLocked(player.uuid()) || warnings.busy(player));
+        Extinction.commands.Player.register(handler, playMenu, spectateMenu, roundEnd, roundTime, historyMenu, playerStats, leaderboard, fullAssault, invites, trainingRestart);
 
         // On a duel worker, replace vanilla /t so a ranked match can invert it
         // for casting admins. The hub keeps vanilla /t untouched. Registering
         // last wins: CommandHandler.register replaces any earlier command.
-        if (duelWorker) {
-            duelChat.registerTeamChatCommand(handler);
+        if (matchServer) {
+            matchChat.registerTeamChatCommand(handler);
         }
     }
 
@@ -605,13 +605,13 @@ public class EvictMapPlugin extends Plugin {
     public void registerServerCommands(CommandHandler handler) {
         Console.register(
                 handler,
-                runtime,
-                terrainGenerator,
+                seeds,
+                mapGenerator,
                 // oregen gen regenerates the live map in place with no fresh snapshot,
                 // so connected clients only see the new terrain via the per-tile sync.
                 seed -> generate(seed, true),
-                duelWorker ? null : chatLogReporter,
-                matches, roundTime, teamManager, playerStats, restart, duelWorker ? null : banLog, duelWorker ? null : discordStatus, duelWorker ? null : playerLock, duelWorker ? null : bans, storedPlayers, duelWorker ? null : discordModCommands, duelWorker ? null : vpnScan, mutes, warnings
+                matchServer ? null : chatLogReporter,
+                matches, roundTime, teams, playerStats, restart, matchServer ? null : banLog, matchServer ? null : discordStatus, matchServer ? null : playerLock, matchServer ? null : bans, storedPlayers, matchServer ? null : discordCommands, matchServer ? null : vpnScan, mutes, warnings
         );
     }
 
@@ -624,29 +624,29 @@ public class EvictMapPlugin extends Plugin {
      *                      (duel restart, oregen gen) where no fresh snapshot is sent.
      */
     private void generate(long seed, boolean syncToClients) {
-        EvictTerrainGenerator.GeneratedRound round =
-                terrainGenerator.generate(seed, syncToClients);
+        MapGenerator.GeneratedRound round =
+                mapGenerator.generate(seed, syncToClients);
 
-        terrainGenerator.refreshWorldIndexes();
+        mapGenerator.refreshWorldIndexes();
 
-        hexGrid.beginRound(round.slots(), round.filledSlots());
+        hexes.beginRound(round.slots(), round.filledSlots());
         elimination.beginRound();
         roundTime.startRound();
-        teamManager.beginRound(seed);
+        teams.beginRound(seed);
         playtime.beginRound();
         attrition.beginRound();
         fullAssault.beginRound();
-        inviteManager.beginRound();
+        invites.beginRound();
         roundEnd.beginRound();
         roundTime.beginRound();
         extinctionWave.beginRound();
-        teamManager.assignConnectedPlayersAndRecordStats();
+        teams.scanConnectedPlayers();
 
-        runtime.lastSeed = seed;
+        seeds.lastSeed = seed;
 
         // Hub only: one line in the chat mirror per round. A worker's match
         // is framed by the hub's start/end embeds instead.
-        if (!duelWorker) {
+        if (!matchServer) {
             chatLogReporter.hubLine(
                     "🌍 A new round has started (seed " + seed + ")."
             );
@@ -660,7 +660,7 @@ public class EvictMapPlugin extends Plugin {
                 round.normalHexes(),
                 round.repairedConnectivityEdges(),
                 round.resources().compact(),
-                teamManager.compactStatus()
+                teams.compactStatus()
         );
     }
 
@@ -669,17 +669,17 @@ public class EvictMapPlugin extends Plugin {
      * next-round reset on the hub.
      */
     private void handleVictory(Team winner) {
-        if (duelWorker) {
-            duelWorkerReferee.handleVictory(winner);
+        if (matchServer) {
+            referee.handleVictory(winner);
             return;
         }
 
-        roundEnd.handleRoundVictory(winner, runtime, chatLogReporter, restart);
+        roundEnd.handleRoundVictory(winner, seeds, chatLogReporter, restart);
     }
 
     /** On the hub, a locked account - or one still waiting for its verdict - stays on Fallen. */
     private boolean isLockedOrHeld(Player player) {
-        return !duelWorker
+        return !matchServer
                 && player != null
                 && (playerLock.isLocked(player.uuid()) || lockGate.isHeld(player.uuid()));
     }
@@ -687,10 +687,10 @@ public class EvictMapPlugin extends Plugin {
     /**
      * On a duel worker, anyone who is not one of the two duelists is a viewer.
      */
-    private boolean isDuelSpectator(Player player) {
-        return duelWorker
+    private boolean isMatchSpectator(Player player) {
+        return matchServer
                 && player != null
-                && !duelWorkerReferee.isParticipant(player.uuid());
+                && !referee.isParticipant(player.uuid());
     }
 
     // Runs one player-event handler isolated: a throwing listener would otherwise silently skip

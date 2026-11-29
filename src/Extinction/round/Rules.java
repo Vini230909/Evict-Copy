@@ -2,7 +2,7 @@
 package Extinction.round;
 
 import Extinction.matches.MatchMode;
-import Extinction.round.TeamManager;
+import Extinction.round.Teams;
 
 import arc.struct.ObjectMap;
 import arc.util.Log;
@@ -82,7 +82,7 @@ public final class Rules {
             Vars.state.rules.teams.get(team).infiniteResources = isGodMode;
         }
 
-        Vars.state.rules.defaultTeam = TeamManager.FALLEN_TEAM;
+        Vars.state.rules.defaultTeam = Teams.FALLEN_TEAM;
         Vars.state.rules.loadout.clear();
     }
 

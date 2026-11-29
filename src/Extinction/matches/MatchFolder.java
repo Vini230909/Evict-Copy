@@ -27,7 +27,7 @@ import mindustry.net.Administration;
 import mindustry.world.Block;
 import mindustry.gen.Player;
 
-public final class WorkerFolder {
+public final class MatchFolder {
 
     // Worker folders share one base folder and are named by port: duel-workers/duel-<port>.
     private static final String WORKER_DIR_PREFIX = "duel-";
@@ -38,7 +38,7 @@ public final class WorkerFolder {
     private static final long READINESS_POLL_MILLIS = 500L;
     private static final int READINESS_CONNECT_TIMEOUT_MILLIS = 1_000;
 
-    private WorkerFolder() {
+    private MatchFolder() {
     }
 
     public static File dir(int port) {
@@ -338,7 +338,7 @@ public final class WorkerFolder {
 
     /**
      * Worker-side admin recognition. A spawned duel worker has no access to the
-     * hub's own admin list, so {@link WorkerFolder} writes the hub admins into
+     * hub's own admin list, so {@link MatchFolder} writes the hub admins into
      * the worker's config at spawn and this reads them back: a hub admin joining a
      * match server keeps their powers there.
      * The hub is the only writer; a worker only reads. On the hub the set stays

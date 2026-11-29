@@ -2,12 +2,12 @@
 package Extinction.map;
 
 import Extinction.Config;
-import Extinction.map.ResourceGenerator.Candidate;
-import Extinction.map.ResourceGenerator.CorrectionCounter;
-import Extinction.map.ResourceGenerator.HexCenter;
-import Extinction.map.ResourceGenerator.NoisePreset;
-import Extinction.map.ResourceGenerator.TilePoint;
-import Extinction.round.HexGrid;
+import Extinction.map.Resources.Candidate;
+import Extinction.map.Resources.CorrectionCounter;
+import Extinction.map.Resources.HexCenter;
+import Extinction.map.Resources.NoisePreset;
+import Extinction.map.Resources.TilePoint;
+import Extinction.round.Hexes;
 
 import mindustry.Vars;
 import mindustry.content.Blocks;
@@ -27,7 +27,7 @@ final class Ores {
     // ---------------------------------------------------------------------
 
     // Ore may generate anywhere inside the playable hex circle.
-    private static final int ORE_MAX_RADIUS = HexGrid.HEX_RADIUS;
+    private static final int ORE_MAX_RADIUS = Hexes.HEX_RADIUS;
     private static final int ORE_MAX_RADIUS_SQUARED =
             ORE_MAX_RADIUS * ORE_MAX_RADIUS;
 
@@ -138,7 +138,7 @@ final class Ores {
                     continue;
                 }
 
-                if (ResourceGenerator.passesThreshold(seed, preset, x, y)) {
+                if (Resources.passesThreshold(seed, preset, x, y)) {
                     tile.setOverlay(preset.block());
                 }
             }
@@ -186,7 +186,7 @@ final class Ores {
 
                 int targetSize = Math.max(
                         MIN_ORE_TILES_PER_HEX - existingTiles,
-                        ResourceGenerator.inclusiveRandom(
+                        Resources.inclusiveRandom(
                                 random,
                                 ORE_FALLBACK_MIN_SIZE,
                                 ORE_FALLBACK_MAX_SIZE
@@ -272,7 +272,7 @@ final class Ores {
                     continue;
                 }
 
-                float noise = ResourceGenerator.sample(seed, preset, x, y);
+                float noise = Resources.sample(seed, preset, x, y);
 
                 if (noise > bestNoise) {
                     bestNoise = noise;
@@ -292,11 +292,11 @@ final class Ores {
             int targetSize,
             @SuppressWarnings("SameParameterValue") int localRadius
     ) {
-        PriorityQueue<Candidate> queue = ResourceGenerator.candidateQueue();
+        PriorityQueue<Candidate> queue = Resources.candidateQueue();
         Set<TilePoint> queued = new HashSet<>();
         Set<TilePoint> placed = new HashSet<>();
 
-        queue.add(ResourceGenerator.candidate(seed, preset, start));
+        queue.add(Resources.candidate(seed, preset, start));
         queued.add(start);
 
         while (!queue.isEmpty() && placed.size() < targetSize) {
@@ -304,7 +304,7 @@ final class Ores {
 
             if (
                     placed.contains(point)
-                            || !ResourceGenerator.insideLocalRadius(point, start, localRadius)
+                            || !Resources.insideLocalRadius(point, start, localRadius)
             ) {
                 continue;
             }
@@ -323,7 +323,7 @@ final class Ores {
             tile.setOverlay(preset.block());
             placed.add(point);
 
-            ResourceGenerator.enqueueNeighbours(seed, preset, point, queue, queued);
+            Resources.enqueueNeighbours(seed, preset, point, queue, queued);
         }
 
         return placed.size();
@@ -357,7 +357,7 @@ final class Ores {
             int y,
             HexCenter center
     ) {
-        int distanceSquared = ResourceGenerator.squaredDistance(x, y, center.x(), center.y());
+        int distanceSquared = Resources.squaredDistance(x, y, center.x(), center.y());
 
         return distanceSquared >= ORE_CORE_SAFE_RADIUS_SQUARED
                 && distanceSquared <= GUARANTEE_ORE_RADIUS_SQUARED;
@@ -371,7 +371,7 @@ final class Ores {
         int closest = Integer.MAX_VALUE;
 
         for (HexCenter center : centers) {
-            int distanceSquared = ResourceGenerator.squaredDistance(x, y, center.x(), center.y());
+            int distanceSquared = Resources.squaredDistance(x, y, center.x(), center.y());
 
             if (distanceSquared < closest) {
                 closest = distanceSquared;

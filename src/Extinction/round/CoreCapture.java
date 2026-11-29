@@ -2,8 +2,8 @@ package Extinction.round;
 
 import Extinction.round.CoreCapture.CoreMarkerFloor;
 
-import Extinction.round.HexGrid;
-import Extinction.round.HexGrid.HexSlot;
+import Extinction.round.Hexes;
+import Extinction.round.Hexes.HexSlot;
 
 import arc.util.Log;
 import arc.util.Time;
@@ -42,8 +42,8 @@ import java.util.Map;
  * Every step does its own visible work and then schedules the next one at the
  * very end - no method just calls another. captureStepValid() is the single
  * shared "is this still the live capture?" guard.
- * This class only asks TeamManager for shared round/team state (slots, victory,
- * elimination) through a handful of clearly named calls. TeamManager calls back
+ * This class only asks Teams for shared round/team state (slots, victory,
+ * elimination) through a handful of clearly named calls. Teams calls back
  * for a few things it reuses elsewhere: placeCore() (surrender restores Fallen
  * cores), clearBuildingsInHex() (a new start hex is wiped first) and
  * explodeCore() (a surrendered team's hexes ripple out on /die).
@@ -86,7 +86,7 @@ public final class CoreCapture {
     private static final float REPLACEMENT_RETRY_DELAY_TICKS = 60f;
 
     private final RoundTime roundTime;
-    private final HexGrid hexGrid;
+    private final Hexes hexes;
     private Elimination elimination;
     private RoundEnd roundEnd;
     boolean suppressCoreChangeEvents = false;
@@ -95,9 +95,9 @@ public final class CoreCapture {
     private final HashMap<Integer, CoreBlock.CoreBuild> prechanged =
             new HashMap<>();
 
-    public CoreCapture(RoundTime roundTime, HexGrid hexGrid) {
+    public CoreCapture(RoundTime roundTime, Hexes hexes) {
         this.roundTime = roundTime;
-        this.hexGrid = hexGrid;
+        this.hexes = hexes;
     }
 
     public void setElimination(Elimination elimination) {
@@ -153,7 +153,7 @@ public final class CoreCapture {
         // Find the hex by the core's footprint, not its origin tile: the 4x4
         // Foundation anchors one tile off-center, so a plain tile match would
         // miss an upgraded core. A core covering no hex center is ignored.
-        HexSlot hex = hexGrid.slotForCore(core);
+        HexSlot hex = hexes.slotForCore(core);
         if (hex == null) {
             return;
         }
@@ -200,7 +200,7 @@ public final class CoreCapture {
         c.hex.pendingCaptureTeamId = c.attacker.id;
 
         if (c.attacker != c.defender) {
-            hexGrid.updateMaximumOwnedHexes(c.attacker.id);
+            hexes.updateMaximumOwnedHexes(c.attacker.id);
         }
 
         Log.info(
@@ -233,7 +233,7 @@ public final class CoreCapture {
         // Ownership is already the attacker's now, so elimination and victory
         // are decided HERE and must not wait the 5 seconds for the shard.
         if (c.attacker != c.defender) {
-            elimination.announceEliminationIfNeeded(c.defender, c.attacker);
+            elimination.eliminateIfOut(c.defender, c.attacker);
         }
 
         roundEnd.checkVictory();
@@ -346,7 +346,7 @@ public final class CoreCapture {
 
     /**
      * Removes every player-built structure inside a hex. Used by the capture
-     * cleanup passes and by TeamManager when a new personal team is dropped onto
+     * cleanup passes and by Teams when a new personal team is dropped onto
      * a Fallen hex, so anything raised there is wiped before the start schematic
      * and its core land.
      */

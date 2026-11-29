@@ -26,7 +26,7 @@ import java.util.Set;
  * - every normal hex receives at least a few tiles of each ore
  * - missing ores are repaired at local noise maxima, not stamped evenly
  */
-final class ResourceGenerator {
+final class Resources {
 
     // ---------------------------------------------------------------------
     // Independent seed stream
@@ -40,7 +40,7 @@ final class ResourceGenerator {
             {-1, 1}, {0, 1}, {1, 1}
     };
 
-    private ResourceGenerator() {
+    private Resources() {
     }
 
     static Summary generate(

@@ -60,7 +60,7 @@ public final class ModerationDiscordTest {
             }
         };
         List<String> calls = new ArrayList<>();
-        DiscordModeration discord = new DiscordModeration(
+        DiscordCommands discord = new DiscordCommands(
                 (target, actor, reason) -> { throw new AssertionError("mute dispatched as ban"); },
                 (target, actor) -> { throw new AssertionError("mute dispatched as unban"); },
                 (target, actor) -> { throw new AssertionError("mute dispatched as free"); },
@@ -115,11 +115,11 @@ public final class ModerationDiscordTest {
                 + "\",\"user\":{\"global_name\":\"Mod **Name**\",\"username\":\"mod\"}}}");
     }
 
-    static void run(DiscordModeration discord, Jval payload) throws Exception {
-        Class<?> interaction = Class.forName("Extinction.discord.DiscordModeration$Interaction");
+    static void run(DiscordCommands discord, Jval payload) throws Exception {
+        Class<?> interaction = Class.forName("Extinction.discord.DiscordCommands$Interaction");
         Method parse = interaction.getDeclaredMethod("parse", Jval.class);
         parse.setAccessible(true);
-        Method run = DiscordModeration.class.getDeclaredMethod("run", interaction);
+        Method run = DiscordCommands.class.getDeclaredMethod("run", interaction);
         run.setAccessible(true);
         run.invoke(discord, parse.invoke(null, payload));
     }

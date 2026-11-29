@@ -25,16 +25,16 @@ hub: event TileChangeEvent: mindustry.core.World mindustry.ai.BlockIndexer mindu
 hub: event TilePreChangeEvent: mindustry.ai.BlockIndexer mindustry.ai.Pathfinder mindustry.game.FogControl plugin
 hub: event WorldLoadEvent: mindustry.core.World mindustry.async.AsyncCore mindustry.ai.WaveSpawner mindustry.ai.BlockIndexer mindustry.ai.Pathfinder mindustry.ai.ControlPathfinder mindustry.game.FogControl mindustry.core.Logic mindustry.server.ServerControl plugin
 hub: event trigger update: 4 listeners
-hub: parts in the order they are built: runtime playerDb playtime storedPlayers leaderboard matchHistory adminSync roundTime hexGrid coreCapture teamManager elimination duelWorkerReferee duelChat attrition inviteManager roundEnd extinctionWave fullAssault trainingRestart chatLogReporter chatLogFile chatLogCapture matches metrics matchmaking spectateMenu history banMenu terrainGenerator restart discordStatus banLog mutes warnings playerStats vpnScan playerLock lockGate freeMenu banScreen bans evasion remoteBan discordModCommands workerBans wordFilter
-hub: menu number matchmaking.challenges.selectionMenuId = 0
-hub: menu number matchmaking.challenges.challengeMenuId = 1
-hub: menu number matchmaking.drafts.pickMenuId = 2
-hub: menu number matchmaking.drafts.inviteMenuId = 3
-hub: menu number matchmaking.modeMenuId = 4
-hub: menu number matchmaking.teamCountMenuId = 5
+hub: parts in the order they are built: seeds playerDb playtime storedPlayers leaderboard matchHistory adminSync roundTime hexes coreCapture teams elimination referee matchChat attrition invites roundEnd extinctionWave fullAssault trainingRestart chatLogReporter chatLogFile chatLogCapture matches metrics playMenu spectateMenu historyMenu banMenu mapGenerator restart discordStatus banLog mutes warnings playerStats vpnScan playerLock lockGate freeMenu banScreen bans evasion remoteBan discordCommands workerBans wordFilter
+hub: menu number playMenu.challenges.selectionMenuId = 0
+hub: menu number playMenu.challenges.challengeMenuId = 1
+hub: menu number playMenu.drafts.pickMenuId = 2
+hub: menu number playMenu.drafts.inviteMenuId = 3
+hub: menu number playMenu.modeMenuId = 4
+hub: menu number playMenu.teamCountMenuId = 5
 hub: menu number spectateMenu.viewMenuId = 6
-hub: menu number history.pickerMenuId = 7
-hub: menu number history.historyMenuId = 8
+hub: menu number historyMenu.pickerMenuId = 7
+hub: menu number historyMenu.historyMenuId = 8
 hub: menu number banMenu.pickerMenuId = 9
 hub: menu number banMenu.reasonInputId = 0
 hub: menu number mutes.pickerId = 10
@@ -63,16 +63,16 @@ match server: event TileChangeEvent: mindustry.core.World mindustry.ai.BlockInde
 match server: event TilePreChangeEvent: mindustry.ai.BlockIndexer mindustry.ai.Pathfinder mindustry.game.FogControl plugin
 match server: event WorldLoadEvent: mindustry.core.World mindustry.async.AsyncCore mindustry.ai.WaveSpawner mindustry.ai.BlockIndexer mindustry.ai.Pathfinder mindustry.ai.ControlPathfinder mindustry.game.FogControl mindustry.core.Logic mindustry.server.ServerControl plugin
 match server: event trigger update: 4 listeners
-match server: parts in the order they are built: runtime playerDb playtime storedPlayers leaderboard matchHistory adminSync roundTime hexGrid coreCapture teamManager elimination duelWorkerReferee duelChat attrition inviteManager roundEnd extinctionWave fullAssault trainingRestart chatLogReporter chatLogFile chatLogCapture matches metrics matchmaking spectateMenu history banMenu terrainGenerator restart discordStatus banLog mutes warnings playerStats vpnScan playerLock lockGate freeMenu banScreen bans evasion remoteBan discordModCommands workerBans wordFilter
-match server: menu number matchmaking.challenges.selectionMenuId = 0
-match server: menu number matchmaking.challenges.challengeMenuId = 1
-match server: menu number matchmaking.drafts.pickMenuId = 2
-match server: menu number matchmaking.drafts.inviteMenuId = 3
-match server: menu number matchmaking.modeMenuId = 4
-match server: menu number matchmaking.teamCountMenuId = 5
+match server: parts in the order they are built: seeds playerDb playtime storedPlayers leaderboard matchHistory adminSync roundTime hexes coreCapture teams elimination referee matchChat attrition invites roundEnd extinctionWave fullAssault trainingRestart chatLogReporter chatLogFile chatLogCapture matches metrics playMenu spectateMenu historyMenu banMenu mapGenerator restart discordStatus banLog mutes warnings playerStats vpnScan playerLock lockGate freeMenu banScreen bans evasion remoteBan discordCommands workerBans wordFilter
+match server: menu number playMenu.challenges.selectionMenuId = 0
+match server: menu number playMenu.challenges.challengeMenuId = 1
+match server: menu number playMenu.drafts.pickMenuId = 2
+match server: menu number playMenu.drafts.inviteMenuId = 3
+match server: menu number playMenu.modeMenuId = 4
+match server: menu number playMenu.teamCountMenuId = 5
 match server: menu number spectateMenu.viewMenuId = 6
-match server: menu number history.pickerMenuId = 7
-match server: menu number history.historyMenuId = 8
+match server: menu number historyMenu.pickerMenuId = 7
+match server: menu number historyMenu.historyMenuId = 8
 match server: menu number banMenu.pickerMenuId = 9
 match server: menu number banMenu.reasonInputId = 0
 match server: menu number mutes.pickerId = 10

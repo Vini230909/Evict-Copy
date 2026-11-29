@@ -2,8 +2,8 @@
 package Extinction.map;
 
 import Extinction.Config;
-import Extinction.round.HexGrid;
-import Extinction.round.HexGrid.HexSlot;
+import Extinction.round.Hexes;
+import Extinction.round.Hexes.HexSlot;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -23,11 +23,11 @@ final class Layout {
     // Geometry measured from the editor reference map
     // ---------------------------------------------------------------------
 
-    static final int SHORT_ROW_COLS = HexGrid.SHORT_ROW_COLS;
-    static final int LONG_ROW_COLS = HexGrid.LONG_ROW_COLS;
-    static final int ROWS = HexGrid.ROWS;
+    static final int SHORT_ROW_COLS = Hexes.SHORT_ROW_COLS;
+    static final int LONG_ROW_COLS = Hexes.LONG_ROW_COLS;
+    static final int ROWS = Hexes.ROWS;
 
-    static final int OUTER_RADIUS = HexGrid.HEX_RADIUS;
+    static final int OUTER_RADIUS = Hexes.HEX_RADIUS;
 
     // Important: "75 tiles from center to center" was counted inclusively
     // in the editor. Tile coordinates differ by 74. Using 75 puts the
@@ -134,7 +134,7 @@ final class Layout {
      * never take part in ownership or victory; the round system uses them only
      * so a unit sitting over a wall hex is recognised as inside that hex rather
      * than snapped to a possibly-non-adjacent normal hex (see
-     * {@code TeamManager.locationHexes}). {@code protectedSides} is irrelevant
+     * {@code Teams.locationHexes}). {@code protectedSides} is irrelevant
      * here, so it is left 0.
      */
     List<HexSlot> filledHexSlots(

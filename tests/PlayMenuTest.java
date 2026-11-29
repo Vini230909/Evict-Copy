@@ -50,11 +50,11 @@ public final class PlayMenuTest {
         // Reserve real slots, but never execute the background task that launches a server.
         field(Matches.class, "spawnExecutor").set(matches, new DeferredExecutor());
         workers = workerSlots(matches);
-        testMenus(new Matchmaking(matches));
+        testMenus(new PlayMenu(matches));
         System.out.println("PASS: " + checks + " /play checks");
     }
 
-    private static void testMenus(Matchmaking mm) throws Exception {
+    private static void testMenus(PlayMenu mm) throws Exception {
         TestPlayer a = new TestPlayer("Alice"), b = new TestPlayer("Bob");
         TestPlayer c = new TestPlayer("Carol"), d = new TestPlayer("Dave");
         CommandHandler commands = new CommandHandler("/");

@@ -36,7 +36,7 @@ public final class Mutes {
     private record Target(String uuid, String name) { }
     private record Picker(boolean muted, List<Target> targets) { }
     private final boolean hub;
-    private final StoredPlayers data;
+    private final StoredPlayers storedPlayers;
     private final BanLog banLog;
     private final MuteFiles files;
     private final Map<String, String> muted = new LinkedHashMap<>();
@@ -46,13 +46,13 @@ public final class Mutes {
     private boolean installed;
     private long lastSync;
 
-    public Mutes(boolean hub, StoredPlayers data, BanLog banLog) {
-        this(hub, data, banLog, Path.of(hub ? "config" : "../../config"));
+    public Mutes(boolean hub, StoredPlayers storedPlayers, BanLog banLog) {
+        this(hub, storedPlayers, banLog, Path.of(hub ? "config" : "../../config"));
     }
 
-    Mutes(boolean hub, StoredPlayers data, BanLog banLog, Path config) {
+    Mutes(boolean hub, StoredPlayers storedPlayers, BanLog banLog, Path config) {
         this.hub = hub;
-        this.data = data;
+        this.storedPlayers = storedPlayers;
         this.banLog = banLog;
         files = new MuteFiles(config);
         pickerId = Menus.registerMenu(this::picked);
@@ -230,7 +230,7 @@ public final class Mutes {
             result.accept(List.of(new Target(query, nameOf(query))));
             return;
         }
-        if (data != null) data.searchPlayerInfo(query, matches -> {
+        if (storedPlayers != null) storedPlayers.searchPlayerInfo(query, matches -> {
             if (!matches.isEmpty()) result.accept(matches.stream().map(info -> new Target(info.uuid(), info.lastName())).toList());
             else result.accept(matchLocal(query, online));
         });

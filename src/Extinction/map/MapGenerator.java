@@ -3,8 +3,8 @@ package Extinction.map;
 import Extinction.map.Layout.Cell;
 import Extinction.map.Layout.Point;
 import Extinction.round.CoreCapture.CoreMarkerFloor;
-import Extinction.round.TeamManager;
-import Extinction.round.HexGrid.HexSlot;
+import Extinction.round.Teams;
+import Extinction.round.Hexes.HexSlot;
 
 import Extinction.Config;
 
@@ -28,7 +28,7 @@ import java.util.Map;
  * This class owns geometry, wall templates, resources and neutral core
  * placement. It deliberately does not manage players, captures or round resets.
  */
-public final class EvictTerrainGenerator {
+public final class MapGenerator {
 
     public boolean refreshingWorldIndexes = false;
 
@@ -86,8 +86,8 @@ public final class EvictTerrainGenerator {
 
         applyTerrainToWorld(walls);
 
-        ResourceGenerator.Summary resourceSummary =
-                ResourceGenerator.generate(
+        Resources.Summary resourceSummary =
+                Resources.generate(
                         seed,
                         resourceCenters(centers, layout.normalCells)
                 );
@@ -165,7 +165,7 @@ public final class EvictTerrainGenerator {
 
         Log.info(
                 "[EvictMapGenerator] resources: @",
-                ResourceGenerator.presetDescription()
+                Resources.presetDescription()
         );
 
         Log.info(
@@ -180,7 +180,7 @@ public final class EvictTerrainGenerator {
             int normalHexes,
             int filledHexes,
             int repairedConnectivityEdges,
-            ResourceGenerator.Summary resources
+            Resources.Summary resources
     ) {
     }
 
@@ -279,15 +279,15 @@ public final class EvictTerrainGenerator {
         return block.size <= 1 || tile.isCenter();
     }
 
-    private List<ResourceGenerator.HexCenter> resourceCenters(
+    private List<Resources.HexCenter> resourceCenters(
             Map<Cell, Point> centers,
             List<Cell> normalCells
     ) {
-        List<ResourceGenerator.HexCenter> result = new ArrayList<>();
+        List<Resources.HexCenter> result = new ArrayList<>();
 
         for (Cell cell : normalCells) {
             Point center = centers.get(cell);
-            result.add(new ResourceGenerator.HexCenter(center.x(), center.y()));
+            result.add(new Resources.HexCenter(center.x(), center.y()));
         }
 
         return result;
@@ -314,7 +314,7 @@ public final class EvictTerrainGenerator {
             }
 
             CoreMarkerFloor.place(center.x(), center.y());
-            tile.setBlock(Blocks.coreNucleus, TeamManager.FALLEN_TEAM);
+            tile.setBlock(Blocks.coreNucleus, Teams.FALLEN_TEAM);
         }
     }
 

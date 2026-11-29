@@ -1,7 +1,7 @@
 {
   "name": "EvictMapGenerator",
   "author": "Vini2309",
-  "main": "Extinction.EvictMapPlugin",
+  "main": "Extinction.ExtinctionPlugin",
   "description": "Server-side Evict-style Mindustry PvP plugin with procedural hex maps, captures, claims, split persistent attrition, Extinction and async SQLite player statistics.",
   "version": "1.15.32",
   "minGameVersion": "157.4"

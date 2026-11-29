@@ -27,14 +27,14 @@ public final class Attrition {
     private static final Map<UnitType, Integer> UNIT_TIERS = new HashMap<>();
 
     private final RoundTime roundTime;
-    private final HexGrid hexGrid;
+    private final Hexes hexes;
 
     // Ticks since the last range attrition.
     private float rangeTimer = 0f;
 
-    public Attrition(RoundTime roundTime, HexGrid hexGrid) {
+    public Attrition(RoundTime roundTime, Hexes hexes) {
         this.roundTime = roundTime;
-        this.hexGrid = hexGrid;
+        this.hexes = hexes;
     }
 
     public void beginRound() {
@@ -53,7 +53,7 @@ public final class Attrition {
         rangeTimer %= RANGE_INTERVAL_TICKS;
 
         killMatching(
-                unit -> !hexGrid.isWithinOneHexOfOwnedCore(unit),
+                unit -> !hexes.isWithinOneHexOfOwnedCore(unit),
                 unit -> Config.attritionRangePercent / 100d
         );
     }

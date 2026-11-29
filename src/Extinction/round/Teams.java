@@ -4,9 +4,9 @@ import Extinction.round.StartLoadout;
 
 import Extinction.players.Players.PlayerNames;
 
-import Extinction.round.HexGrid;
-import Extinction.round.HexGrid.HexSlot;
-import Extinction.map.EvictRuntimeState;
+import Extinction.round.Hexes;
+import Extinction.round.Hexes.HexSlot;
+import Extinction.map.Seeds;
 
 import arc.graphics.Color;
 import arc.util.Log;
@@ -54,7 +54,7 @@ import java.util.function.Predicate;
  * - Fallen can win only after at least one personal start core was assigned
  * - one guarded automatic random-seed round reset
  */
-public final class TeamManager {
+public final class Teams {
 
     static final int FALLEN_TEAM_ID = 14;
     public static final Team FALLEN_TEAM = Team.get(FALLEN_TEAM_ID);
@@ -75,7 +75,7 @@ public final class TeamManager {
      * before everyone got a start, leaving late joiners stuck on Fallen. One
      * less hex between starts (still never adjacent) fits more players.
      */
-    private static final int FFA_DUEL_MINIMUM_START_DISTANCE = 2;
+    private static final int FFA_MINIMUM_START_DISTANCE = 2;
 
     private static final long TEAM_RANDOM_XOR = 0x5445414d2d455649L;
     private static final float CONNECTED_PLAYER_SCAN_INITIAL_DELAY_TICKS = 1f;
@@ -89,7 +89,7 @@ public final class TeamManager {
     private final Set<Integer> usedPersonalTeamIds = new HashSet<>();
 
     private final RoundTime roundTime;
-    private final HexGrid hexGrid;
+    private final Hexes hexes;
     private final CoreCapture coreCapture;
     private Elimination elimination;
 
@@ -100,7 +100,7 @@ public final class TeamManager {
      * Minimum allowed graph distance between two claimed start hexes for the
      * current round. {@link #DEFAULT_MINIMUM_START_DISTANCE} everywhere
      * except a duel-worker FFA, which relaxes it to
-     * {@link #FFA_DUEL_MINIMUM_START_DISTANCE}.
+     * {@link #FFA_MINIMUM_START_DISTANCE}.
      */
     private int minimumStartDistance = DEFAULT_MINIMUM_START_DISTANCE;
 
@@ -112,22 +112,22 @@ public final class TeamManager {
     private Function<String, List<String>> teammateUuidsResolver;
 
     // The scan for connected players: generation's switch, and whom it leaves out - the plugin decides that by role.
-    private final EvictRuntimeState runtime;
+    private final Seeds seeds;
     private final Predicate<Player> scanSpectator;
     private final Predicate<Player> scanLocked;
     private long connectedPlayerScanSerial = 0L;
 
-    public TeamManager(
-            EvictRuntimeState runtime,
+    public Teams(
+            Seeds seeds,
             RoundTime roundTime,
-            HexGrid hexGrid,
+            Hexes hexes,
             CoreCapture coreCapture,
             Predicate<Player> scanSpectator,
             Predicate<Player> scanLocked
     ) {
-        this.runtime = runtime;
+        this.seeds = seeds;
         this.roundTime = roundTime;
-        this.hexGrid = hexGrid;
+        this.hexes = hexes;
         this.coreCapture = coreCapture;
         this.scanSpectator = scanSpectator;
         this.scanLocked = scanLocked;
@@ -142,9 +142,9 @@ public final class TeamManager {
      * one hex so more players can claim a safe start before the map runs out
      * of hexes far enough from everyone else already playing.
      */
-    public void setDuelFfaReducedStartDistance(boolean reduced) {
+    public void setMatchFfaReducedStartDistance(boolean reduced) {
         this.minimumStartDistance = reduced
-                ? FFA_DUEL_MINIMUM_START_DISTANCE
+                ? FFA_MINIMUM_START_DISTANCE
                 : DEFAULT_MINIMUM_START_DISTANCE;
     }
 
@@ -167,7 +167,7 @@ public final class TeamManager {
         Log.info(
                 "[EvictMapGenerator] Team round initialized. Fallen team=#@, neutralHexes=@, allowedPersonalTeams=#@..#@ except #@.",
                 FALLEN_TEAM_ID,
-                hexGrid.slots.size(),
+                hexes.slots.size(),
                 FIRST_PERSONAL_TEAM_ID,
                 LAST_PERSONAL_TEAM_ID,
                 FALLEN_TEAM_ID
@@ -197,14 +197,14 @@ public final class TeamManager {
                 delayTicks,
                 () -> {
                     if (
-                            !runtime.autoGenerate
+                            !seeds.autoGenerate
                                     || scanSerial != connectedPlayerScanSerial
                                     || attemptsRemaining <= 0
                     ) {
                         return;
                     }
 
-                    assignConnectedPlayersAndRecordStats();
+                    scanConnectedPlayers();
 
                     if (attemptsRemaining > 1) {
                         scheduleConnectedPlayerAssignmentScan(
@@ -217,7 +217,7 @@ public final class TeamManager {
         );
     }
 
-    public void assignConnectedPlayersAndRecordStats() {
+    public void scanConnectedPlayers() {
         roundTime.rememberConnectedPlayers();
         assignConnectedPlayers(scanSpectator, scanLocked);
     }
@@ -473,7 +473,7 @@ public final class TeamManager {
     public void logStatus() {
         Log.info("[EvictMapGenerator] Team assignment status: @", compactStatus());
 
-        for (HexSlot slot : hexGrid.slots) {
+        for (HexSlot slot : hexes.slots) {
             if (slot.ownerTeamId != FALLEN_TEAM_ID) {
                 Log.info(
                         "[EvictMapGenerator] claimed hex (@,@) -> team #@, protectionScore=@",
@@ -491,7 +491,7 @@ public final class TeamManager {
         int neutral = 0;
         int capturing = 0;
 
-        for (HexSlot slot : hexGrid.slots) {
+        for (HexSlot slot : hexes.slots) {
             if (slot.capturing) {
                 capturing++;
             } else if (slot.ownerTeamId == FALLEN_TEAM_ID) {
@@ -513,7 +513,7 @@ public final class TeamManager {
     private HexSlot chooseSafeStartHex() {
         List<HexSlot> candidates = new ArrayList<>();
 
-        for (HexSlot slot : hexGrid.slots) {
+        for (HexSlot slot : hexes.slots) {
             if (
                     !slot.extinct
                             && slot.ownerTeamId == FALLEN_TEAM_ID
@@ -550,9 +550,9 @@ public final class TeamManager {
     }
 
     private boolean farEnoughFromClaimedTeamHexes(HexSlot candidate) {
-        for (HexSlot occupied : hexGrid.slots) {
+        for (HexSlot occupied : hexes.slots) {
             if (
-                    hexGrid.effectiveOwnerTeamId(occupied) != FALLEN_TEAM_ID
+                    hexes.effectiveOwnerTeamId(occupied) != FALLEN_TEAM_ID
                             && HexGeometry.gridDistance(candidate, occupied)
                             < minimumStartDistance
             ) {
@@ -639,7 +639,7 @@ public final class TeamManager {
         }
 
         slot.ownerTeamId = personalTeam.id;
-        hexGrid.updateMaximumOwnedHexes(personalTeam.id);
+        hexes.updateMaximumOwnedHexes(personalTeam.id);
     }
 
     boolean isFallenPlayer(Player player) {

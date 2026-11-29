@@ -18,13 +18,13 @@ public final class FullAssault {
     private static final float INTERVAL_SECONDS = 5f;
 
     private final RoundTime roundTime;
-    private final HexGrid hexGrid;
+    private final Hexes hexes;
     private final Set<Integer> enabledTeamIds = new HashSet<>();
     private long lastPulseMillis = 0;
 
-    public FullAssault(RoundTime roundTime, HexGrid hexGrid) {
+    public FullAssault(RoundTime roundTime, Hexes hexes) {
         this.roundTime = roundTime;
-        this.hexGrid = hexGrid;
+        this.hexes = hexes;
     }
 
     public void beginRound() {
@@ -42,7 +42,7 @@ public final class FullAssault {
 
         if (enabledTeamIds.isEmpty()) return;
 
-        List<CoreBuild> coreSnapshot = hexGrid.snapshotSlotCores();
+        List<CoreBuild> coreSnapshot = hexes.snapshotSlotCores();
         Groups.unit.each(unit -> {
             if (enabledTeamIds.contains(unit.team.id)) {
                 attackWithUnit(unit, coreSnapshot);
@@ -75,7 +75,7 @@ public final class FullAssault {
         UnitCommand currentCommand = commandAI.currentCommand();
         if (currentCommand != UnitCommand.moveCommand) return;
 
-        CoreBuild targetCore = hexGrid.closestEnemyCore(unit, coreSnapshot);
+        CoreBuild targetCore = hexes.closestEnemyCore(unit, coreSnapshot);
         if (targetCore == null) return;
 
         commandAI.command(UnitCommand.moveCommand);

@@ -35,7 +35,7 @@ import java.util.Map;
  * and 429s are waited out: creating a dozen channels at once is exactly what
  * Discord rate-limits.
  */
-final class DiscordGuildSetup {
+final class ChatLogSetup {
 
     private static final String API = "https://discord.com/api/v10";
 
@@ -79,7 +79,7 @@ final class DiscordGuildSetup {
     private final String token;
     private final String guildId;
 
-    DiscordGuildSetup(HttpClient client, String token, String guildId) {
+    ChatLogSetup(HttpClient client, String token, String guildId) {
         this.client = client;
         this.token = token;
         this.guildId = guildId;

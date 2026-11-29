@@ -10,7 +10,7 @@ import java.util.function.LongConsumer;
 /**
  * The next seed, the last seed and the generation switch, and what console 'oregen' does with them.
  */
-public final class EvictRuntimeState {
+public final class Seeds {
 
     /**
      * Auto-generation defaults to on so a plain "host evict-map pvp" produces
@@ -44,7 +44,7 @@ public final class EvictRuntimeState {
     }
 
     // Console 'oregen gen [seed]': a new map on the running server, at once.
-    public void generateTerrain(String[] args, LongConsumer generate) {
+    public void generateNow(String[] args, LongConsumer generate) {
         Long seed = parseSeedOrRandom(args);
 
         if (seed == null) {
@@ -80,11 +80,11 @@ public final class EvictRuntimeState {
     }
 
     // Console 'oregen': the generator's status.
-    public void showStatus(EvictTerrainGenerator terrain) {
+    public void showStatus(MapGenerator mapGenerator) {
         Log.info("[EvictMapGenerator] autoGenerate: @", autoGenerate);
         Log.info("[EvictMapGenerator] nextSeed: @", nextSeed == null ? "random" : nextSeed);
         Log.info("[EvictMapGenerator] lastSeed: @", lastSeed == null ? "none" : lastSeed);
         Log.info("[EvictMapGenerator] unit build speed: @", Config.compactUnitBuildSpeedSettings());
-        terrain.logStatus();
+        mapGenerator.logStatus();
     }
 }

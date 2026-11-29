@@ -23,7 +23,7 @@ import java.util.function.Supplier;
 
 // Hub only, and nothing is decided here: a ban takes the ordinary route, so it is widened, synced and logged like any other.
 // Discord's gating decides who sees the commands; allowed() decides who may use them, since a Discord admin can undo the first.
-public final class DiscordModeration {
+public final class DiscordCommands {
 
     // How long the game gets to answer before the reply gives up on it.
     private static final long MAIN_THREAD_TIMEOUT_SECONDS = 10L;
@@ -190,7 +190,7 @@ public final class DiscordModeration {
     private volatile String token = "";
     private volatile String lastRegistration = "";
 
-    public DiscordModeration(
+    public DiscordCommands(
             BanAction ban,
             BinaryOperator<String> unban,
             BinaryOperator<String> free,

@@ -297,7 +297,7 @@ public final class Config {
         try (FileInputStream input = new FileInputStream(FILE)) {
             properties.load(input);
 
-            setWallPercentagesWithoutSaving(
+            setWallPercentages(
                     readDouble(
                             properties,
                             "wall.fullPercent",
@@ -320,7 +320,7 @@ public final class Config {
                     )
             );
 
-            setUnitBuildSpeedMultiplierWithoutSaving(
+            setUnitBuildSpeedMultiplier(
                     readDouble(
                             properties,
                             "rules.unitBuildSpeedMultiplier",
@@ -328,7 +328,7 @@ public final class Config {
                     )
             );
 
-            setWaterSettingsWithoutSaving(
+            setWaterSettings(
                     readDouble(
                             properties,
                             "water.patchAttemptsPerHex",
@@ -354,7 +354,7 @@ public final class Config {
             for (OreKind kind : OreKind.values()) {
                 OreSettings current = ore(kind);
 
-                setOreSettingsWithoutSaving(
+                setOreSettings(
                         kind,
                         readDouble(
                                 properties,
@@ -381,7 +381,7 @@ public final class Config {
 
             readChatLogSettings(properties);
 
-            setBannedBlockNamesWithoutSaving(
+            setBannedBlockNames(
                     splitBannedBlockNames(
                             readString(properties, "rules.bannedBlocks", "")
                     )
@@ -533,7 +533,7 @@ public final class Config {
                 + ")";
     }
 
-    private static void setWallPercentagesWithoutSaving(
+    private static void setWallPercentages(
             double possiblyInvalidFullWall,
             double possiblyInvalidSmallWall,
             double possiblyInvalidOpen,
@@ -558,7 +558,7 @@ public final class Config {
         passagePercent = passage;
     }
 
-    private static void setUnitBuildSpeedMultiplierWithoutSaving(double multiplier) {
+    private static void setUnitBuildSpeedMultiplier(double multiplier) {
         unitBuildSpeedMultiplier = validateRange(
                 "Unit build speed multiplier",
                 multiplier,
@@ -567,7 +567,7 @@ public final class Config {
         );
     }
 
-    private static void setWaterSettingsWithoutSaving(
+    private static void setWaterSettings(
             double possiblyInvalidPatchAttemptsPerHex,
             int possiblyInvalidNormalPatchTiles,
             double possiblyInvalidLargePatchChancePercent,
@@ -604,7 +604,7 @@ public final class Config {
         );
     }
 
-    private static void setOreSettingsWithoutSaving(
+    private static void setOreSettings(
             OreKind kind,
             double possiblyInvalidScale,
             double possiblyInvalidThreshold,
@@ -626,7 +626,7 @@ public final class Config {
         );
     }
 
-    private static void setBannedBlockNamesWithoutSaving(Collection<String> names) {
+    private static void setBannedBlockNames(Collection<String> names) {
         bannedBlockNames.clear();
 
         if (names == null) {

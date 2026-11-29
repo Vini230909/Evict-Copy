@@ -40,9 +40,9 @@ public final class SpectateMenu {
 
     // Both /s lists show the roster above the game mode.
     public static String matchLabel(String label, MatchMode mode) {
-        String oldSuffix = " [lightgray](" + mode.label() + ")[]";
-        if (mode != MatchMode.ONE_VS_ONE && label.endsWith(oldSuffix)) {
-            label = label.substring(0, label.length() - oldSuffix.length());
+        String modeSuffix = " [lightgray](" + mode.label() + ")[]";
+        if (mode != MatchMode.ONE_VS_ONE && label.endsWith(modeSuffix)) {
+            label = label.substring(0, label.length() - modeSuffix.length());
         }
 
         return label + "\n[lightgray]" + mode.label() + "[]";
@@ -113,9 +113,9 @@ public final class SpectateMenu {
             return;
         }
 
-        List<Matches.ActiveDuel> duels = matches.activeDuels();
+        List<Matches.ActiveMatch> active = matches.activeMatches();
 
-        if (duels.isEmpty()) {
+        if (active.isEmpty()) {
             player.sendMessage("[scarlet]No matches are in progress.[]");
             return;
         }
@@ -123,9 +123,9 @@ public final class SpectateMenu {
         List<Integer> targetPorts = new ArrayList<>();
         List<String[]> rows = new ArrayList<>();
 
-        for (Matches.ActiveDuel duel : duels) {
-            targetPorts.add(duel.port());
-            rows.add(new String[]{duel.label()});
+        for (Matches.ActiveMatch match : active) {
+            targetPorts.add(match.port());
+            rows.add(new String[]{match.label()});
         }
 
         rows.add(new String[]{"[red]Cancel"});
@@ -175,7 +175,7 @@ public final class SpectateMenu {
             return;
         }
 
-        if (!matches.viewDuel(player, port)) {
+        if (!matches.viewMatch(player, port)) {
             player.sendMessage(
                     "[scarlet]That match is no longer available.[]"
             );

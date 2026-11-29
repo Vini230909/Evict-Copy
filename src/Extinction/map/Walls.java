@@ -5,7 +5,7 @@ import Extinction.map.Layout.Cell;
 import Extinction.map.Layout.Edge;
 import Extinction.map.Layout.EdgeType;
 import Extinction.map.Layout.Point;
-import Extinction.round.HexGrid;
+import Extinction.round.Hexes;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -19,7 +19,7 @@ import java.util.Set;
 
 final class Walls {
 
-    private static final int OUTER_RADIUS = HexGrid.HEX_RADIUS;
+    private static final int OUTER_RADIUS = Hexes.HEX_RADIUS;
 
     // Width of the open doorway cut across PASSAGE walls.
     // This is independent of the wall thickness. The wall thickness itself

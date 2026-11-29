@@ -46,7 +46,7 @@ public final class Warnings {
     }
 
     private final boolean hub;
-    private final StoredPlayers data;
+    private final StoredPlayers storedPlayers;
     private final BanLog banLog;
     private final WarningList list;
     private final LongSupplier clock;
@@ -60,13 +60,13 @@ public final class Warnings {
     private boolean installed;
     private long lastSync = Long.MIN_VALUE;
 
-    public Warnings(boolean hub, StoredPlayers data, BanLog banLog) {
-        this(hub, data, banLog, new WarningList(hub), System::nanoTime);
+    public Warnings(boolean hub, StoredPlayers storedPlayers, BanLog banLog) {
+        this(hub, storedPlayers, banLog, new WarningList(hub), System::nanoTime);
     }
 
-    Warnings(boolean hub, StoredPlayers data, BanLog banLog, WarningList list, LongSupplier clock) {
+    Warnings(boolean hub, StoredPlayers storedPlayers, BanLog banLog, WarningList list, LongSupplier clock) {
         this.hub = hub;
-        this.data = data;
+        this.storedPlayers = storedPlayers;
         this.banLog = banLog;
         this.list = list;
         this.clock = clock;
@@ -196,8 +196,8 @@ public final class Warnings {
             });
             callback.accept(online);
         };
-        if (data == null) stored.accept(List.of());
-        else data.searchPlayerInfo(query, stored);
+        if (storedPlayers == null) stored.accept(List.of());
+        else storedPlayers.searchPlayerInfo(query, stored);
     }
 
     private void picker(Player admin, List<Target> targets, String text) {

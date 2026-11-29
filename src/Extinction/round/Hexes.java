@@ -1,6 +1,6 @@
 package Extinction.round;
 
-import Extinction.round.HexGrid.HexSlot;
+import Extinction.round.Hexes.HexSlot;
 
 import mindustry.Vars;
 import mindustry.game.Team;
@@ -22,7 +22,7 @@ import java.util.Set;
  * and the round systems must agree on these; if the grid changes, it changes
  * here and nowhere else.
  */
-public final class HexGrid {
+public final class Hexes {
 
     /** Columns in the short (even) rows. */
     public static final int SHORT_ROW_COLS = 7;
@@ -44,7 +44,7 @@ public final class HexGrid {
      * touching the surviving neighbor selected by the nearest-center check.
      */
     private static final int EXTINCTION_HEX_RADIUS_SQUARED =
-            HexGrid.HEX_RADIUS * HexGrid.HEX_RADIUS;
+            Hexes.HEX_RADIUS * Hexes.HEX_RADIUS;
 
     final List<HexSlot> slots = new ArrayList<>();
 
@@ -61,7 +61,7 @@ public final class HexGrid {
     final Map<Integer, Integer> maximumOwnedHexesByTeamId =
             new HashMap<>();
 
-    public HexGrid() {
+    public Hexes() {
     }
 
     // A new round's hexes, as the generator handed them over; every one is Fallen's again.
@@ -80,9 +80,9 @@ public final class HexGrid {
         maximumOwnedHexesByTeamId.clear();
 
         for (HexSlot slot : slots) {
-            slot.ownerTeamId = TeamManager.FALLEN_TEAM_ID;
+            slot.ownerTeamId = Teams.FALLEN_TEAM_ID;
             slot.capturing = false;
-            slot.pendingCaptureTeamId = TeamManager.FALLEN_TEAM_ID;
+            slot.pendingCaptureTeamId = Teams.FALLEN_TEAM_ID;
             slot.extinct = false;
         }
     }
@@ -137,7 +137,7 @@ public final class HexGrid {
     }
 
     void updateMaximumOwnedHexes(int teamId) {
-        if (teamId == TeamManager.FALLEN_TEAM_ID || teamId == Team.derelict.id) {
+        if (teamId == Teams.FALLEN_TEAM_ID || teamId == Team.derelict.id) {
             return;
         }
 
@@ -348,10 +348,10 @@ public final class HexGrid {
      * <p>The immutable geometry ({@link #col}/{@link #row} grid position,
      * {@link #x}/{@link #y} center tile, {@link #protectedSides}) is set at
      * generation time; the mutable fields track capture and Extinction state during
-     * the round. Owned jointly by {@link TeamManager} (assignment, victory),
+     * the round. Owned jointly by {@link Teams} (assignment, victory),
      * {@link CoreCapture} (capture lifecycle), the terrain generator (creation) and
      * the Extinction system (collapse), so it lives as its own top-level type
-     * instead of nested in {@code TeamManager}.
+     * instead of nested in {@code Teams}.
      */
     public static final class HexSlot {
 
@@ -361,9 +361,9 @@ public final class HexGrid {
         public final int y;
         public final int protectedSides;
 
-        public int ownerTeamId = TeamManager.FALLEN_TEAM_ID;
+        public int ownerTeamId = Teams.FALLEN_TEAM_ID;
         public boolean capturing = false;
-        public int pendingCaptureTeamId = TeamManager.FALLEN_TEAM_ID;
+        public int pendingCaptureTeamId = Teams.FALLEN_TEAM_ID;
         public boolean extinct = false;
 
         public HexSlot(int col, int row, int x, int y, int protectedSides) {
@@ -380,14 +380,14 @@ public final class HexGrid {
  * Pure offset-grid geometry over {@link HexSlot}s: tile distance, grid distance
  * (BFS on the obstacle-free odd-row offset grid), adjacency, and nearest-slot
  * lookup. Stateless — every method is a function of its arguments and the shared
- * {@link HexGrid} constants — so it is easy to read and to unit-test in
- * isolation, and it keeps this math out of {@link TeamManager}.
+ * {@link Hexes} constants — so it is easy to read and to unit-test in
+ * isolation, and it keeps this math out of {@link Teams}.
  */
 final class HexGeometry {
 
-    private static final int SHORT_ROW_COLS = HexGrid.SHORT_ROW_COLS;
-    private static final int LONG_ROW_COLS = HexGrid.LONG_ROW_COLS;
-    private static final int ROWS = HexGrid.ROWS;
+    private static final int SHORT_ROW_COLS = Hexes.SHORT_ROW_COLS;
+    private static final int LONG_ROW_COLS = Hexes.LONG_ROW_COLS;
+    private static final int ROWS = Hexes.ROWS;
     private static final int CENTER_ROW = ROWS / 2;
     private static final int CENTER_COL = SHORT_ROW_COLS / 2;
 

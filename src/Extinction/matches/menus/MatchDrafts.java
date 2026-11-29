@@ -21,7 +21,7 @@ public final class MatchDrafts {
     // The Next team button disappears once this many rosters exist; also the largest Random Teams count.
     public static final int MAX_TEAMS = 8;
 
-    private final Matchmaking matchmaking;
+    private final PlayMenu playMenu;
     private final Matches matches;
 
     private final int pickMenuId;
@@ -35,8 +35,8 @@ public final class MatchDrafts {
 
     private int pendingSerial = 0;
 
-    public MatchDrafts(Matchmaking matchmaking, Matches matches) {
-        this.matchmaking = matchmaking;
+    public MatchDrafts(PlayMenu playMenu, Matches matches) {
+        this.playMenu = playMenu;
         this.matches = matches;
         this.pickMenuId = Menus.registerMenu(this::handlePickSelection);
         this.inviteMenuId = Menus.registerMenu(this::handleInviteResponse);
@@ -76,7 +76,7 @@ public final class MatchDrafts {
     }
 
     void begin(Player challenger, MatchMode mode, int teamCount) {
-        if (matchmaking.otherOnlinePlayers(challenger).isEmpty()) {
+        if (playMenu.otherOnlinePlayers(challenger).isEmpty()) {
             challenger.sendMessage("[scarlet]No other players are online.[]");
             return;
         }
@@ -108,7 +108,7 @@ public final class MatchDrafts {
     private void openPickMenu(Player challenger, MatchDraft draft) {
         List<String> candidates = new ArrayList<>();
 
-        for (Player candidate : matchmaking.otherOnlinePlayers(challenger)) {
+        for (Player candidate : playMenu.otherOnlinePlayers(challenger)) {
             if (!draft.involves(candidate.uuid())) {
                 candidates.add(candidate.uuid());
             }
@@ -120,14 +120,14 @@ public final class MatchDrafts {
         List<String> currentRow = new ArrayList<>();
 
         for (String uuid : candidates) {
-            Player candidate = Matchmaking.onlinePlayerByUuid(uuid);
+            Player candidate = PlayMenu.onlinePlayerByUuid(uuid);
             currentRow.add(
                     candidate == null
                             ? "?"
                             : PlayerNames.displayName(candidate)
             );
 
-            if (currentRow.size() == Matchmaking.SELECTION_MENU_COLUMNS) {
+            if (currentRow.size() == PlayMenu.SELECTION_MENU_COLUMNS) {
                 rows.add(currentRow.toArray(new String[0]));
                 currentRow.clear();
             }
@@ -213,7 +213,7 @@ public final class MatchDrafts {
         if (option < candidateCount) {
             String pickedUuid = draft.candidateUuids.get(option);
 
-            if (Matchmaking.onlinePlayerByUuid(pickedUuid) == null) {
+            if (PlayMenu.onlinePlayerByUuid(pickedUuid) == null) {
                 challenger.sendMessage(
                         "[scarlet]That player is no longer online.[]"
                 );
@@ -302,7 +302,7 @@ public final class MatchDrafts {
         }
 
         for (String uuid : inviteeUuids) {
-            Player invitee = Matchmaking.onlinePlayerByUuid(uuid);
+            Player invitee = PlayMenu.onlinePlayerByUuid(uuid);
 
             if (invitee == null) {
                 cancelDraft(draft, "a picked player left the server");
@@ -310,7 +310,7 @@ public final class MatchDrafts {
             }
 
             // Refuse instead of overwriting their pending entry.
-            if (matchmaking.isBusy(uuid)) {
+            if (playMenu.isBusy(uuid)) {
                 cancelDraft(
                         draft,
                         PlayerNames.displayName(invitee)
@@ -326,14 +326,14 @@ public final class MatchDrafts {
 
         int serial = draft.inviteSerial;
         Time.run(
-                Matchmaking.PENDING_RESPONSE_TIMEOUT_TICKS,
+                PlayMenu.PENDING_RESPONSE_TIMEOUT_TICKS,
                 () -> expireDraftInvites(draft, serial)
         );
 
         String summary = draft.summary();
 
         for (String uuid : inviteeUuids) {
-            Player invitee = Matchmaking.onlinePlayerByUuid(uuid);
+            Player invitee = PlayMenu.onlinePlayerByUuid(uuid);
             draftChallengerByInviteeUuid.put(uuid, draft.challengerUuid);
 
             Extinction.shared.Dialogs.menu(
@@ -367,7 +367,7 @@ public final class MatchDrafts {
 
         if (challengerUuid == null) {
             // Only answer an actual click; dismissing a stale menu is silent.
-            if (option == Matchmaking.ACCEPT_OPTION) {
+            if (option == PlayMenu.ACCEPT_OPTION) {
                 invitee.sendMessage(
                         "[lightgray]That invite is no longer active.[]"
                 );
@@ -385,7 +385,7 @@ public final class MatchDrafts {
             return;
         }
 
-        if (option != Matchmaking.ACCEPT_OPTION) {
+        if (option != PlayMenu.ACCEPT_OPTION) {
             cancelDraft(
                     draft,
                     PlayerNames.displayName(invitee)
@@ -396,7 +396,7 @@ public final class MatchDrafts {
 
         draft.pendingInviteeUuids.remove(invitee.uuid());
 
-        Player challenger = Matchmaking.onlinePlayerByUuid(challengerUuid);
+        Player challenger = PlayMenu.onlinePlayerByUuid(challengerUuid);
 
         if (challenger != null && !draft.pendingInviteeUuids.isEmpty()) {
             challenger.sendMessage(
@@ -438,7 +438,7 @@ public final class MatchDrafts {
             rosters.addAll(shuffleIntoTeams(pool, draft.teamCount));
         } else {
             for (String uuid : draft.teams.get(0)) {
-                Player player = Matchmaking.onlinePlayerByUuid(uuid);
+                Player player = PlayMenu.onlinePlayerByUuid(uuid);
 
                 if (player == null) {
                     cancelDraft(draft, "a player left the server");
@@ -498,7 +498,7 @@ public final class MatchDrafts {
         List<Player> players = new ArrayList<>();
 
         for (String uuid : uuids) {
-            Player player = Matchmaking.onlinePlayerByUuid(uuid);
+            Player player = PlayMenu.onlinePlayerByUuid(uuid);
 
             if (player == null) {
                 return null;
@@ -517,7 +517,7 @@ public final class MatchDrafts {
                 .removeIf(draft.challengerUuid::equals);
 
         for (String uuid : draft.allPickedUuids()) {
-            Player member = Matchmaking.onlinePlayerByUuid(uuid);
+            Player member = PlayMenu.onlinePlayerByUuid(uuid);
 
             if (member != null) {
                 member.sendMessage(

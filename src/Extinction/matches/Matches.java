@@ -51,10 +51,10 @@ public final class Matches {
     private final Map<Integer, MatchSlot> workers = new HashMap<>();
 
     // Player UUID -> the worker port of their in-progress match, to bounce a reconnect back.
-    private final Map<String, Integer> activeDuelByUuid = new HashMap<>();
+    private final Map<String, Integer> activeMatchByUuid = new HashMap<>();
 
     // The worker -> hub side: status polls, playtime, ban requests, chat, results.
-    private final WorkerReports reports;
+    private final MatchReports reports;
 
     public Matches(
             Playtime playtime,
@@ -62,7 +62,7 @@ public final class Matches {
             Consumer<Bans.Request> banRequestSink,
             ChatLogReporter chatLog
     ) {
-        this.reports = new WorkerReports(
+        this.reports = new MatchReports(
                 playtime,
                 matchHistory,
                 banRequestSink,
@@ -116,8 +116,8 @@ public final class Matches {
         }
 
         slot.label = matchLabel(slot, rosterTeams);
-        slot.adminUuids = WorkerFolder.snapshotAdminUuids();
-        slot.bannedBlocks = WorkerFolder.snapshotBannedBlockNames();
+        slot.adminUuids = MatchFolder.snapshotAdminUuids();
+        slot.bannedBlocks = MatchFolder.snapshotBannedBlockNames();
 
         // Here, not on the spawn thread: the slot goes live on the next line, and a status
         // poll in between would credit the reused folder's old playtime a second time.
@@ -196,11 +196,11 @@ public final class Matches {
             List<List<String>> rosterUuids
     ) {
         try {
-            File workerDir = WorkerFolder.provision(slot);
+            File workerDir = MatchFolder.provision(slot);
 
             MatchHandshake.write(workerDir, slot, rosterUuids);
 
-            Process process = WorkerFolder.launch(workerDir, slot.port);
+            Process process = MatchFolder.launch(workerDir, slot.port);
             slot.process = process;
 
             process.onExit().thenRun(
@@ -213,7 +213,7 @@ public final class Matches {
                     })
             );
 
-            boolean ready = WorkerFolder.waitUntilReady(slot.port);
+            boolean ready = MatchFolder.waitUntilReady(slot.port);
 
             Core.app.post(() -> {
                 if (!ready || !process.isAlive()) {
@@ -273,7 +273,7 @@ public final class Matches {
                     "[accent]Connecting you to your "
                             + slot.mode.label() + "...[]"
             );
-            activeDuelByUuid.put(player.uuid(), slot.port);
+            activeMatchByUuid.put(player.uuid(), slot.port);
             Call.connect(player.con, ip, slot.port);
         }
 
@@ -287,12 +287,12 @@ public final class Matches {
     }
 
     // Hub join: a player still mid-match is sent straight back to their worker. True when bounced.
-    public boolean tryReturnToActiveDuel(Player player) {
+    public boolean tryReturnToActiveMatch(Player player) {
         if (player == null) {
             return false;
         }
 
-        Integer port = activeDuelByUuid.get(player.uuid());
+        Integer port = activeMatchByUuid.get(player.uuid());
 
         // Sandbox guests join after launch: find their worker from its live roster and cache it.
         if (port == null) {
@@ -302,18 +302,18 @@ public final class Matches {
                 return false;
             }
 
-            activeDuelByUuid.put(player.uuid(), port);
+            activeMatchByUuid.put(player.uuid(), port);
         }
 
         MatchSlot slot = workers.get(port);
 
         if (!isOngoing(slot)) {
-            activeDuelByUuid.remove(player.uuid());
+            activeMatchByUuid.remove(player.uuid());
             return false;
         }
 
         // A knocked-out FFA player is "out" in the status file: free to join the hub round.
-        Properties status = WorkerReports.readStatus(port);
+        Properties status = MatchReports.readStatus(port);
 
         if (
                 status != null
@@ -322,7 +322,7 @@ public final class Matches {
                         player.uuid()
                 )
         ) {
-            activeDuelByUuid.remove(player.uuid());
+            activeMatchByUuid.remove(player.uuid());
             return false;
         }
 
@@ -338,7 +338,7 @@ public final class Matches {
                 continue;
             }
 
-            Properties status = WorkerReports.readStatus(slot.port);
+            Properties status = MatchReports.readStatus(slot.port);
 
             if (
                     status != null
@@ -370,17 +370,17 @@ public final class Matches {
     }
 
     // The matches in progress for the /spectate menu, by port. Main-thread only.
-    public List<ActiveDuel> activeDuels() {
-        List<ActiveDuel> duels = new ArrayList<>();
+    public List<ActiveMatch> activeMatches() {
+        List<ActiveMatch> active = new ArrayList<>();
 
         for (MatchSlot slot : workers.values()) {
             if (isOngoing(slot)) {
-                duels.add(new ActiveDuel(slot.port, SpectateMenu.matchLabel(slot.label, slot.mode)));
+                active.add(new ActiveMatch(slot.port, SpectateMenu.matchLabel(slot.label, slot.mode)));
             }
         }
 
-        duels.sort(Comparator.comparingInt(ActiveDuel::port));
-        return duels;
+        active.sort(Comparator.comparingInt(ActiveMatch::port));
+        return active;
     }
 
     // The running matches for the Discord status message: in-memory only, by pool slot not port.
@@ -406,12 +406,12 @@ public final class Matches {
     }
 
     // Players inside all workers, folded into the hub's advertised count. Per frame, main thread.
-    public int connectedDuelPlayers() {
-        return reports.connectedDuelPlayers(new ArrayList<>(workers.keySet()));
+    public int connectedMatchPlayers() {
+        return reports.connectedMatchPlayers(new ArrayList<>(workers.keySet()));
     }
 
     // Connects a viewer to an ongoing worker as a spectator; false when that match is gone.
-    public boolean viewDuel(Player viewer, int port) {
+    public boolean viewMatch(Player viewer, int port) {
         MatchSlot slot = workers.get(port);
 
         if (viewer == null || !isOngoing(slot)) {
@@ -434,7 +434,7 @@ public final class Matches {
         return slot != null
                 && slot.alive()
                 && !new File(
-                WorkerFolder.dir(slot.port),
+                MatchFolder.dir(slot.port),
                 "result.properties"
         ).exists();
     }
@@ -462,8 +462,8 @@ public final class Matches {
 
         for (MatchSlot slot : workers.values()) {
             boolean alive = slot.alive();
-            String uptime = WorkerReports.formatHms((now - slot.spawnedAtMillis) / 1000L);
-            Properties status = WorkerReports.readStatus(slot.port);
+            String uptime = MatchReports.formatHms((now - slot.spawnedAtMillis) / 1000L);
+            Properties status = MatchReports.readStatus(slot.port);
 
             if (alive && status != null) {
                 Log.info(
@@ -471,8 +471,8 @@ public final class Matches {
                         slot.port,
                         status.getProperty("state", "?"),
                         uptime,
-                        WorkerReports.formatHms(WorkerReports.parseLong(status.getProperty("elapsedSeconds"))),
-                        WorkerReports.formatPlayers(status.getProperty("players", ""))
+                        MatchReports.formatHms(MatchReports.parseLong(status.getProperty("elapsedSeconds"))),
+                        MatchReports.formatPlayers(status.getProperty("players", ""))
                 );
             } else {
                 Log.info(
@@ -534,7 +534,7 @@ public final class Matches {
         if (workers.get(slot.port) == slot) {
             workers.remove(slot.port);
             reports.forget(slot.port);
-            activeDuelByUuid.values().removeIf(port -> port == slot.port);
+            activeMatchByUuid.values().removeIf(port -> port == slot.port);
 
             reports.reportAbandoned(slot);
 
@@ -572,7 +572,7 @@ public final class Matches {
     }
 
     // One in-progress match exposed to the /spectate menu.
-    public record ActiveDuel(int port, String label) {
+    public record ActiveMatch(int port, String label) {
     }
 
     // One running match for the Discord status: 1-based pool slot, mode, names by team, uptime.

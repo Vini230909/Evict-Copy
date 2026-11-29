@@ -4,10 +4,10 @@ package Extinction.round;
 import Extinction.Config;
 import Extinction.matches.worker.Referee;
 import Extinction.shared.PluginLog;
-import Extinction.round.TeamManager;
-import Extinction.round.HexGrid.HexSlot;
+import Extinction.round.Teams;
+import Extinction.round.Hexes.HexSlot;
 import Extinction.discord.chatlog.ChatLogReporter;
-import Extinction.map.EvictRuntimeState;
+import Extinction.map.Seeds;
 import Extinction.server.Restart;
 
 import arc.func.Cons;
@@ -30,8 +30,8 @@ public final class RoundEnd {
     private static final float SURRENDER_UNLOCK_DELAY_TICKS = 10f * 60f * 60f;
 
     private final RoundTime roundTime;
-    private final HexGrid hexGrid;
-    private final TeamManager teamManager;
+    private final Hexes hexes;
+    private final Teams teams;
     private final Elimination elimination;
     private final Referee referee;
 
@@ -48,22 +48,22 @@ public final class RoundEnd {
      * decided. 2 for 1v1/Teams, the participant count for FFA, and effectively
      * infinite for Training/Sandbox so those matches only end through /die.
      */
-    private int duelMinimumTeams = 2;
+    private int matchMinimumTeams = 2;
 
     // On a worker /die has no leader or opening-period gate and /over is off: a match ends by owning every core.
-    private final boolean duelWorker = "true".equals(System.getProperty("evict.duelWorker"));
+    private final boolean matchServer = "true".equals(System.getProperty("evict.duelWorker"));
 
-    public RoundEnd(RoundTime roundTime, HexGrid hexGrid, TeamManager teamManager, Elimination elimination, Referee referee, Cons<Team> victoryHandler) {
+    public RoundEnd(RoundTime roundTime, Hexes hexes, Teams teams, Elimination elimination, Referee referee, Cons<Team> victoryHandler) {
         this.roundTime = roundTime;
-        this.hexGrid = hexGrid;
-        this.teamManager = teamManager;
+        this.hexes = hexes;
+        this.teams = teams;
         this.elimination = elimination;
         this.referee = referee;
         this.victoryHandler = victoryHandler;
     }
 
-    public void setDuelMinimumTeams(int duelMinimumTeams) {
-        this.duelMinimumTeams = Math.max(1, duelMinimumTeams);
+    public void setMatchMinimumTeams(int matchMinimumTeams) {
+        this.matchMinimumTeams = Math.max(1, matchMinimumTeams);
     }
 
     public void beginRound() {
@@ -79,12 +79,12 @@ public final class RoundEnd {
         }
 
         // Sandbox /die is owner-only and ends the room; it must not surrender the shared sandbox team.
-        if (duelWorker && referee.sandbox.handleDie(player)) {
+        if (matchServer && referee.sandbox.handleDie(player)) {
             return;
         }
 
-        if (!duelWorker) {
-            if (!teamManager.isLeader(player)) {
+        if (!matchServer) {
+            if (!teams.isLeader(player)) {
                 player.sendMessage("[scarlet]Only your team's original leader can surrender.[]");
                 return;
             }
@@ -102,14 +102,14 @@ public final class RoundEnd {
         }
 
         // Training has no opponent left to win: the referee ends the session, nothing is recorded.
-        if (duelWorker) {
+        if (matchServer) {
             referee.handleParticipantSurrender(player);
         }
     }
 
     // /over: anyone may call a decided round; see docs/GAMEPLAY.md "/over" for why.
     public void endEarly(Player player) {
-        if (duelWorker) {
+        if (matchServer) {
             player.sendMessage("[scarlet]/over is not available in duels.[]");
             return;
         }
@@ -122,7 +122,7 @@ public final class RoundEnd {
         Team team = player.team();
 
         // A personal team asks about itself; Fallen and newcomers ask about whoever qualifies.
-        if (team == TeamManager.FALLEN_TEAM || !elimination.isActivePersonalTeam(team.id)) {
+        if (team == Teams.FALLEN_TEAM || !elimination.isActivePersonalTeam(team.id)) {
             team = eligibleEarlyEndTeam();
             if (team == null) {
                 player.sendMessage("[scarlet]No team meets the conditions to end the round early yet.[]");
@@ -160,7 +160,7 @@ public final class RoundEnd {
             message.append("\n[lightgray]You still need to eliminate:[]");
             for (EarlyEndBlocker blocker : status.blockers()) {
                 message.append("\n[lightgray]- []")
-                        .append(teamManager.displayTeam(blocker.team()))
+                        .append(teams.displayTeam(blocker.team()))
                         .append("[lightgray]: destroy ")
                         .append(blocker.remainingCores())
                         .append(" remaining core");
@@ -191,16 +191,16 @@ public final class RoundEnd {
     public EarlyEndStatus earlyEndStatus(Team candidate) {
         if (
                 candidate == null
-                        || candidate == TeamManager.FALLEN_TEAM
+                        || candidate == Teams.FALLEN_TEAM
                         || candidate == Team.derelict
                         || !elimination.isActivePersonalTeam(candidate.id)
-                        || hexGrid.slots.isEmpty()
+                        || hexes.slots.isEmpty()
         ) {
             return new EarlyEndStatus(false, 0, 0, List.of());
         }
 
-        int owned = hexGrid.countOwnedHexes(candidate.id);
-        int requiredForHalf = (hexGrid.slots.size() + 1) / 2;
+        int owned = hexes.countOwnedHexes(candidate.id);
+        int requiredForHalf = (hexes.slots.size() + 1) / 2;
         int additionalNeeded = Math.max(0, requiredForHalf - owned);
         List<EarlyEndBlocker> blockers = new ArrayList<>();
 
@@ -210,7 +210,7 @@ public final class RoundEnd {
          * eliminated completely, even if it has already been reduced back to
          * one remaining core.
          */
-        for (int teamId : teamManager.personalTeamCreationOrder) {
+        for (int teamId : teams.personalTeamCreationOrder) {
             if (
                     teamId == candidate.id
                             || !elimination.isActivePersonalTeam(teamId)
@@ -218,9 +218,9 @@ public final class RoundEnd {
                 continue;
             }
 
-            int remainingCores = hexGrid.countOwnedHexes(teamId);
+            int remainingCores = hexes.countOwnedHexes(teamId);
             int maximumCores =
-                    hexGrid.maximumOwnedHexesByTeamId.getOrDefault(teamId, remainingCores);
+                    hexes.maximumOwnedHexesByTeamId.getOrDefault(teamId, remainingCores);
 
             if (maximumCores > 1) {
                 blockers.add(
@@ -255,7 +255,7 @@ public final class RoundEnd {
     public Team eligibleEarlyEndTeam() {
         Team eligible = null;
 
-        for (int teamId : teamManager.personalTeamCreationOrder) {
+        for (int teamId : teams.personalTeamCreationOrder) {
             if (!elimination.isActivePersonalTeam(teamId)) {
                 continue;
             }
@@ -290,7 +290,7 @@ public final class RoundEnd {
 
         Call.sendMessage(
                 "[accent]"
-                        + teamManager.displayTeam(winner)
+                        + teams.displayTeam(winner)
                         + "'s team[] ended the round early after securing at least "
                         + "50% of all cores with no remaining established enemy team "
                         + "to conquer."
@@ -298,9 +298,9 @@ public final class RoundEnd {
 
         Log.info(
                 "[EvictMapGenerator] Early round end: @ owns @/@ cores and has no remaining established enemy team to conquer.",
-                teamManager.displayTeam(winner),
+                teams.displayTeam(winner),
                 status.ownedCores(),
-                hexGrid.slots.size()
+                hexes.slots.size()
         );
 
         victoryHandler.get(winner);
@@ -311,7 +311,7 @@ public final class RoundEnd {
         if (
                 !roundTime.roundActive
                         || roundTime.resetting
-                        || hexGrid.slots.isEmpty()
+                        || hexes.slots.isEmpty()
         ) {
             return;
         }
@@ -322,7 +322,7 @@ public final class RoundEnd {
          * Fallen would make an early joiner an instant "winner". Training and
          * Sandbox set an unreachable minimum so they never end by victory.
          */
-        if (elimination.duelMode && teamManager.personalTeamCreationOrder.size() < duelMinimumTeams) {
+        if (elimination.inMatch && teams.personalTeamCreationOrder.size() < matchMinimumTeams) {
             return;
         }
 
@@ -342,7 +342,7 @@ public final class RoundEnd {
          * win only after the round has actually started through at least one
          * personal start-core assignment.
          */
-        if (winnerTeamId == TeamManager.FALLEN_TEAM_ID && !teamManager.roundActivated) {
+        if (winnerTeamId == Teams.FALLEN_TEAM_ID && !teams.roundActivated) {
             return;
         }
 
@@ -352,7 +352,7 @@ public final class RoundEnd {
     private Integer singleSurvivingOwnerTeamId() {
         Integer winnerTeamId = null;
 
-        for (HexSlot slot : hexGrid.slots) {
+        for (HexSlot slot : hexes.slots) {
             /*
              * Extinction removes hexes logically before their terrain finishes
              * streaming to space. Those removed hexes no longer block victory.
@@ -361,7 +361,7 @@ public final class RoundEnd {
                 continue;
             }
 
-            int ownerTeamId = hexGrid.effectiveCoreOwnerTeamId(slot);
+            int ownerTeamId = hexes.effectiveCoreOwnerTeamId(slot);
 
             if (ownerTeamId == Team.derelict.id) {
                 continue;
@@ -369,7 +369,7 @@ public final class RoundEnd {
 
             // In a duel, Fallen cores are neutral scenery: they neither block
             // the winner nor count as a survivor.
-            if (elimination.duelMode && ownerTeamId == TeamManager.FALLEN_TEAM_ID) {
+            if (elimination.inMatch && ownerTeamId == Teams.FALLEN_TEAM_ID) {
                 continue;
             }
 
@@ -391,12 +391,12 @@ public final class RoundEnd {
         String victoryReason = " has conquered every hex and won the round.";
 
         Call.sendMessage(
-                "[accent]" + teamManager.displayTeam(winner) + "[]" + victoryReason
+                "[accent]" + teams.displayTeam(winner) + "[]" + victoryReason
         );
 
         Log.info(
                 "[EvictMapGenerator] Victory: @ won the round@ Starting guarded post-game reset.",
-                teamManager.displayTeam(winner),
+                teams.displayTeam(winner),
                 "."
         );
 
@@ -415,15 +415,15 @@ public final class RoundEnd {
     public String activeMatchPlayerNamesSummary() {
         List<String> playerNames = new ArrayList<>();
 
-        for (int teamId : teamManager.personalTeamCreationOrder) {
+        for (int teamId : teams.personalTeamCreationOrder) {
             if (
                     !elimination.isActivePersonalTeam(teamId)
-                            || !hexGrid.hasCapturedAnyCore(teamId)
+                            || !hexes.hasCapturedAnyCore(teamId)
             ) {
                 continue;
             }
 
-            playerNames.add(teamManager.displayTeam(Team.get(teamId)));
+            playerNames.add(teams.displayTeam(Team.get(teamId)));
         }
 
         return String.join("[lightgray], []", playerNames);
@@ -441,11 +441,11 @@ public final class RoundEnd {
 
         roundTime.resetting = true;
         roundTime.roundActive = false;
-        lastVictoryDescription = winner == TeamManager.FALLEN_TEAM
+        lastVictoryDescription = winner == Teams.FALLEN_TEAM
                 ? "No personal team survived Extinction."
                 : "Held the center core through Extinction's final phase.";
 
-        if (winner == TeamManager.FALLEN_TEAM) {
+        if (winner == Teams.FALLEN_TEAM) {
             Call.sendMessage(
                     "[scarlet]Fallen[] won EXTINCTION because no active personal team controlled the final center core."
             );
@@ -456,27 +456,27 @@ public final class RoundEnd {
         } else {
             Call.sendMessage(
                     "[accent]"
-                            + teamManager.displayTeam(winner)
+                            + teams.displayTeam(winner)
                             + "[] won EXTINCTION by controlling the center core"
                             + " after the 4-minute final hold."
             );
 
             Log.info(
                     "[EvictMapGenerator] Extinction winner: @. Starting guarded post-game reset.",
-                    teamManager.displayTeam(winner)
+                    teams.displayTeam(winner)
             );
         }
 
         victoryHandler.get(winner);
     }
 
-    public void handleRoundVictory(Team winner, EvictRuntimeState runtime, ChatLogReporter chatLogReporter, Restart restart) {
-        runtime.nextSeed = runtime.randomSeed();
+    public void handleRoundVictory(Team winner, Seeds seeds, ChatLogReporter chatLogReporter, Restart restart) {
+        seeds.nextSeed = seeds.randomSeed();
 
         Log.info(
                 "[EvictMapGenerator] Round winner: team #@. Prepared random seed @ for the next generated round.",
                 winner.id,
-                runtime.nextSeed
+                seeds.nextSeed
         );
 
         reportRoundEnd(winner, chatLogReporter);
@@ -494,12 +494,12 @@ public final class RoundEnd {
      * down.
      */
     private void reportRoundEnd(Team winner, ChatLogReporter chatLogReporter) {
-        boolean fallenWon = winner == TeamManager.FALLEN_TEAM;
-        String leaderUuid = teamManager.leaderUuidOf(winner);
+        boolean fallenWon = winner == Teams.FALLEN_TEAM;
+        String leaderUuid = teams.leaderUuidOf(winner);
         StringBuilder members = new StringBuilder();
 
         if (!fallenWon) {
-            for (String uuid : teamManager.playerUuidsForTeam(winner)) {
+            for (String uuid : teams.playerUuidsForTeam(winner)) {
                 if (!members.isEmpty()) {
                     members.append('\n');
                 }
@@ -518,7 +518,7 @@ public final class RoundEnd {
 
         chatLogReporter.roundEnded(
                 Extinction.discord.DiscordFormat.playerName(
-                        teamManager.displayTeam(winner)
+                        teams.displayTeam(winner)
                 ),
                 members.toString(),
                 roundTime.roundRuntimeMillis() / 1000L,

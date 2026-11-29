@@ -1,10 +1,10 @@
-// Console commands: one entry each, nothing else. Registered by EvictMapPlugin.
+// Console commands: one entry each, nothing else. Registered by ExtinctionPlugin.
 package Extinction.commands;
 
 import Extinction.discord.BanLog;
 import Extinction.bans.Bans;
 import Extinction.Config;
-import Extinction.discord.DiscordModeration;
+import Extinction.discord.DiscordCommands;
 import Extinction.discord.DiscordStatus;
 import Extinction.vpn.LockList;
 import Extinction.matches.Matches;
@@ -21,10 +21,10 @@ import Extinction.shared.Secrets;
 import Extinction.shared.PluginLog;
 import Extinction.players.StoredPlayers;
 import Extinction.discord.chatlog.ChatLogReporter;
-import Extinction.map.EvictRuntimeState;
-import Extinction.map.EvictTerrainGenerator;
+import Extinction.map.Seeds;
+import Extinction.map.MapGenerator;
 import Extinction.round.Rules;
-import Extinction.round.TeamManager;
+import Extinction.round.Teams;
 
 import arc.util.CommandHandler;
 import arc.util.Log;
@@ -39,7 +39,7 @@ public final class Console {
     private Console() {
     }
 
-    public static void register(CommandHandler handler, EvictRuntimeState runtime, EvictTerrainGenerator terrain, LongConsumer generate, ChatLogReporter chatLogReporter, Matches matches, RoundTime roundTime, TeamManager teamManager, PlayerStats playerStats, Restart restart, BanLog banLog, DiscordStatus discordStatus, PlayerLock lock, Bans bans, StoredPlayers storedPlayers, DiscordModeration discord, VpnScan scan, Mutes mutes, Warnings warnings) {
+    public static void register(CommandHandler handler, Seeds seeds, MapGenerator mapGenerator, LongConsumer generate, ChatLogReporter chatLogReporter, Matches matches, RoundTime roundTime, Teams teams, PlayerStats playerStats, Restart restart, BanLog banLog, DiscordStatus discordStatus, PlayerLock lock, Bans bans, StoredPlayers storedPlayers, DiscordCommands discord, VpnScan scan, Mutes mutes, Warnings warnings) {
         Commands commands = new Commands();
 
         // No argument is the status; gen, seed and auto are the old separate commands.
@@ -52,20 +52,20 @@ public final class Console {
                     String[] args = value.isEmpty() ? new String[0] : new String[]{value};
 
                     switch (action) {
-                        case "" -> runtime.showStatus(terrain);
-                        case "gen" -> runtime.generateTerrain(args, generate);
-                        case "seed" -> runtime.setSeed(args);
+                        case "" -> seeds.showStatus(mapGenerator);
+                        case "gen" -> seeds.generateNow(args, generate);
+                        case "seed" -> seeds.setSeed(args);
                         case "auto" -> {
                             switch (value.toLowerCase()) {
-                                case "on", "true" -> runtime.autoGenerate = true;
-                                case "off", "false" -> runtime.autoGenerate = false;
+                                case "on", "true" -> seeds.autoGenerate = true;
+                                case "off", "false" -> seeds.autoGenerate = false;
                                 default -> {
                                     Log.err("[EvictMapGenerator] Use: oregen auto on/off");
                                     return;
                                 }
                             }
 
-                            Log.info("[EvictMapGenerator] Automatic generation is now @.", runtime.autoGenerate ? "ON" : "OFF");
+                            Log.info("[EvictMapGenerator] Automatic generation is now @.", seeds.autoGenerate ? "ON" : "OFF");
                         }
                         default -> Log.err("[EvictMapGenerator] Use: oregen [gen [seed] | seed <n/random> | auto on/off]");
                     }
@@ -214,7 +214,7 @@ public final class Console {
 
                     switch (action) {
                         case "" -> {
-                            teamManager.logStatus();
+                            teams.logStatus();
                             roundTime.logElapsed();
                         }
                         case "time" -> {

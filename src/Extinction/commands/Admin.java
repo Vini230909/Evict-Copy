@@ -1,4 +1,4 @@
-// Admin commands: one entry each, nothing else. Registered by EvictMapPlugin.
+// Admin commands: one entry each, nothing else. Registered by ExtinctionPlugin.
 package Extinction.commands;
 
 import Extinction.bans.BanMenu;

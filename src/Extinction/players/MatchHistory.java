@@ -751,15 +751,15 @@ public final class MatchHistory {
         });
     }
 
-    public void findDuelHistory(
+    public void findHistory(
             String uuid,
-            Consumer<List<DuelMatch>> callback
+            Consumer<List<PlayedMatch>> callback
     ) {
-        db.enqueue(() -> deliver(callback, loadDuelHistory(uuid)));
+        db.enqueue(() -> deliver(callback, loadHistory(uuid)));
     }
 
-    private List<DuelMatch> loadDuelHistory(String uuid) throws SQLException {
-        List<DuelMatch> result = new ArrayList<>();
+    private List<PlayedMatch> loadHistory(String uuid) throws SQLException {
+        List<PlayedMatch> result = new ArrayList<>();
 
         // UUIDs are fixed-length base64 without commas, so instr() matches a whole element.
         try (
@@ -782,7 +782,7 @@ public final class MatchHistory {
 
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
-                    result.add(new DuelMatch(
+                    result.add(new PlayedMatch(
                             rows.getLong("played_at_ms"),
                             rows.getString("winner_uuid"),
                             rows.getString("winner_name"),
@@ -812,7 +812,7 @@ public final class MatchHistory {
         Core.app.post(() -> callback.accept(value));
     }
 
-    public record DuelMatch(
+    public record PlayedMatch(
             long playedAtMillis,
             String winnerUuid,
             String winnerName,

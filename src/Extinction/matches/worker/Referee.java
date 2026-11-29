@@ -8,9 +8,9 @@ import Extinction.matches.MatchResult;
 import Extinction.players.Players.PlayerNames;
 import Extinction.bans.BanList;
 import Extinction.round.Elimination;
-import Extinction.round.InviteManager;
+import Extinction.round.Invites;
 import Extinction.round.RoundEnd;
-import Extinction.round.TeamManager;
+import Extinction.round.Teams;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -81,7 +81,7 @@ public final class Referee {
     private Predicate<Player> stillCompeting;
 
     // The round's teams; handed over by install(), on a match server only.
-    private TeamManager teamManager;
+    private Teams teams;
 
     private boolean handshakeLoaded = false;
     private boolean begun = false;
@@ -186,18 +186,18 @@ public final class Referee {
      * mode - how teammates group, when a leaver pauses the match, and what
      * happens to a wiped-out team (freed as a spectator, or a deciding loss).
      */
-    public void install(TeamManager teamManager, Elimination elimination) {
-        this.teamManager = teamManager;
+    public void install(Teams teams, Elimination elimination) {
+        this.teams = teams;
 
         // Teams-mode workers put a whole handshake roster on one Mindustry
         // team; on the hub (and in other modes) the resolver finds no
         // teammates and normal per-player assignment applies.
-        teamManager.setTeammateResolver(this::rosterTeammates);
+        teams.setTeammateResolver(this::rosterTeammates);
 
         // A leaving participant only pauses the match while their team is
         // still in the running; an eliminated FFA player walking out must
         // not freeze the survivors.
-        elimination.setDuelEliminationHandler(this::freeEliminatedDuelTeam);
+        elimination.setMatchEliminationHandler(this::freeEliminatedTeam);
 
         setStillCompeting(
                 player -> player != null
@@ -212,20 +212,20 @@ public final class Referee {
      * match. In two-team games the deciding elimination fires this too,
      * harmlessly: the victory resolves right after from the unchanged rosters.
      */
-    private void freeEliminatedDuelTeam(Team team) {
+    private void freeEliminatedTeam(Team team) {
         MatchMode workerMode = matchMode();
 
         if (!workerMode.eliminatesWipedTeams()) {
             return;
         }
 
-        for (String uuid : teamManager.playerUuidsForTeam(team)) {
+        for (String uuid : teams.playerUuidsForTeam(team)) {
             demoteToSpectator(uuid);
 
             Player member = Extinction.players.Players.byUuid(uuid);
 
             if (member != null) {
-                teamManager.assignSpectator(member);
+                teams.assignSpectator(member);
                 member.sendMessage(
                         "[scarlet]You are out of the "
                                 + workerMode.label()
@@ -258,11 +258,11 @@ public final class Referee {
     }
 
     // Every PlayEvent on a match server: what the mode, known since the handshake, decides about the round.
-    public void applyModeToRound(RoundEnd roundEnd, Elimination elimination, InviteManager inviteManager) {
+    public void applyModeToRound(RoundEnd roundEnd, Elimination elimination, Invites invites) {
         // The handshake is loaded now, so the referee knows the mode:
         // gate the victory check on the full roster count, and open
         // the sandbox /invite flow for spectators.
-        roundEnd.setDuelMinimumTeams(
+        roundEnd.setMatchMinimumTeams(
                 victoryMinimumTeams()
         );
 
@@ -270,19 +270,19 @@ public final class Referee {
         // the surrendered hexes need their Fallen backup cores back;
         // 1v1/Training/Sandbox end right away and leave them derelict.
         MatchMode workerMatchMode = matchMode();
-        elimination.setDuelSurrenderRestoresFallenCores(
+        elimination.setMatchSurrenderRestoresFallenCores(
                 workerMatchMode.restoresFallenCoresOnSurrender()
         );
 
         // FFA has no participant cap; the normal start-hex distance
         // could run every safe hex out before everyone got a start
         // once enough players piled into one duel-worker FFA.
-        teamManager.setDuelFfaReducedStartDistance(
+        teams.setMatchFfaReducedStartDistance(
                 workerMatchMode.reducedStartDistance()
         );
 
         if (workerMatchMode.allowsSpectatorInvites()) {
-            inviteManager.enableSandboxJoinMode(
+            invites.enableSandboxJoinMode(
                     sandbox::addParticipant
             );
         }

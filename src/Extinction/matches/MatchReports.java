@@ -28,7 +28,7 @@ import java.util.function.IntFunction;
 import arc.Core;
 import arc.util.Log;
 
-public final class WorkerReports {
+public final class MatchReports {
 
     private final Playtime playtime;
     private final MatchHistory matchHistory;
@@ -56,10 +56,10 @@ public final class WorkerReports {
     private final Set<String> appliedWorkerBanRequests = new LinkedHashSet<>();
 
     // Last computed total of players inside the workers; at most one refresh in flight.
-    private volatile int cachedConnectedDuelPlayers = 0;
+    private volatile int cachedConnectedMatchPlayers = 0;
     private final AtomicBoolean refreshRunning = new AtomicBoolean(false);
 
-    public WorkerReports(
+    public MatchReports(
             Playtime playtime,
             MatchHistory matchHistory,
             Consumer<Bans.Request> banRequestSink,
@@ -76,7 +76,7 @@ public final class WorkerReports {
     }
 
     public static Properties readStatus(int port) {
-        File statusFile = new File(WorkerFolder.dir(port), "status.properties");
+        File statusFile = new File(MatchFolder.dir(port), "status.properties");
 
         if (!statusFile.exists()) {
             return null;
@@ -95,9 +95,9 @@ public final class WorkerReports {
     // At spawn: the reused folder's old status (already credited) and chat must not be read again.
     public void clearFiles(int port) {
         //noinspection ResultOfMethodCallIgnored
-        new File(WorkerFolder.dir(port), "status.properties").delete();
+        new File(MatchFolder.dir(port), "status.properties").delete();
         //noinspection ResultOfMethodCallIgnored
-        new File(WorkerFolder.dir(port), "chat.log").delete();
+        new File(MatchFolder.dir(port), "chat.log").delete();
         chatTail.reset(port);
     }
 
@@ -113,9 +113,9 @@ public final class WorkerReports {
 
     // Players connected across all workers (duelists plus spectators), from the status files.
     // Called per frame: returns the last total and starts at most one background refresh.
-    public int connectedDuelPlayers(List<Integer> ports) {
+    public int connectedMatchPlayers(List<Integer> ports) {
         if (ports.isEmpty()) {
-            cachedConnectedDuelPlayers = 0;
+            cachedConnectedMatchPlayers = 0;
             return 0;
         }
 
@@ -139,7 +139,7 @@ public final class WorkerReports {
                         drainWorkerChat(port);
                     }
 
-                    cachedConnectedDuelPlayers = total;
+                    cachedConnectedMatchPlayers = total;
 
                     // The same files carry playtime and ban requests; deal with both now.
                     Core.app.post(() -> {
@@ -152,7 +152,7 @@ public final class WorkerReports {
             });
         }
 
-        return cachedConnectedDuelPlayers;
+        return cachedConnectedMatchPlayers;
     }
 
     // Credits only the growth since the last poll, so a repeated or missed poll costs nothing.
@@ -285,7 +285,7 @@ public final class WorkerReports {
     public void drainWorkerChat(int port) {
         chatTail.drain(
                 port,
-                new File(WorkerFolder.dir(port), "chat.log"),
+                new File(MatchFolder.dir(port), "chat.log"),
                 line -> chatLog.portLine(port, line)
         );
     }
@@ -310,7 +310,7 @@ public final class WorkerReports {
     // Reads result.properties on worker exit: log line, Discord end embed, /history and ELO.
     public void logResult(MatchSlot slot) {
         int port = slot.port;
-        File resultFile = new File(WorkerFolder.dir(port), "result.properties");
+        File resultFile = new File(MatchFolder.dir(port), "result.properties");
 
         if (!resultFile.exists()) {
             return;
