@@ -2,6 +2,7 @@ name: Build plugin
 
 on:
   push:
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -20,11 +21,12 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.7"
 
       - name: Build JAR
-        run: gradle jar
+        run: ./gradlew jar
+
+      - name: Check
+        run: ./check.sh
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4

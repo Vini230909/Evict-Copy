@@ -44,8 +44,8 @@ happened.
 
 Needs a JDK 17 with `JAVA_HOME` pointing at it; `./gradlew` fetches its own
 Gradle. The tests are `tests/test-*.ps1` (PowerShell 7, `pwsh`, Windows only);
-they run against the classes of the last build. GitHub builds the jar on every push
-(`.github/workflows/build.yml`).
+they run against the classes of the last build. GitHub builds the jar on every
+push and every pull request (`.github/workflows/build.yml`).
 
 The version stands in two places that must match: `version` in `plugin.json`
 and the start-up line in `ExtinctionPlugin` (`Code revision <version>.`). A
