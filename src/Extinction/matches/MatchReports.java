@@ -92,12 +92,15 @@ public final class MatchReports {
         }
     }
 
-    // At spawn: the reused folder's old status (already credited) and chat must not be read again.
+    // At spawn: the reused folder's old status (already credited) and chat must not be read again,
+    // and an admin code the last match left open must not be approved.
     public void clearFiles(int port) {
         //noinspection ResultOfMethodCallIgnored
         new File(MatchFolder.dir(port), "status.properties").delete();
         //noinspection ResultOfMethodCallIgnored
         new File(MatchFolder.dir(port), "chat.log").delete();
+        //noinspection ResultOfMethodCallIgnored
+        new File(MatchFolder.dir(port), MatchAdmins.REQUESTS_FILE_NAME).delete();
         chatTail.reset(port);
     }
 
@@ -141,10 +144,15 @@ public final class MatchReports {
 
                     cachedConnectedMatchPlayers = total;
 
-                    // The same files carry playtime and ban requests; deal with both now.
+                    // Read here, off the game loop; null when unreadable.
+                    Properties approvals = MatchAdmins.readList();
+
+                    // The same files carry playtime and ban requests; deal with both now. The same poll
+                    // takes a demoted hub admin's rights on the match servers away.
                     Core.app.post(() -> {
                         creditPlaytime(statuses);
                         applyBanRequests(statuses);
+                        MatchAdmins.dropDemoted(approvals);
                     });
                 } finally {
                     refreshRunning.set(false);

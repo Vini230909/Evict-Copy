@@ -2,6 +2,7 @@
 package Extinction.discord;
 
 import Extinction.Config;
+import Extinction.matches.MatchAdmins;
 import Extinction.shared.Secrets;
 import Extinction.shared.PluginLog;
 
@@ -31,6 +32,7 @@ public final class DiscordCommands {
     private static final String COMMAND_FREE = "free";
     private static final String COMMAND_MUTE = "mute";
     private static final String COMMAND_UNMUTE = "unmute";
+    private static final String COMMAND_APPROVE = "approve";
 
     // What /ban runs: the target, who asked, and why - the reason is required.
     public interface BanAction {
@@ -60,6 +62,9 @@ public final class DiscordCommands {
         private static final String ARGUMENT = "target";
         private static final String REASON = "reason";
 
+        // /approve's only option, in place of the target.
+        private static final String CODE = "code";
+
         // Shown when Discord sends no usable name for the member.
         private static final String UNKNOWN_ACTOR = "someone on Discord";
 
@@ -86,12 +91,18 @@ public final class DiscordCommands {
                 return null;
             }
 
+            String argument = option(data, ARGUMENT);
+
+            if (argument.isEmpty()) {
+                argument = option(data, CODE);
+            }
+
             return new Interaction(
                     id,
                     token,
                     payload.getString("guild_id", ""),
                     command,
-                    option(data, ARGUMENT),
+                    argument,
                     option(data, REASON),
                     roles(member),
                     (permissions(member.getString("permissions", "0")) & ADMINISTRATOR) != 0L,
@@ -262,7 +273,7 @@ public final class DiscordCommands {
         lastRegistration = error;
 
         if (error.isBlank()) {
-            lines.add("/ban, /unban, /free, /mute and /unmute registered. They are usable in Discord now.");
+            lines.add("/ban, /unban, /free, /mute, /unmute and /approve registered. They are usable in Discord now.");
         } else {
             lines.add("The commands could not be registered: " + error);
             return;
@@ -506,7 +517,7 @@ public final class DiscordCommands {
         lastRegistration = error;
 
         if (error.isBlank()) {
-            PluginLog.info("Discord commands /ban, /unban, /free, /mute and /unmute registered.");
+            PluginLog.info("Discord commands /ban, /unban, /free, /mute, /unmute and /approve registered.");
         } else {
             PluginLog.err("Discord commands could not be registered: @", error);
         }
@@ -537,6 +548,16 @@ public final class DiscordCommands {
             return;
         }
 
+        if (COMMAND_APPROVE.equals(interaction.command()) && !mayApprove(interaction)) {
+            PluginLog.info(
+                    "Discord: @ tried to use /approve without Discord's Administrator permission.",
+                    interaction.actor()
+            );
+
+            answer(interaction, "Only members with Discord's Administrator permission may use /approve.");
+            return;
+        }
+
         String target = interaction.argument().trim();
         String reason = interaction.reason().trim();
         String actor = interaction.actor() + " (Discord)";
@@ -547,10 +568,16 @@ public final class DiscordCommands {
             case COMMAND_FREE -> onMainThread(() -> free.apply(target, actor));
             case COMMAND_MUTE -> onMainThread(() -> mute.apply(target, actor));
             case COMMAND_UNMUTE -> onMainThread(() -> unmute.apply(target, actor));
+            case COMMAND_APPROVE -> onMainThread(() -> MatchAdmins.approve(target, actor));
             default -> "That command is not handled by this server.";
         };
 
         answer(interaction, reply);
+    }
+
+    // /approve hands out admin rights, so the moderator role is not enough for it: Discord's Administrator permission only.
+    private static boolean mayApprove(Interaction interaction) {
+        return interaction.administrator();
     }
 
     // Escaped, not trusted: the reply carries a player's name, and a stray ** would bold the rest of the line.

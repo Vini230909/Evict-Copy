@@ -117,6 +117,8 @@ public final class Matches {
 
         slot.label = matchLabel(slot, rosterTeams);
         slot.adminUuids = MatchFolder.snapshotAdminUuids();
+        // An account demoted on the hub since its approval has none left when this match starts.
+        MatchAdmins.dropDemoted(MatchAdmins.readList());
         slot.bannedBlocks = MatchFolder.snapshotBannedBlockNames();
 
         // Here, not on the spawn thread: the slot goes live on the next line, and a status

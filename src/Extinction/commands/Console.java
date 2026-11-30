@@ -7,6 +7,7 @@ import Extinction.Config;
 import Extinction.discord.DiscordCommands;
 import Extinction.discord.DiscordStatus;
 import Extinction.vpn.LockList;
+import Extinction.matches.MatchAdmins;
 import Extinction.matches.Matches;
 import Extinction.moderation.Mutes;
 import Extinction.vpn.PlayerLock;
@@ -346,7 +347,7 @@ public final class Console {
         // Never takes the bot token: typed here it would sit in the server log for good. discord is null on a worker.
         commands.command("discordcommands").console()
                 .args("action:string?", "value:text?")
-                .description("Discord /ban, /unban, /free, /mute and /unmute: setup, role <name>, reload, off.")
+                .description("Discord /ban, /unban, /free, /mute, /unmute and /approve: setup, role <name>, reload, off.")
                 .run(ctx -> {
                     String action = ctx.str("action", "").trim();
                     String value = ctx.str("value", "").trim();
@@ -358,7 +359,7 @@ public final class Console {
 
                     switch (action.toLowerCase()) {
                         case "" -> {
-                            PluginLog.info("Discord /ban, /unban, /free, /mute and /unmute:");
+                            PluginLog.info("Discord /ban, /unban, /free, /mute, /unmute and /approve:");
 
                             for (String line : discord.statusLines()) {
                                 PluginLog.info("  @", line);
@@ -381,7 +382,7 @@ public final class Console {
                         }
                         case "off" -> {
                             discord.disable();
-                            PluginLog.info("Discord /ban, /unban, /free, /mute and /unmute are off. The commands stay visible in Discord until Discord drops them; this server simply refuses them.");
+                            PluginLog.info("Discord /ban, /unban, /free, /mute, /unmute and /approve are off. The commands stay visible in Discord until Discord drops them; this server simply refuses them.");
                         }
                         case "reload" -> {
                             if (discord.reload()) {
@@ -406,6 +407,46 @@ public final class Console {
                             PluginLog.info("Discord commands wired to server @. Run 'discordcommands' to check the connection.", action);
                         }
                     }
+                });
+
+        // Discord's /approve at the console, and the two things only the console can do: list the open codes and
+        // drop an account's approvals. banLog is null on a match server: approvals are the hub's.
+        commands.command("approve").console()
+                .args("code/forget:string?", "add/uuid:string?")
+                .description("Admins on match servers: no argument lists the open codes; <code> approves (another game installation asks for <code> add first), forget <uuid> drops an account's approvals.")
+                .run(ctx -> {
+                    String first = ctx.str("code/forget", "").trim();
+                    String second = ctx.str("add/uuid", "").trim();
+
+                    if (banLog == null) {
+                        PluginLog.err("Admins on match servers are approved on the hub's console.");
+                        return;
+                    }
+
+                    if (first.isEmpty()) {
+                        List<String> codes = MatchAdmins.openCodes();
+
+                        if (codes.isEmpty()) {
+                            PluginLog.info("No match server is waiting for an approval.");
+                            return;
+                        }
+
+                        PluginLog.info("@ open code(s):", codes.size());
+
+                        for (String line : codes) {
+                            PluginLog.info("@", line);
+                        }
+
+                        return;
+                    }
+
+                    if (first.equalsIgnoreCase("forget")) {
+                        PluginLog.info("@", MatchAdmins.forget(second));
+                        return;
+                    }
+
+                    // Anything but the word add behind the code is answered like a code nobody waits with.
+                    PluginLog.info("@", MatchAdmins.approve(second.isEmpty() ? first : first + " " + second, Bans.Origin.CONSOLE));
                 });
 
         // For a stored player, online or not - harassment found in the chat log after the offender left.
