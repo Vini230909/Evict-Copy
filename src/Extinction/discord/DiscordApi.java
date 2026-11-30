@@ -32,6 +32,9 @@ final class DiscordApi {
     // BAN_MEMBERS: hides the commands from members without it - a convenience; DiscordCommands checks the role itself.
     private static final long BAN_MEMBERS = 1L << 2;
 
+    // ADMINISTRATOR: hides /approve from everyone else; DiscordCommands checks that as well.
+    private static final long ADMINISTRATOR = 1L << 3;
+
     private static final String ARGUMENT_DESCRIPTION =
             "The player's UUID, or an IP address.";
 
@@ -274,32 +277,50 @@ final class DiscordApi {
                 .add(definition(
                         "ban",
                         "Ban a player UUID or an IP address from the server.",
+                        "target",
                         ARGUMENT_DESCRIPTION,
-                        true
+                        true,
+                        BAN_MEMBERS
                 ))
                 .add(definition(
                         "unban",
                         "Lift a ban on a player UUID or an IP address.",
+                        "target",
                         ARGUMENT_DESCRIPTION,
-                        false
+                        false,
+                        BAN_MEMBERS
                 ))
                 .add(definition(
                         "free",
                         "Free a locked account (new account that joined through a VPN).",
+                        "target",
                         "The account's UUID, from the lock line in the ban log.",
-                        false
+                        false,
+                        BAN_MEMBERS
                 ))
                 .add(definition(
                         "mute",
                         "Mute a player account on the hub and match servers.",
+                        "target",
                         "The player's UUID, from playerinfo or the ban log.",
-                        false
+                        false,
+                        BAN_MEMBERS
                 ))
                 .add(definition(
                         "unmute",
                         "Let a muted player account chat again.",
+                        "target",
                         "The player's UUID, from playerinfo or the ban log.",
-                        false
+                        false,
+                        BAN_MEMBERS
+                ))
+                .add(definition(
+                        "approve",
+                        "Give a hub admin their admin rights on the match server they are on.",
+                        "code",
+                        "The code from the match's chat or kick screen.",
+                        false,
+                        ADMINISTRATOR
                 ))
                 .toString();
     }
@@ -307,12 +328,14 @@ final class DiscordApi {
     private static DiscordJson.Obj definition(
             String name,
             String description,
+            String optionName,
             String argumentDescription,
-            boolean withReason
+            boolean withReason,
+            long memberPermission
     ) {
         DiscordJson.Arr options = new DiscordJson.Arr()
                 .add(new DiscordJson.Obj()
-                        .str("name", "target")
+                        .str("name", optionName)
                         .str("description", argumentDescription)
                         .num("type", STRING_OPTION)
                         .raw("required", "true"));
@@ -331,7 +354,7 @@ final class DiscordApi {
                 .str("description", description)
                 .num("type", CHAT_INPUT)
                 .raw("dm_permission", "false")
-                .str("default_member_permissions", Long.toString(BAN_MEMBERS))
+                .str("default_member_permissions", Long.toString(memberPermission))
                 .raw("options", options.toString());
     }
 

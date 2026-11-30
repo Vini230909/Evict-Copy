@@ -2,6 +2,7 @@
 package Extinction.matches.worker;
 
 import Extinction.bans.Bans;
+import Extinction.matches.MatchAdmins;
 import Extinction.matches.MatchHandshake;
 import Extinction.matches.MatchMode;
 import Extinction.matches.MatchResult;
@@ -188,6 +189,9 @@ public final class Referee {
      * happens to a wiped-out team (freed as a spectator, or a deciding loss).
      */
     public void install(Teams teams, Elimination elimination) {
+        // Match servers only: on the hub this would wipe the hub's admins.
+        if (active) MatchAdmins.emptyGameAdminList();
+
         this.teams = teams;
 
         // Teams-mode workers put a whole handshake roster on one Mindustry

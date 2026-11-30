@@ -16,6 +16,10 @@ public final class Admin {
     }
 
     public static void register(CommandHandler handler, BanMenu bans, FreeMenu free, Mutes mutes, Warnings warnings) {
+        // The class filter of /js has to be on before any script can run. It belongs in the plugin's start-up
+        // list; it stands here because that file is closed for now.
+        Js.install();
+
         Commands commands = new Commands();
 
         // Gated in the handler, like /js; the picker and confirmation live in BanMenu.

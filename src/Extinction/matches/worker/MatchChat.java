@@ -42,7 +42,7 @@ public final class MatchChat {
     }
 
     // Overrides vanilla /t. In a restricted mode a casting admin's /t is inverted to reach global:
-    // their normal chat already goes to the spectators. Hub admins are admins here (AdminSync).
+    // their normal chat already goes to the spectators. A casting admin is a hub admin approved on this match server (MatchAdmins).
     public void registerTeamChatCommand(CommandHandler handler) {
         handler.<Player>register(
                 "t",

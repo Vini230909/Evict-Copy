@@ -4,6 +4,7 @@ package Extinction.discord;
 import Extinction.Config;
 import Extinction.bans.Bans;
 import Extinction.bans.Evasion;
+import Extinction.matches.MatchAdmins;
 import Extinction.moderation.WordFilter;
 import Extinction.shared.MessageIdFilter;
 import Extinction.shared.PluginLog;
@@ -40,6 +41,9 @@ public final class BanLog {
     // Players choose their names, so nothing in an entry may ping (a player called @everyone).
     private static final String NO_MENTIONS = "{\"parse\":[]}";
 
+    // How often the reports about admins on match servers are fetched (MatchAdmins.drainReports).
+    private static final long MATCH_ADMIN_REPORTS_MILLIS = 1_000L;
+
     // A log never edits a message, so there is no id to remember.
     private final DiscordWebhook webhook = new DiscordWebhook(messageId -> {
     });
@@ -47,6 +51,7 @@ public final class BanLog {
     private final Deque<String> pending = new ArrayDeque<>();
 
     private long lastSendMillis;
+    private long lastMatchAdminReportsMillis;
     private boolean started;
     private int dropped;
 
@@ -66,7 +71,28 @@ public final class BanLog {
 
     // Called every frame from the hub's update trigger; paced internally.
     public void update() {
-        if (!started || pending.isEmpty()) {
+        if (!started) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+
+        // Belongs in the plugin's update list; it is pulled from here because that file is closed for now.
+        // Without a webhook the reports are thrown away unread. A broken one may be set anew ('banlog <url>'),
+        // so its reports wait: read now, their entries would be dropped below and the once-only note used up.
+        if (now - lastMatchAdminReportsMillis >= MATCH_ADMIN_REPORTS_MILLIS) {
+            lastMatchAdminReportsMillis = now;
+
+            if (!webhook.isConfigured()) {
+                MatchAdmins.drainReports(null);
+            } else if (webhook.isBroken()) {
+                MatchAdmins.holdReports();
+            } else {
+                MatchAdmins.drainReports(this::logMatchAdmin);
+            }
+        }
+
+        if (pending.isEmpty()) {
             return;
         }
 
@@ -74,8 +100,6 @@ public final class BanLog {
             pending.clear();
             return;
         }
-
-        long now = System.currentTimeMillis();
 
         if (now - lastSendMillis < PACE_MILLIS || !webhook.canSend()) {
             return;
@@ -131,6 +155,15 @@ public final class BanLog {
         }
 
         enqueue(evasionMessage(entry));
+    }
+
+    // An admin on a match server: refused at the door, playing unapproved, approved, or the approvals taken away.
+    public void logMatchAdmin(MatchAdmins.Report report) {
+        if (report == null || !webhook.isConfigured()) {
+            return;
+        }
+
+        enqueue(matchAdminMessage(report));
     }
 
     // The console test's verdict, so the test proves the channel too.
@@ -310,6 +343,29 @@ public final class BanLog {
                 + "\n**Server:** hub"
                 + "\n**uuid:** " + code(entry.uuid())
                 + "\n**ip:** " + code(entry.ip());
+    }
+
+    // "Admin check: <name> was refused ..." and its five siblings; only a refusal carries an address.
+    static String matchAdminMessage(MatchAdmins.Report report) {
+        String name = coloredName(report.name());
+        String server = "\n**Server:** port-" + report.port();
+        String uuid = "\n**uuid:** " + code(report.uuid());
+
+        return switch (report.kind()) {
+            case REFUSED -> "Admin check: " + name
+                    + " was refused - this admin account is approved for another game installation"
+                    + server + uuid + "\n**ip:** " + code(report.address());
+            case UNAPPROVED -> "Admin check: " + name
+                    + " is a hub admin and plays without admin rights until /approve" + server + uuid;
+            case APPROVED -> report.count() <= 1
+                    ? actor(report.actor()) + " approved " + name + " as an admin on a match server" + server + uuid
+                    : actor(report.actor()) + " approved another game installation of " + name
+                    + " (" + report.count() + " now)" + server + uuid;
+            case REMOVED -> report.actor() == null || report.actor().isBlank()
+                    ? "Admin check: " + name
+                    + " lost the approvals on match servers - no longer an admin on the hub" + uuid
+                    : actor(report.actor()) + " removed the approvals of " + name + " on match servers" + uuid;
+        };
     }
 
     private static String vpnCheck(String name, int joins, VpnVerdict verdict, String uuid, String ip) {
