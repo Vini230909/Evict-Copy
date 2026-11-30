@@ -15,7 +15,7 @@ $classpath = "$repo/build/classes/java/main;$dependency"
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 Push-Location $testRoot
 try {
-    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.WorkerSurrenderTest
+    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.matches.worker.WorkerSurrenderTest
     if ($LASTEXITCODE -ne 0) { throw 'Worker surrender checks failed.' }
 } finally {
     Pop-Location

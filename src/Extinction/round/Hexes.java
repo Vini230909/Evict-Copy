@@ -1,0 +1,505 @@
+// The hexes of a round and who owns them; the grid's measures and its distance math.
+package Extinction.round;
+
+import Extinction.round.Hexes.HexSlot;
+
+import mindustry.Vars;
+import mindustry.game.Team;
+import mindustry.gen.Building;
+import mindustry.gen.Unit;
+import mindustry.world.Tile;
+import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+public final class Hexes {
+
+    // The grid's measures, from the editor reference map. Generation and the round must agree on them: if the
+    // grid changes, it changes here and nowhere else.
+
+    /** Columns in the short (even) rows. */
+    public static final int SHORT_ROW_COLS = 7;
+
+    /** Columns in the long (odd) rows. */
+    public static final int LONG_ROW_COLS = 8;
+
+    /** Number of hex rows. */
+    public static final int ROWS = 9;
+
+    /**
+     * Radius of one playable hex circle, in tiles. Terrain carves this circle,
+     * ore placement is bounded by it, and Extinction converts it to space.
+     */
+    public static final int HEX_RADIUS = 39;
+
+    /**
+     * Extinction converts each collapsed logical hex circle into space without
+     * touching the surviving neighbor selected by the nearest-center check.
+     */
+    private static final int EXTINCTION_HEX_RADIUS_SQUARED =
+            Hexes.HEX_RADIUS * Hexes.HEX_RADIUS;
+
+    final List<HexSlot> slots = new ArrayList<>();
+
+    // Every hex of the map, the filled wall hexes included, only to tell which hex a unit is in. Without the
+    // filled ones range attrition takes a unit over a wall hex for one in the nearest normal hex - which can
+    // be two steps from an owned core next door - and kills it. Never used for ownership, capture or victory.
+    private final List<HexSlot> locationHexes = new ArrayList<>();
+    final Map<Integer, Integer> maximumOwnedHexesByTeamId =
+            new HashMap<>();
+
+    public Hexes() {
+    }
+
+    // A new round's hexes, as the generator handed them over; every one is Fallen's again.
+    public void beginRound(List<HexSlot> newSlots, List<HexSlot> filledHexes) {
+        slots.clear();
+        slots.addAll(newSlots);
+
+        // Location lookup spans every hex (ownable + filled walls); ownership
+        // logic keeps using slots alone.
+        locationHexes.clear();
+        locationHexes.addAll(newSlots);
+        if (filledHexes != null) {
+            locationHexes.addAll(filledHexes);
+        }
+
+        maximumOwnedHexesByTeamId.clear();
+
+        for (HexSlot slot : slots) {
+            slot.ownerTeamId = Teams.FALLEN_TEAM_ID;
+            slot.capturing = false;
+            slot.pendingCaptureTeamId = Teams.FALLEN_TEAM_ID;
+            slot.extinct = false;
+        }
+    }
+
+    // True once a team has captured a core, a neutral Fallen one included: every personal team starts with
+    // one hex, so a peak above one means it took another core - it is playing, not sitting on its start.
+    boolean hasCapturedAnyCore(int teamId) {
+        return maximumOwnedHexesByTeamId.getOrDefault(teamId, 0) > 1;
+    }
+
+    boolean ownsAnyHex(int teamId) {
+        return countOwnedHexes(teamId) > 0;
+    }
+
+    int countOwnedHexes(int teamId) {
+        if (teamId == Team.derelict.id) {
+            return 0;
+        }
+
+        int count = 0;
+        Team team = Team.get(teamId);
+
+        if (team != null) {
+            for (CoreBuild core : Vars.state.teams.cores(team)) {
+                if (core == null || core.tile == null) {
+                    continue;
+                }
+
+                HexSlot slot = slotForCore(core);
+
+                if (slot != null && !slot.extinct && !slot.capturing) {
+                    count++;
+                }
+            }
+        }
+
+        for (HexSlot slot : slots) {
+            if (
+                    !slot.extinct
+                            && slot.capturing
+                            && slot.pendingCaptureTeamId == teamId
+            ) {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    void updateMaximumOwnedHexes(int teamId) {
+        if (teamId == Teams.FALLEN_TEAM_ID || teamId == Team.derelict.id) {
+            return;
+        }
+
+        int current = countOwnedHexes(teamId);
+
+        maximumOwnedHexesByTeamId.put(
+                teamId,
+                Math.max(
+                        current,
+                        maximumOwnedHexesByTeamId.getOrDefault(teamId, 0)
+                )
+        );
+    }
+
+    int effectiveOwnerTeamId(HexSlot slot) {
+        if (slot.extinct) {
+            return Team.derelict.id;
+        }
+
+        return slot.capturing ? slot.pendingCaptureTeamId : slot.ownerTeamId;
+    }
+
+    int effectiveCoreOwnerTeamId(HexSlot slot) {
+        if (slot.extinct) {
+            return Team.derelict.id;
+        }
+
+        if (slot.capturing) {
+            return slot.pendingCaptureTeamId;
+        }
+
+        CoreBuild core = registeredCoreAtSlot(slot);
+
+        return core == null ? Team.derelict.id : core.team.id;
+    }
+
+    private CoreBuild registeredCoreAtSlot(HexSlot slot) {
+        Tile tile = Vars.world.tile(slot.x, slot.y);
+
+        if (tile == null || !(tile.build instanceof CoreBuild centerCore)) {
+            return null;
+        }
+
+        Team team = centerCore.team;
+
+        if (team == null || team == Team.derelict) {
+            return null;
+        }
+
+        // The core over the hex center counts only when it is registered with its team: a phantom build that
+        // has not joined the team's core list is none. Compared by identity, not by tile: an even-sized
+        // Foundation's origin tile sits off-center.
+        for (CoreBuild registeredCore : Vars.state.teams.cores(team)) {
+            if (registeredCore == centerCore) {
+                return registeredCore;
+            }
+        }
+
+        return null;
+    }
+
+    public int gridDistanceFromCenter(HexSlot slot) {
+        return HexGeometry.gridDistanceFromCenter(slot);
+    }
+
+    public boolean belongsToCollapsedHex(
+            int tileX,
+            int tileY,
+            HexSlot collapsing
+    ) {
+        HexSlot closest = HexGeometry.closestHexSlotIncludingExtinct(slots, tileX, tileY);
+
+        return closest != null
+                && collapsing == closest
+                && HexGeometry.squaredDistance(tileX, tileY, closest) <= EXTINCTION_HEX_RADIUS_SQUARED;
+    }
+
+    public List<HexSlot> slots() {
+        return slots;
+    }
+
+    // The hex a core belongs to, by its footprint and not by its origin tile: the 4x4 Foundation anchors one
+    // tile off-center, so slot.x == core.tile.x misses an upgraded core. A core covers exactly one hex
+    // center - hexes are 74 tiles apart, a core at most 5 wide -, so the answer is unambiguous.
+    HexSlot slotForCore(Building core) {
+        if (core == null || core.tile == null || core.block == null) {
+            return null;
+        }
+
+        int size = core.block.size;
+        int minX = core.tile.x - (size - 1) / 2;
+        int minY = core.tile.y - (size - 1) / 2;
+        int maxX = minX + size - 1;
+        int maxY = minY + size - 1;
+
+        for (HexSlot slot : slots) {
+            if (
+                    !slot.extinct
+                            && slot.x >= minX
+                            && slot.x <= maxX
+                            && slot.y >= minY
+                            && slot.y <= maxY
+            ) {
+                return slot;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A unit is protected from recurring range attrition while it remains in
+     * an owned core hex or one directly neighboring hex. Entering a hex two
+     * graph steps away is the first point at which recurring attrition applies.
+     */
+    public boolean isWithinOneHexOfOwnedCore(Unit unit) {
+        if (unit == null || slots.isEmpty()) {
+            return false;
+        }
+
+        HexSlot unitHex = HexGeometry.closestHexSlot(locationHexes, unit.tileX(), unit.tileY());
+
+        if (unitHex == null) {
+            return false;
+        }
+
+        int teamId = unit.team.id;
+
+        for (HexSlot coreHex : slots) {
+            /*
+             * The adjacency test is pure arithmetic, so it filters first. The
+             * effective-owner lookup reads world/core state and runs only for
+             * the unit hex and its direct neighbors instead of every slot.
+             */
+            if (
+                    HexGeometry.isSameOrAdjacentHex(unitHex, coreHex)
+                            && effectiveCoreOwnerTeamId(coreHex) == teamId
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Snapshot of every core that currently exists on a slot. /fullassault
+     * builds this once per refresh so each unit reuses the same core positions
+     * instead of re-reading the world tile for every slot on every unit.
+     */
+    public List<CoreBuild> snapshotSlotCores() {
+        List<CoreBuild> cores = new ArrayList<>();
+
+        for (HexSlot slot : slots) {
+            Tile tile = Vars.world.tile(slot.x, slot.y);
+
+            if (tile != null && tile.build instanceof CoreBuild core) {
+                cores.add(core);
+            }
+        }
+
+        return cores;
+    }
+
+    // /fullassault sends each eligible unit at the closest enemy core that exists. A pending capture is
+    // skipped until its Core Shard stands, which is why the snapshot holds only cores that exist on a slot.
+    public CoreBuild closestEnemyCore(Unit unit, List<CoreBuild> coreSnapshot) {
+        if (unit == null) {
+            return null;
+        }
+
+        CoreBuild closest = null;
+        float closestDistanceSquared = Float.POSITIVE_INFINITY;
+
+        for (CoreBuild core : coreSnapshot) {
+            if (core.team == unit.team) {
+                continue;
+            }
+
+            float distanceSquared = unit.dst2(core);
+
+            if (distanceSquared < closestDistanceSquared) {
+                closest = core;
+                closestDistanceSquared = distanceSquared;
+            }
+        }
+
+        return closest;
+    }
+
+    // One hex of the generated map. Its place - col and row in the grid, the center tile x and y,
+    // protectedSides - is fixed at generation; the other fields follow capture and Extinction through the round.
+    public static final class HexSlot {
+
+        public final int col;
+        public final int row;
+        public final int x;
+        public final int y;
+        public final int protectedSides;
+
+        public int ownerTeamId = Teams.FALLEN_TEAM_ID;
+        public boolean capturing = false;
+        public int pendingCaptureTeamId = Teams.FALLEN_TEAM_ID;
+        public boolean extinct = false;
+
+        public HexSlot(int col, int row, int x, int y, int protectedSides) {
+            this.col = col;
+            this.row = row;
+            this.x = x;
+            this.y = y;
+            this.protectedSides = protectedSides;
+        }
+    }
+}
+
+// The grid's distance math over HexSlots: tile distance, grid distance (BFS on the obstacle-free odd-row
+// offset grid), adjacency and the nearest slot. No state: every method depends only on its arguments and
+// the measures of Hexes.
+final class HexGeometry {
+
+    private static final int SHORT_ROW_COLS = Hexes.SHORT_ROW_COLS;
+    private static final int LONG_ROW_COLS = Hexes.LONG_ROW_COLS;
+    private static final int ROWS = Hexes.ROWS;
+    private static final int CENTER_ROW = ROWS / 2;
+    private static final int CENTER_COL = SHORT_ROW_COLS / 2;
+
+    private HexGeometry() {
+    }
+
+    /** Squared tile distance from a point to a slot's center tile. */
+    static long squaredDistance(int tileX, int tileY, HexSlot slot) {
+        long dx = tileX - slot.x;
+        long dy = tileY - slot.y;
+
+        return dx * dx + dy * dy;
+    }
+
+    /** Grid steps from the center hex to {@code slot}. */
+    static int gridDistanceFromCenter(HexSlot slot) {
+        return gridDistance(new HexSlot(CENTER_COL, CENTER_ROW, 0, 0, 0), slot);
+    }
+
+    /**
+     * Shortest number of hex steps between two slots, found by BFS over the
+     * offset-grid neighbours. Returns {@link Integer#MAX_VALUE} if unreachable.
+     */
+    static int gridDistance(HexSlot first, HexSlot second) {
+        GridPos start = new GridPos(first.col, first.row);
+        GridPos target = new GridPos(second.col, second.row);
+
+        if (start.equals(target)) {
+            return 0;
+        }
+
+        ArrayDeque<GridStep> queue = new ArrayDeque<>();
+        Set<GridPos> visited = new HashSet<>();
+
+        queue.add(new GridStep(start, 0));
+        visited.add(start);
+
+        while (!queue.isEmpty()) {
+            GridStep step = queue.removeFirst();
+
+            for (GridPos neighbour : neighbourSlots(step.position)) {
+                if (!validGridPos(neighbour) || !visited.add(neighbour)) {
+                    continue;
+                }
+
+                int distance = step.distance + 1;
+
+                if (neighbour.equals(target)) {
+                    return distance;
+                }
+
+                queue.addLast(new GridStep(neighbour, distance));
+            }
+        }
+
+        return Integer.MAX_VALUE;
+    }
+
+    // True when two slots are the same hex or share an edge: gridDistance(a, b) <= 1 without the BFS and its
+    // allocations, because range attrition asks this for every unit, every interval.
+    static boolean isSameOrAdjacentHex(HexSlot a, HexSlot b) {
+        int colDelta = b.col - a.col;
+        int rowDelta = b.row - a.row;
+
+        if (rowDelta == 0) {
+            return colDelta >= -1 && colDelta <= 1;
+        }
+
+        if (rowDelta == 1 || rowDelta == -1) {
+            return a.row % 2 == 0
+                    ? colDelta == 0 || colDelta == 1
+                    : colDelta == 0 || colDelta == -1;
+        }
+
+        return false;
+    }
+
+    /** Nearest non-extinct slot to a tile, or null if none. */
+    static HexSlot closestHexSlot(List<HexSlot> slots, int tileX, int tileY) {
+        HexSlot closest = null;
+        long closestDistanceSquared = Long.MAX_VALUE;
+
+        for (HexSlot slot : slots) {
+            if (slot.extinct) {
+                continue;
+            }
+
+            long distanceSquared = squaredDistance(tileX, tileY, slot);
+
+            if (distanceSquared < closestDistanceSquared) {
+                closest = slot;
+                closestDistanceSquared = distanceSquared;
+            }
+        }
+
+        return closest;
+    }
+
+    /** Nearest slot to a tile, extinct slots included, or null if none. */
+    static HexSlot closestHexSlotIncludingExtinct(List<HexSlot> slots, int tileX, int tileY) {
+        HexSlot closest = null;
+        long closestDistanceSquared = Long.MAX_VALUE;
+
+        for (HexSlot slot : slots) {
+            long distanceSquared = squaredDistance(tileX, tileY, slot);
+
+            if (distanceSquared < closestDistanceSquared) {
+                closest = slot;
+                closestDistanceSquared = distanceSquared;
+            }
+        }
+
+        return closest;
+    }
+
+    private static List<GridPos> neighbourSlots(GridPos position) {
+        List<GridPos> result = new ArrayList<>();
+
+        result.add(new GridPos(position.col - 1, position.row));
+        result.add(new GridPos(position.col + 1, position.row));
+
+        if (position.row % 2 == 0) {
+            result.add(new GridPos(position.col, position.row - 1));
+            result.add(new GridPos(position.col + 1, position.row - 1));
+            result.add(new GridPos(position.col, position.row + 1));
+            result.add(new GridPos(position.col + 1, position.row + 1));
+        } else {
+            result.add(new GridPos(position.col - 1, position.row - 1));
+            result.add(new GridPos(position.col, position.row - 1));
+            result.add(new GridPos(position.col - 1, position.row + 1));
+            result.add(new GridPos(position.col, position.row + 1));
+        }
+
+        return result;
+    }
+
+    private static boolean validGridPos(GridPos position) {
+        return position.row >= 0
+                && position.row < ROWS
+                && position.col >= 0
+                && position.col < colsForRow(position.row);
+    }
+
+    private static int colsForRow(int row) {
+        return row % 2 == 0 ? SHORT_ROW_COLS : LONG_ROW_COLS;
+    }
+
+    private record GridPos(int col, int row) {
+    }
+
+    private record GridStep(GridPos position, int distance) {
+    }
+}

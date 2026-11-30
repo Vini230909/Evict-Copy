@@ -1,5 +1,5 @@
 // Standalone regression checks for surrender during worker freezes and stale countdown callbacks.
-package Extinction;
+package Extinction.matches.worker;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;

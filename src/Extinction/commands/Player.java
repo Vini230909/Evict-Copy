@@ -1,20 +1,16 @@
-// Player commands: one entry each, nothing else. Registered by EvictMapPlugin.
+// Player commands: one entry each, nothing else. Registered by ExtinctionPlugin.
 package Extinction.commands;
 
-import Extinction.FullAssault;
-import Extinction.Help;
-import Extinction.History;
-import Extinction.Leaderboard;
-import Extinction.Matchmaking;
-import Extinction.PlayerStats;
-import Extinction.PureMatch;
-import Extinction.Referee;
-import Extinction.RoundEnd;
-import Extinction.RoundTime;
-import Extinction.SpectateMenu;
-import Extinction.TrainingRestart;
-import Extinction.core.cmd.Commands;
-import Extinction.round.InviteManager;
+import Extinction.round.FullAssault;
+import Extinction.players.HistoryMenu;
+import Extinction.players.Leaderboard;
+import Extinction.matches.menus.PlayMenu;
+import Extinction.players.PlayerStats;
+import Extinction.round.RoundEnd;
+import Extinction.round.RoundTime;
+import Extinction.matches.menus.SpectateMenu;
+import Extinction.matches.worker.TrainingRestart;
+import Extinction.round.Invites;
 
 import arc.util.CommandHandler;
 
@@ -25,16 +21,15 @@ public final class Player {
 
     public static void register(
             CommandHandler handler,
-            Matchmaking matchmaking,
+            PlayMenu playMenu,
             SpectateMenu spectate,
-            Referee referee,
             RoundEnd roundEnd,
             RoundTime roundTime,
-            History history,
+            HistoryMenu historyMenu,
             PlayerStats playerStats,
             Leaderboard leaderboard,
             FullAssault fullAssault,
-            InviteManager invites,
+            Invites invites,
             TrainingRestart trainingRestart
     ) {
         Commands commands = new Commands();
@@ -52,16 +47,9 @@ public final class Player {
                 .description("List or use team invitations.")
                 .run(ctx -> invites.handleInvite(ctx.raw(), ctx.sender()));
 
-        // A Pure worker has no Evict round: its /die surrenders the map team instead.
         commands.command("die").client()
                 .description("Leader only: surrender your complete team after 10 minutes.")
-                .run(ctx -> {
-                    if (PureMatch.pureWorker()) {
-                        PureMatch.surrender(referee, ctx.sender());
-                    } else {
-                        roundEnd.surrender(ctx.sender());
-                    }
-                });
+                .run(ctx -> roundEnd.surrender(ctx.sender()));
 
         commands.command("over").client()
                 .description("End an eligible round immediately.")
@@ -83,23 +71,17 @@ public final class Player {
                 .run(ctx -> ctx.reply(roundTime.show(ctx.sender())));
 
         commands.command("play").client()
-                .args("option:string?")
-                .description("Start an Extinction or Pure match. Add 'nerf' for the Nerf rebalance.")
-                .run(ctx -> matchmaking.openGameMenu(ctx.sender(), ctx.str("option", "")));
+                .description("Start a match: Unranked, 1v1, Teams, Random Teams, FFA, Training or Sandbox.")
+                .run(ctx -> playMenu.openModeMenu(ctx.sender()));
 
         // Aliases are their own rows so /help folds them into their target's row.
         commands.command("p").client()
-                .args("option:string?")
                 .description("Alias for /play.")
-                .run(ctx -> matchmaking.openGameMenu(ctx.sender(), ctx.str("option", "")));
+                .run(ctx -> playMenu.openModeMenu(ctx.sender()));
 
         commands.command("spectate").client()
                 .description("Spectate an ongoing match; while spectating, switch matches or return to the lobby.")
                 .run(ctx -> spectate.handleViewCommand(ctx.sender()));
-
-        commands.command("maps").client()
-                .description("Choose your Pure maps; deselected maps are vetoed in your matches (hub only).")
-                .run(ctx -> matchmaking.mapVetoes.openMenu(ctx.sender()));
 
         commands.command("s").client()
                 .description("Alias for /spectate.")
@@ -107,11 +89,11 @@ public final class Player {
 
         commands.command("history").client()
                 .description("Pick a player and view their Unranked, 1v1, Teams and FFA match history.")
-                .run(ctx -> history.openPicker(ctx.sender()));
+                .run(ctx -> historyMenu.openPicker(ctx.sender()));
 
         commands.command("h").client()
                 .description("Alias for /history.")
-                .run(ctx -> history.openPicker(ctx.sender()));
+                .run(ctx -> historyMenu.openPicker(ctx.sender()));
 
         commands.command("info").client()
                 .args("player:text?")

@@ -1,7 +1,12 @@
 // Checks SQLite history reads, existing result writes and the one-time stats replay after the move.
-package Extinction;
+package Extinction.players;
 
-import Extinction.data.PlayerDataManager;
+import Extinction.matches.MatchMode;
+import Extinction.matches.MatchResult;
+import Extinction.matches.MatchSlot;
+import Extinction.matches.MatchFolder;
+import Extinction.matches.MatchReports;
+import Extinction.players.Leaderboard.Elo;
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -16,9 +21,12 @@ public final class MatchHistoryTest {
                     + "winner_elo_before INTEGER NOT NULL DEFAULT 0, winner_elo_after INTEGER NOT NULL DEFAULT 0, "
                     + "loser_elo_before INTEGER NOT NULL DEFAULT 0, loser_elo_after INTEGER NOT NULL DEFAULT 0)");
         }
-        PlayerDataManager data = new PlayerDataManager();
-        data.start();
-        for (String account : List.of("alice", "bob")) data.handlePlayerJoin(new mindustry.gen.Player() {
+        PlayerDb db = new PlayerDb();
+        Playtime playtime = new Playtime(db);
+        Leaderboard leaderboard = new Leaderboard(db, new StoredPlayers(db, playtime));
+        MatchHistory data = new MatchHistory(db, leaderboard);
+        db.start();
+        for (String account : List.of("alice", "bob")) playtime.handlePlayerJoin(new mindustry.gen.Player() {
             @Override public String uuid() { return account; }
             @Override public String plainName() { return account; }
         });
@@ -26,9 +34,9 @@ public final class MatchHistoryTest {
         data.recordCasualDuelResult("alice", "Alice", "bob", "Bob");
         data.recordFfaMatch("alice", "Alice", List.of("alice", "bob"), List.of("Alice", "Bob"));
         data.recordTeamsMatch(List.of("alice"), "Alice", List.of("bob"), "Bob");
-        List<MatchHistory.DuelMatch> history = history(data, "bob");
+        List<MatchHistory.PlayedMatch> history = history(data, "bob");
         require(history.size() == 4, "all existing modes found in history");
-        require(history.stream().map(MatchHistory.DuelMatch::mode).collect(java.util.stream.Collectors.toSet())
+        require(history.stream().map(MatchHistory.PlayedMatch::mode).collect(java.util.stream.Collectors.toSet())
                 .equals(Set.of("1v1", "ranked", "teams", "ffa")), "wire modes unchanged");
         checkStats(3, 1);
         for (MatchMode mode : MatchMode.values()) {
@@ -36,11 +44,11 @@ public final class MatchHistoryTest {
             report(data, mode);
         }
         var withNoContest = history(data, "bob");
-        require(withNoContest.size() == 8, "four recorded no contests, Pure and solo have no rows");
+        require(withNoContest.size() == 8, "four recorded no contests, solo has no rows");
         require(history(data, "alice").size() == 8, "every roster member has history");
-        var format = History.class.getDeclaredMethod("formatMatch", String.class, MatchHistory.DuelMatch.class);
+        var format = HistoryMenu.class.getDeclaredMethod("formatMatch", String.class, MatchHistory.PlayedMatch.class);
         format.setAccessible(true);
-        History view = new History(data);
+        HistoryMenu view = new HistoryMenu(data);
         for (var match : withNoContest) {
             if (!match.outcome().equals("no-contest")) continue;
             String text = (String) format.invoke(view, "bob", match);
@@ -50,32 +58,33 @@ public final class MatchHistoryTest {
         }
         checkStats(3, 1);
         try (Connection c = connect(); Statement s = c.createStatement()) { s.execute("PRAGMA user_version = 0"); }
-        data.history.repairStatsIfNeeded();
+        MatchHistory.repairStatsIfNeeded(db);
         checkStats(3, 1);
         require(history(data, "alice").size() == 8, "repair keeps history");
-        PlayerDataManager worker = new PlayerDataManager();
-        worker.useHubDatabase(new java.io.File("config/evict-players.db"));
-        worker.history.recordNoContest(MatchMode.RANKED, List.of("alice", "bob"), List.of("Alice", "Bob"));
+        PlayerDb workerDb = new PlayerDb();
+        workerDb.useHubDatabase(new java.io.File("config/evict-players.db"));
+        MatchHistory worker = new MatchHistory(workerDb, null);
+        worker.recordNoContest(MatchMode.RANKED, List.of("alice", "bob"), List.of("Alice", "Bob"));
         require(history(worker, "alice").size() == 8, "worker cannot write history");
         System.out.println("Match history checks passed.");
     }
     @SuppressWarnings("unchecked")
-    static void report(PlayerDataManager data, MatchMode mode) throws Exception {
+    static void report(MatchHistory data, MatchMode mode) throws Exception {
         MatchSlot slot = new MatchSlot(6700);
         slot.mode = mode;
         slot.participants.add(new MatchSlot.Participant("alice", "Alice", "Alice", 0));
         slot.participants.add(new MatchSlot.Participant("bob", "Bob", "Bob", 1));
-        var chat = new Extinction.discord.ChatLogReporter(null);
-        Class<?> channelType = Class.forName("Extinction.discord.ChatLogReporter$Channel");
+        var chat = new Extinction.discord.chatlog.ChatLogReporter();
+        Class<?> channelType = Class.forName("Extinction.discord.chatlog.ChatLogReporter$Channel");
         var constructor = channelType.getDeclaredConstructor(String.class, String.class, java.net.http.HttpClient.class);
         constructor.setAccessible(true);
         Object channel = constructor.newInstance("test", "", null);
         var ports = chat.getClass().getDeclaredField("byPort");
         ports.setAccessible(true);
         ((Map<Integer,Object>) ports.get(chat)).put(slot.port, channel);
-        var result = new java.io.File(WorkerFolder.dir(slot.port), "result.properties");
+        var result = new java.io.File(MatchFolder.dir(slot.port), "result.properties");
         MatchResult.noContest(mode.id(), "bob").write(result);
-        new WorkerReports(data, r -> {}, chat, null, port -> slot).logResult(slot);
+        new MatchReports(null, data, r -> {}, chat, null, port -> slot).logResult(slot);
         require(!result.exists() && slot.endReported, "report consumed once");
         var pending = channelType.getDeclaredField("pending");
         pending.setAccessible(true);
@@ -89,9 +98,9 @@ public final class MatchHistoryTest {
         require(!json.contains("Winner") && !json.contains("Loser"), "Discord has no winner or loser");
     }
     static Connection connect() throws Exception { return DriverManager.getConnection("jdbc:sqlite:config/evict-players.db"); }
-    static List<MatchHistory.DuelMatch> history(PlayerDataManager data, String uuid) throws Exception {
-        CompletableFuture<List<MatchHistory.DuelMatch>> f = new CompletableFuture<>();
-        data.history.findDuelHistory(uuid, f::complete);
+    static List<MatchHistory.PlayedMatch> history(MatchHistory data, String uuid) throws Exception {
+        CompletableFuture<List<MatchHistory.PlayedMatch>> f = new CompletableFuture<>();
+        data.findHistory(uuid, f::complete);
         return f.get(5, TimeUnit.SECONDS);
     }
     static void checkStats(int normal, int ranked) throws Exception {

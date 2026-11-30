@@ -15,7 +15,7 @@ $classpath = "$repo/build/classes/java/main;$dependency"
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 Push-Location $testRoot
 try {
-    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.ModerationDiscordTest
+    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.discord.ModerationDiscordTest
     if ($LASTEXITCODE -ne 0) { throw 'Discord moderation checks failed.' }
 } finally {
     Pop-Location

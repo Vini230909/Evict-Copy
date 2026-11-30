@@ -1,7 +1,13 @@
 // Checks that moderation metadata in /info reaches current admins only, including delayed queries and player pickers.
-package Extinction;
+package Extinction.moderation;
 
-import Extinction.data.PlayerDataManager;
+import Extinction.players.Leaderboard;
+import Extinction.players.PlayerDb;
+import Extinction.players.Playtime;
+import Extinction.players.StoredPlayers;
+import Extinction.players.Players.PlayerNames;
+import Extinction.players.PlayerStats;
+import Extinction.shared.Dialogs;
 import arc.Core;
 import arc.Settings;
 import arc.mock.MockApplication;
@@ -43,13 +49,15 @@ public final class PlayerModerationInfoTest {
         TestPlayer regular = new TestPlayer("regular", "Regular");
         TestPlayer target = new TestPlayer(TARGET_UUID, "Target");
         TestPlayer other = new TestPlayer("AQEBAQEBAQE=", "Target Other");
-        PlayerDataManager data = new PlayerDataManager();
-        data.start();
+        PlayerDb db = new PlayerDb();
+        Playtime playtime = new Playtime(db);
+        StoredPlayers data = new StoredPlayers(db, playtime);
+        db.start();
         for (TestPlayer player : List.of(target, other)) {
-            data.handlePlayerJoin(player);
-            data.handlePlayerLeave(player);
+            playtime.handlePlayerJoin(player);
+            playtime.handlePlayerLeave(player);
         }
-        PlayerDataManager.PlayerInfo[] stored = {null};
+        StoredPlayers.PlayerInfo[] stored = {null};
         data.findPlayerInfoByUuid(TARGET_UUID, info -> stored[0] = info);
         callback().run();
         require(stored[0] != null, "fixture stored player exists");
@@ -61,7 +69,7 @@ public final class PlayerModerationInfoTest {
         WarningList.Entry second = entry("Mod [label]", "2026-10-19T08:05:07Z", true);
         require(list.add(first) && list.add(second), "pending and accepted warning fixture saved");
         Warnings warnings = new Warnings(true, data, null, list, System::nanoTime);
-        PlayerStats stats = new PlayerStats(data, mutes, warnings);
+        PlayerStats stats = new PlayerStats(data, new Leaderboard(db, data), mutes, warnings);
 
         stats.show(regular, TARGET_UUID);
         callback().run();
@@ -105,7 +113,7 @@ public final class PlayerModerationInfoTest {
         mutes.unmute(TARGET_UUID, "Console");
         pending.run();
         adminInfo(admin, stored[0], false, "mute state reflects delivery time");
-        Method plainLine = PlayerStats.class.getDeclaredMethod("plainLine", PlayerDataManager.PlayerInfo.class);
+        Method plainLine = PlayerStats.class.getDeclaredMethod("plainLine", StoredPlayers.PlayerInfo.class);
         plainLine.setAccessible(true);
         String console = (String) plainLine.invoke(null, stored[0]);
         require(!console.contains("Muted:") && !console.contains("Warnings:") && !console.contains(SECRET_REASON),
@@ -124,13 +132,13 @@ public final class PlayerModerationInfoTest {
         return runnable;
     }
 
-    static String original(PlayerDataManager.PlayerInfo info, boolean admin) throws Exception {
-        Method format = PlayerStats.class.getDeclaredMethod("format", PlayerDataManager.PlayerInfo.class, boolean.class);
+    static String original(StoredPlayers.PlayerInfo info, boolean admin) throws Exception {
+        Method format = PlayerStats.class.getDeclaredMethod("format", StoredPlayers.PlayerInfo.class, boolean.class);
         format.setAccessible(true);
         return (String) format.invoke(null, info, admin);
     }
 
-    static void publicOnly(TestPlayer viewer, PlayerDataManager.PlayerInfo info, String context) throws Exception {
+    static void publicOnly(TestPlayer viewer, StoredPlayers.PlayerInfo info, String context) throws Exception {
         require(viewer.messages.size() == 1 && viewer.messages.get(0).equals(original(info, false)), context + ": original public text only");
         String text = String.join("\n", viewer.messages);
         require(!text.contains("Muted:") && !text.contains("Warnings:") && !text.contains("UUID:")
@@ -138,7 +146,7 @@ public final class PlayerModerationInfoTest {
         viewer.messages.clear();
     }
 
-    static void adminInfo(TestPlayer viewer, PlayerDataManager.PlayerInfo info, boolean muted, String context) throws Exception {
+    static void adminInfo(TestPlayer viewer, StoredPlayers.PlayerInfo info, boolean muted, String context) throws Exception {
         require(viewer.messages.size() >= 2 && viewer.messages.get(0).equals(original(info, true)), context + ": original admin stats remain first");
         String text = String.join("\n", viewer.messages);
         String visible = arc.util.Strings.stripColors(text);

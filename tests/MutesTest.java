@@ -1,5 +1,7 @@
 // Exercises durable mute requests, chat routes, command allowances, reconnects and combined moderation prefixes.
-package Extinction;
+package Extinction.moderation;
+
+import Extinction.vpn.PlayerLock;
 
 import arc.Core;
 import arc.Settings;

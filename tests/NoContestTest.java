@@ -1,5 +1,14 @@
 // Exercises worker ban paths and the referee's decision boundary without launching a game server.
-package Extinction;
+package Extinction.matches.worker;
+
+import Extinction.Config;
+import Extinction.bans.BanList;
+import Extinction.bans.BanScreen;
+import Extinction.bans.Bans;
+import Extinction.bans.WorkerBans;
+import Extinction.matches.MatchMode;
+import Extinction.matches.MatchResult;
+import Extinction.moderation.WordFilter;
 
 import arc.Core;
 import arc.Events;
@@ -71,12 +80,12 @@ public final class NoContestTest {
             require(referee.outUuids().contains("alice") == eliminated, "eliminated roster preserved");
             stop();
         }
-        setup(MatchMode.PURE_2TEAM, "paused");
+        setup(MatchMode.TEAMS, "paused");
         Vars.netServer.admins.getInfo("alice").lastIP = "10.0.0.1";
         bans = new WorkerBans(referee, new BanScreen(null));
         BanList.write(BanList.WORKER_VIEW_FILE, Set.of(), Set.of("10.0.0.1"));
         bans.update();
-        verify(MatchMode.PURE_2TEAM, "Alice");
+        verify(MatchMode.TEAMS, "Alice");
         stop();
 
         setup(MatchMode.ONE_VS_ONE, "running");

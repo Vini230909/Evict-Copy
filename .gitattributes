@@ -1,0 +1,2 @@
+# Shell scripts keep Unix line ends on every machine.
+*.sh text eol=lf

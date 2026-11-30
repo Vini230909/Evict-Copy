@@ -146,4 +146,4 @@ Extinction warnings.
 * per hub round: a start line and an end entry (winning team with its leader,
   duration, and how it was won)
 
-See `CLAUDE.md`, section "Discord chat mirror", for the full specification.
+See `docs/GAMEPLAY.md`, section "Discord chat mirror", for the full specification.

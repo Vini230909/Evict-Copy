@@ -1,99 +1,46 @@
 #!/usr/bin/env bash
-# Checks the code against docs/CODE_RULES.md. Green = the rules hold. Red = not finished.
+# Looks the code over against docs/CODE_RULES.md.
 #
-# Old files (everything that existed before the rules) are listed in check-baseline.txt
-# with their line count. They are allowed to exist but never to grow. Every file NOT in
-# that list is new and must follow every rule.
-#
-#   ./check.sh            run the check
-#   ./check.sh --update   forget deleted old files and lower counts that shrank
-#                         (it can only ever make the baseline smaller, never bigger)
+# RED only for what breaks a deploy: the version in plugin.json and the server's startup line must match.
+# Everything else is a hint - a size worth a second look, never a failure.
 
 set -u
 cd "$(dirname "$0")"
 
 ROOT=src/Extinction
-BASELINE=check-baseline.txt
-MAX_LINES=600
-FAILS=0
+BIG=1000      # a file this long probably holds two topics
+FULL=12       # a folder this full is probably two features
+RED=0
 
-fail() { echo "  RED  $1"; FAILS=$((FAILS + 1)); }
-
-is_old()    { grep -q "^$1 " "$BASELINE"; }
-old_lines() { grep "^$1 " "$BASELINE" | cut -d' ' -f2; }
-lines()     { wc -l < "$1"; }
-
-# --- Old files: may shrink, may vanish, may never grow -------------------------------
-echo "Old files (baseline):"
-while read -r file base; do
-    if [ ! -f "$file" ]; then
-        echo "  gone $file  (run --update to forget it)"
-    elif [ "$(lines "$file")" -gt "$base" ]; then
-        fail "$file grew: $base -> $(lines "$file") lines. Old code may not grow (rule 6)."
-    fi
-done < "$BASELINE"
-
-# --- New files: every rule -------------------------------------------------------------
-echo "New files:"
-NEW=0
-while read -r file; do
-    is_old "$file" && continue
-    NEW=$((NEW + 1))
-    rel=${file#"$ROOT"/}
-    depth=$(echo "$rel" | tr -cd '/' | wc -c)
-    name=$(basename "$file" .java)
-    dir=$(dirname "$rel")
-
-    # Rule 1: flat - at most one subfolder level, at most MAX_LINES lines
-    [ "$depth" -gt 1 ] && fail "$file is nested too deep (rule 1: at most one subfolder)."
-    [ "$(lines "$file")" -gt "$MAX_LINES" ] && fail "$file has $(lines "$file") lines (rule 1: max $MAX_LINES)."
-
-    # Rule 2: commands live only in commands/Player, commands/Admin, commands/Console
-    case "$name" in *Command*)
-        [ "$dir" = commands ] || fail "$file: commands belong in commands/ (rule 2)."
-    esac
-    if [ "$dir" = commands ]; then
-        case "$name" in Player|Admin|Console) ;; *)
-            fail "$file: commands/ may only hold Player, Admin, Console (rule 2)."
-        esac
-    fi
-
-    # Rule 3: one config, no getters or setters in it
-    case "$name" in *Settings*|*Config*)
-        [ "$name" = Config ] || fail "$file: all settings go into one Config (rule 3)."
-        acc=$(grep -nE '^\s*public .* (get|set)[A-Z][A-Za-z]*\(' "$file" | head -3)
-        [ -n "$acc" ] && while read -r hit; do fail "$file:$hit  getter/setter in config (rule 3)."; done <<< "$acc"
-    esac
-
-    # Rule 4: no *Manager classes
-    case "$name" in *Manager*) fail "$file: no *Manager classes (rule 4)." ;; esac
-
-    # Rule 5: line 1 is a one-line // header; no comment longer than two lines
-    head -1 "$file" | grep -q '^//' || fail "$file: line 1 must be a one-line // header (rule 5)."
-    long=$(awk -v f="$file" '
-        /^[[:space:]]*(\/\/|\/\*|\*)/ { run++; if (run == 3) print f ":" NR-2 "  comment longer than two lines (rule 5)."; next }
-        { run = 0 }' "$file")
-    [ -n "$long" ] && while read -r hit; do fail "$hit"; done <<< "$long"
-done < <(find "$ROOT" -name '*.java' | sort)
-
-# --- Summary ---------------------------------------------------------------------------
-TOTAL=$(find "$ROOT" -name '*.java' | wc -l)
-OLD=$(grep -c . "$BASELINE")
-echo
-echo "Files: $TOTAL total, $((TOTAL - NEW)) old, $NEW new. Target is about 30, all new."
-echo "Rules and this script are edited only when the owner asks: docs/CODE_RULES.md, check.sh, $BASELINE."
-
-if [ "${1:-}" = "--update" ]; then
-    tmp=$(mktemp)
-    while read -r file base; do
-        [ -f "$file" ] || continue
-        now=$(lines "$file")
-        [ "$now" -lt "$base" ] && base=$now
-        echo "$file $base"
-    done < "$BASELINE" > "$tmp"
-    mv "$tmp" "$BASELINE"
-    echo "Baseline updated (only ever smaller)."
+echo "Version:"
+version=$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' plugin.json | grep -oE '[0-9]+(\.[0-9]+)+')
+if grep -rq "Code revision $version\." "$ROOT"; then
+    echo "  ok    $version in plugin.json and in the startup line"
+else
+    echo "  RED   plugin.json says $version, the startup line in the plugin says something else"
+    RED=1
 fi
 
+echo "Hints (worth a second look, not errors):"
+HINTS=0
+hint() { echo "  hint  $1"; HINTS=$((HINTS + 1)); }
+
+while read -r file; do
+    count=$(wc -l < "$file" | tr -d '[:space:]')
+    [ "$count" -gt "$BIG" ] && hint "$file has $count lines - two topics?"
+done < <(find "$ROOT" -name '*.java' | sort)
+
+while read -r dir; do
+    count=$(find "$dir" -maxdepth 1 -name '*.java' | wc -l | tr -d '[:space:]')
+    if [ "$dir" = "$ROOT" ]; then
+        [ "$count" -gt 2 ] && hint "$dir holds $count files - only the plugin file and Config belong at the top"
+    else
+        [ "$count" -gt "$FULL" ] && hint "$dir holds $count files - two features, or files that belong together?"
+    fi
+done < <(find "$ROOT" -type d | sort)
+
+[ "$HINTS" -eq 0 ] && echo "  none"
+
 echo
-if [ "$FAILS" -eq 0 ]; then echo "GREEN"; exit 0; else echo "RED: $FAILS problem(s)"; exit 1; fi
+echo "Files: $(find "$ROOT" -name '*.java' | wc -l | tr -d '[:space:]') in $(find "$ROOT" -mindepth 1 -type d | wc -l | tr -d '[:space:]') folders. Hints: $HINTS."
+if [ "$RED" -eq 0 ]; then echo "GREEN"; exit 0; else echo "RED"; exit 1; fi

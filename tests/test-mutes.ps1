@@ -15,7 +15,7 @@ $classpath = "$repo/build/classes/java/main;$dependency"
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 Push-Location $testRoot
 try {
-    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.MutesTest
+    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.moderation.MutesTest
     if ($LASTEXITCODE -ne 0) { throw 'Mute checks failed.' }
 } finally {
     Pop-Location

@@ -1,7 +1,8 @@
+// Sending and editing one Discord webhook message, one request at a time.
 package Extinction.discord;
 
 import arc.util.serialization.Jval;
-import Extinction.core.util.PluginLog;
+import Extinction.shared.PluginLog;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -13,21 +14,9 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
-/**
- * Sends the status message to a Discord webhook, and owns the small amount of
- * state that keeps it to a single message: which message id was created, and
- * when the endpoint has told us to back off.
- *
- * <p>The first send creates the message ({@code POST ...?wait=true}, which
- * makes Discord return the created message so its id can be stored); every send
- * after that edits it in place ({@code PATCH .../messages/<id>}). An edit
- * notifies nobody and does not bump the channel, so refreshing twice a minute
- * is invisible to members.
- *
- * <p>Arc's {@code Http} cannot do this: it has no PATCH method, and neither
- * does {@code HttpURLConnection} underneath it. Hence the JDK's own
- * {@link HttpClient}, which is no extra dependency and gives real async sends.
- */
+// The first send creates the message and asks Discord for its id (?wait=true); every later one edits it -
+// an edit notifies nobody. It also keeps the time until which Discord said to back off. Java's own
+// HttpClient, because Arc's Http cannot send a PATCH.
 public final class DiscordWebhook {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
@@ -59,11 +48,7 @@ public final class DiscordWebhook {
         this(messageIdSink, newClient());
     }
 
-    /**
-     * Shares an existing client. The chat log runs one webhook per channel -
-     * up to eleven of them - and giving each its own single-thread client
-     * would idle eleven threads for a feature that sends a line a second.
-     */
+    /** Uses the client it is handed instead of making one. */
     DiscordWebhook(Consumer<String> messageIdSink, HttpClient sharedClient) {
         this.messageIdSink = messageIdSink;
         this.client = sharedClient;
@@ -171,12 +156,8 @@ public final class DiscordWebhook {
                 });
     }
 
-    /**
-     * Sends one snapshot and waits for it, for the farewell "Offline" message:
-     * the JVM is on its way out, so an async send would simply be abandoned.
-     * Failure here is not worth reporting loudly - the server is stopping
-     * either way.
-     */
+    // Sends one payload and waits for it - the farewell "Offline" message: the JVM is on its way out, and an
+    // async send would be abandoned. A failure is one quiet log line: the server is stopping either way.
     public void publishBlocking(String body, Duration timeout) {
         if (!isConfigured() || broken) {
             return;
@@ -242,12 +223,8 @@ public final class DiscordWebhook {
         }
     }
 
-    /**
-     * A 404 while editing means the message is gone - someone deleted it. Drop
-     * the stored id so the next cycle posts a fresh one. A 404 while creating
-     * means the webhook itself is gone, and retrying that forever would be
-     * pointless noise.
-     */
+    // A 404 while editing: someone deleted the message, so the id is dropped and the next send posts a fresh
+    // one. A 404 while creating: the webhook itself is gone, and retrying that for ever would be pointless.
     private void handleNotFound(boolean edit) {
         if (!edit || messageId.isEmpty()) {
             breakWebhook(

@@ -1,0 +1,692 @@
+// The plugin: builds every part in order, switches each on, and wires the events that belong to no single part.
+package Extinction;
+
+import Extinction.bans.BanMenu;
+import Extinction.bans.BanScreen;
+import Extinction.bans.Bans;
+import Extinction.bans.Evasion;
+import Extinction.bans.RemoteBan;
+import Extinction.bans.WorkerBans;
+import Extinction.discord.BanLog;
+import Extinction.discord.DiscordCommands;
+import Extinction.discord.DiscordStatus;
+import Extinction.discord.chatlog.ChatLogCapture;
+import Extinction.map.Seeds;
+import Extinction.map.MapGenerator;
+import Extinction.matches.MatchFolder.AdminSync;
+import Extinction.matches.Matches;
+import Extinction.matches.MatchFolder;
+import Extinction.matches.menus.PlayMenu;
+import Extinction.matches.menus.SpectateMenu;
+import Extinction.matches.worker.MatchChat;
+import Extinction.matches.worker.Referee;
+import Extinction.matches.worker.TrainingRestart;
+import Extinction.moderation.Mutes;
+import Extinction.moderation.Warnings;
+import Extinction.moderation.WordFilter;
+import Extinction.players.HistoryMenu;
+import Extinction.players.Leaderboard;
+import Extinction.players.MatchHistory;
+import Extinction.players.PlayerDb;
+import Extinction.players.Playtime;
+import Extinction.players.StoredPlayers;
+import Extinction.players.PlayerStats;
+import Extinction.round.Attrition;
+import Extinction.round.CoreCapture;
+import Extinction.round.Elimination;
+import Extinction.round.ExtinctionWave;
+import Extinction.round.FullAssault;
+import Extinction.round.Hexes;
+import Extinction.round.Invites;
+import Extinction.round.RoundEnd;
+import Extinction.round.RoundTime;
+import Extinction.round.Rules;
+import Extinction.round.Teams;
+import Extinction.server.Metrics;
+import Extinction.server.Restart;
+import Extinction.vpn.FreeMenu;
+import Extinction.vpn.LockGate;
+import Extinction.vpn.PlayerLock;
+import Extinction.vpn.VpnScan;
+
+import arc.Events;
+import arc.util.CommandHandler;
+import arc.util.Log;
+import mindustry.game.EventType.PlayEvent;
+import mindustry.game.EventType.PlayerJoin;
+import mindustry.game.EventType.PlayerLeave;
+import mindustry.game.EventType.Trigger;
+import mindustry.game.EventType.WorldLoadEvent;
+import mindustry.game.Team;
+import mindustry.gen.Player;
+import mindustry.mod.Plugin;
+import Extinction.commands.*;
+import Extinction.shared.MessageIdFilter;
+import Extinction.shared.PluginLog;
+import Extinction.discord.chatlog.ChatLogReporter;
+import Extinction.discord.chatlog.ChatLogFile;
+import Extinction.discord.DiscordFormat;
+
+public class ExtinctionPlugin extends Plugin {
+
+    // Declared first because the systems below depend on the hub/worker role.
+    private final boolean matchServer =
+            "true".equals(System.getProperty("evict.duelWorker"));
+
+    private final Seeds seeds = new Seeds();
+
+    // What the server remembers about players (config/evict-players.db). PlayerDb owns the file and its one
+    // writer thread; the four below it queue their jobs there.
+    private final PlayerDb playerDb = new PlayerDb();
+    private final Playtime playtime = new Playtime(playerDb);
+    private final StoredPlayers storedPlayers = new StoredPlayers(playerDb, playtime);
+    private final Leaderboard leaderboard = new Leaderboard(playerDb, storedPlayers);
+    private final MatchHistory matchHistory = new MatchHistory(playerDb, leaderboard);
+    private final AdminSync adminSync = new AdminSync();
+
+    // The round on the hex map. Each is handed the ones above it; bootstrap() introduces those that call each
+    // other in a circle.
+    private final RoundTime roundTime = new RoundTime();
+    private final Hexes hexes = new Hexes();
+    private final CoreCapture coreCapture = new CoreCapture(roundTime, hexes);
+    private final Teams teams =
+            new Teams(seeds, roundTime, hexes, coreCapture, this::isMatchSpectator, this::isLockedOrHeld);
+    private final Elimination elimination = new Elimination(roundTime, hexes, coreCapture, teams);
+
+    private final Referee referee = new Referee();
+
+    private final MatchChat matchChat = new MatchChat(referee);
+
+    private final Attrition attrition = new Attrition(roundTime, hexes);
+
+    private final Invites invites =
+            new Invites(roundTime, teams, elimination);
+
+    private final RoundEnd roundEnd =
+            new RoundEnd(roundTime, hexes, teams, elimination, referee, this::handleVictory);
+
+    // The late-game collapse. Driven by the round clock alone; there is no command that starts it.
+    private final ExtinctionWave extinctionWave =
+            new ExtinctionWave(roundTime, hexes, coreCapture, elimination, roundEnd);
+
+    private final FullAssault fullAssault = new FullAssault(roundTime, hexes);
+
+    private final TrainingRestart trainingRestart =
+            new TrainingRestart(seeds, roundTime, hexes, teams, referee);
+
+    /**
+     * Hub-only Discord chat mirror (one channel for the hub, one per worker
+     * port). Constructed on a worker too, but never started there - a worker
+     * reports its chat through its chat.log file instead.
+     */
+    private final ChatLogReporter chatLogReporter =
+            new ChatLogReporter();
+
+    /** Worker only: where captured chat lines go for the hub to relay. */
+    private final ChatLogFile chatLogFile =
+            new ChatLogFile();
+
+    /**
+     * Captures chat, commands, joins and leaves for the chat mirror. The sink
+     * is the only difference between the roles: the hub queues lines for
+     * Discord directly, a worker appends them to its chat.log.
+     */
+    private final ChatLogCapture chatLogCapture =
+            new ChatLogCapture(
+                    matchServer ? chatLogFile::append : chatLogReporter::hubLine
+            );
+
+    // The hub's match worker pool; inert on a worker (its copied settings blank the ip).
+    private final Matches matches =
+            new Matches(playtime, matchHistory, this::seedBan, chatLogReporter);
+
+    private final Metrics metrics = new Metrics(matches);
+
+    private final PlayMenu playMenu = new PlayMenu(matches);
+    private final SpectateMenu spectateMenu = new SpectateMenu(matches, referee);
+
+    private final HistoryMenu historyMenu = new HistoryMenu(matchHistory);
+
+    /**
+     * /ban works on the hub and on a match server; a worker's ban is applied
+     * locally and forwarded to the hub, which owns bans.
+     */
+    private final BanMenu banMenu =
+            new BanMenu(storedPlayers, !matchServer, this::seedBan);
+
+    private final MapGenerator mapGenerator =
+            new MapGenerator();
+
+    private final Restart restart = new Restart(matches, roundTime);
+
+    // Hub-only live status message in Discord; constructed on a worker too, but only the hub starts it.
+    private final DiscordStatus discordStatus =
+            new DiscordStatus(leaderboard, roundTime, extinctionWave, matches, restart);
+
+    // Hub-only ban log; constructed on a worker too, but only the hub starts it.
+    private final BanLog banLog = new BanLog();
+
+    private final Mutes mutes = new Mutes(!matchServer, storedPlayers, matchServer ? null : banLog);
+    private final Warnings warnings = new Warnings(!matchServer, storedPlayers, matchServer ? null : banLog);
+    private final PlayerStats playerStats = new PlayerStats(storedPlayers, leaderboard, mutes, warnings);
+
+    /**
+     * Hub-only VPN lookup. The lock gate asks it about new and locked accounts,
+     * Evasion about a banned account's new address. It writes no line of its own:
+     * the lock's lines (locked, locked account joined, freed) are the only ones.
+     */
+    private final VpnScan vpnScan =
+            new VpnScan(
+                    banLog::logVpnHit,
+                    banLog::logVpnTest,
+                    banLog::isConfigured,
+                    storedPlayers::findPlayerInfoByUuid
+            );
+
+    /**
+     * The lock itself, both roles: what a locked account cannot do, and who
+     * is locked. The hub owns the list and writes it; a worker follows it.
+     */
+    private final PlayerLock playerLock =
+            new PlayerLock(
+                    !matchServer,
+                    () -> Config.banAppealUrl,
+                    // A freed player who is online gets their team and hex
+                    // the way a fresh join would.
+                    teams::releaseLocked,
+                    matchServer ? null : banLog::logLock
+            );
+
+    /**
+     * Hub only: the decision at the door - a first join through a VPN is
+     * parked until its verdict is in and locked when the verdict says so.
+     */
+    private final LockGate lockGate =
+            new LockGate(
+                    playerLock,
+                    vpnScan,
+                    teams::assignLocked,
+                    teams::releaseLocked
+            );
+
+    // /free: the in-game way to free a locked account, with /ban's picker UX.
+    private final FreeMenu freeMenu = new FreeMenu(playerLock);
+
+    /**
+     * What a banned player reads: the ban plus the Discord invite to appeal it.
+     * Every ban kick goes through it, on the hub and on a match server, and it
+     * refuses a banned player's later join attempts - on the hub also telling Evasion.
+     */
+    private final BanScreen banScreen = new BanScreen(matchServer ? null : refusal -> this.evasion.refused(refusal));
+
+    /**
+     * Widens every ban to the accounts and addresses linked to it, and writes
+     * the result where the match servers can see it. Hub only: the hub decides
+     * who is banned, the workers apply it.
+     */
+    private final Bans bans =
+            new Bans(
+                    banLog::log,
+                    banLog::logImport,
+                    // The ban announcement was visible in the hub's chat, so
+                    // the chat mirror shows the same line.
+                    line -> chatLogReporter.hubLine(
+                            DiscordFormat.playerText(line)
+                    ),
+                    banScreen
+            );
+
+    // Hub only: a banned address or account that tries again is written up; a banned account's new address is banned.
+    private final Evasion evasion = new Evasion(bans, vpnScan, banScreen, banLog::logEvasion);
+
+    // Turns a Discord /ban or /unban into an ordinary ban, widened, kicked, synced, announced and logged like any other.
+    private final RemoteBan remoteBan = new RemoteBan(bans);
+
+    /**
+     * Hub-only Discord slash commands. The hub is the single writer of bans,
+     * and one bot answering per match server would be four answers to one
+     * command.
+     */
+    private final DiscordCommands discordCommands =
+            new DiscordCommands(
+                    remoteBan::ban,
+                    remoteBan::unban,
+                    (target, actor) -> playerLock.free(target.trim(), actor).line(),
+                    mutes::mute,
+                    mutes::unmute
+            );
+
+    /**
+     * Worker only: applies the hub's ban list here and hands a ban made here
+     * to the hub. Without the forward the ban lives only in this worker's
+     * throwaway admin store and is lifted again by the next sync.
+     */
+    private final WorkerBans workerBans =
+            new WorkerBans(referee, banScreen);
+
+    /** Bans anyone using a filtered word in chat or in their name. */
+    private final WordFilter wordFilter = new WordFilter(!matchServer, this::seedBan, banScreen);
+
+    @Override
+    public void init() {
+        bootstrap();
+
+        // Both roles: a banned player who comes back reads the appeal link; the ban button asks /ban's reason.
+        banScreen.install();
+        banMenu.install();
+        warnings.install();
+
+        // Both roles: a locked account can watch and nothing else - the hub
+        // decides who, every server enforces it off the hub's list. The
+        // chat mirror marks their lines with a padlock.
+        playerLock.install();
+        chatLogCapture.setLockMarker(player -> playerLock.isLocked(player.uuid()));
+
+        if (matchServer) {
+            referee.install(teams, elimination);
+
+            // A ban made on a match server - /ban, the hammer, the console -
+            // only sticks if the hub hears about it.
+            workerBans.install();
+        } else {
+            // Hub only: bring every existing match-server folder onto the current server jar, so no worker
+            // starts on an old version. The folders are not deleted instead: their logs would go with them.
+            MatchFolder.refreshJars();
+
+            // Hub only: the next round stays on the Extinction map.
+            RoundEnd.pinNextMap();
+
+            // Hub only: one live status message in Discord. Workers must stay
+            // out of it - they would all edit the same message.
+            discordStatus.start();
+
+            // Hub only: the hub is the single source of truth for bans. It
+            // widens them, writes the list the workers read, and logs them.
+            bans.install();
+
+            // Hub only: whether a new account arrives through a VPN. The lookup starts at the
+            // connect packet (account known, join not counted yet), so the verdict is in before the join.
+            vpnScan.start();
+            Events.on(mindustry.game.EventType.ConnectPacketEvent.class, event -> {
+                if (event.connection != null && event.packet != null) {
+                    guarded("vpn prefetch", () -> lockGate.prefetch(event.packet.uuid, event.connection.address));
+                }
+            });
+
+            // Hub only: the Discord chat mirror. Worker chat arrives through
+            // the chat.log files MatchReports reads.
+            chatLogReporter.start();
+
+            // Hub only: Discord's /ban and /unban. Started after the mirror,
+            // which shares the same bot token out of the secrets file.
+            discordCommands.start();
+        }
+
+        Events.on(WorldLoadEvent.class, event -> {
+            if (!seeds.autoGenerate || mapGenerator.refreshingWorldIndexes) {
+                return;
+            }
+
+            long seed = seeds.consumeNextSeed();
+
+            Log.info(
+                    "[EvictMapGenerator] World loaded. Generating Evict terrain with seed @.",
+                    seed
+            );
+
+            try {
+                // A world load: the world the server sends already carries the terrain. The per-tile
+                // sync on top of it dropped players with "(error)" at a match's end.
+                generate(seed, false);
+            } catch (Exception exception) {
+                Log.err(
+                        "[EvictMapGenerator] Generation failed.",
+                        exception
+                );
+            }
+        });
+
+        Events.on(PlayEvent.class, event -> {
+            referee.begin();
+
+            if (!seeds.autoGenerate) {
+                return;
+            }
+
+            teams.scheduleConnectedPlayerAssignmentScan();
+
+            if (matchServer) {
+                referee.applyModeToRound(roundEnd, elimination, invites);
+            }
+
+            Rules.apply();
+
+            // Rules.apply resets what a mode changes (sandbox resources, its
+            // buildable processors), so the mode's own pass runs after it.
+            if (matchServer) {
+                Rules.applyMatchMode(referee.matchMode());
+            }
+        });
+
+        Events.on(PlayerJoin.class, event -> {
+            guarded("warning join", () -> warnings.handlePlayerJoin(event.player));
+            // First: a hit bans and kicks, so there is nothing to onboard.
+            if (wordFilter.checkName(event.player)) {
+                return;
+            }
+
+            // On a match server, restore admin for players the hub synced over;
+            // the worker has no access to the hub's own admin list.
+            if (matchServer) {
+                adminSync.markSyncedAdmin(event.player);
+
+                // A locked player who hopped over to watch is reminded here
+                // too; the list came from the hub.
+                guarded("lock join", () -> playerLock.handlePlayerJoin(event.player));
+            }
+
+            // On the hub: a player who is mid-match is bounced straight back to
+            // their worker instead of being onboarded into the FFA round.
+            if (
+                    !matchServer
+                            && matches.tryReturnToActiveMatch(event.player)
+            ) {
+                return;
+            }
+
+            // On a match server anyone who is not a rostered participant is a
+            // /spectate spectator: park them on derelict (no cores) and skip the
+            // normal FFA onboarding so they only watch.
+            if (
+                    matchServer
+                            && !referee.isParticipant(event.player.uuid())
+            ) {
+                guarded("spectator assign", () -> teams.assignSpectator(event.player));
+                guarded("duelWorker join", () -> referee.handlePlayerJoin(event.player));
+                referee.announceSpectator(event.player);
+
+                return;
+            }
+
+            // Each handler runs isolated: one failing must not starve the ones
+            // after it - above all the referee's disconnect-pause bookkeeping,
+            // which has to see every join or a paused match never resumes.
+            guarded("playerData join", () -> playtime.handlePlayerJoin(event.player));
+            guarded("roundTime join", () -> roundTime.handlePlayerJoin(event.player));
+
+            // Hub: the lock gate looks at the join first. A locked account
+            // stays on the Fallen team; a first join through a VPN is parked
+            // until its verdict is in; everyone else is onboarded right away.
+            boolean[] onboardNow = {true};
+
+            if (!matchServer) {
+                guarded("lock gate", () -> onboardNow[0] = lockGate.handlePlayerJoin(event.player));
+            }
+
+            if (onboardNow[0]) {
+                guarded("teamManager join", () -> teams.handlePlayerJoin(event.player));
+            }
+
+            guarded("duelWorker join", () -> referee.handlePlayerJoin(event.player));
+        });
+
+        Events.on(PlayerLeave.class, event -> {
+            guarded("playerData leave", () -> playtime.handlePlayerLeave(event.player));
+            guarded("invite leave", () -> invites.handlePlayerLeave(event.player));
+            guarded("matchmaking leave", () -> playMenu.handlePlayerLeave(event.player));
+            guarded("spectate leave", () -> spectateMenu.handlePlayerLeave(event.player));
+            guarded("history leave", () -> historyMenu.handlePlayerLeave(event.player));
+            guarded("info leave", () -> playerStats.handlePlayerLeave(event.player));
+            guarded("ban leave", () -> banMenu.handlePlayerLeave(event.player));
+            guarded("free leave", () -> freeMenu.handlePlayerLeave(event.player));
+            guarded("duelWorker leave", () -> referee.handlePlayerLeave(event.player));
+        });
+
+        // A core that falls: CoreCapture listens to the two tile events around it.
+        coreCapture.install(attrition);
+
+        Events.run(Trigger.update, () -> {
+            // First, so the managers below already see pause-corrected time.
+            roundTime.updatePauseTracking();
+
+            // The referee scrubs blueprints queued during a disconnect pause; it must run in
+            // this trigger because it fires even while the game is paused.
+            if (matchServer) workerBans.update();
+            referee.update();
+
+            // Both roles: a worker follows the hub's lock list, and locked
+            // players are kept slow.
+            playerLock.update();
+            banMenu.freeze.update();
+            mutes.update();
+            warnings.update();
+
+            attrition.update();
+            fullAssault.update();
+            extinctionWave.update();
+
+            // Only the hub is listed in the multiplayer browser; keep its
+            // advertised count folded with the players inside the match servers.
+            if (!matchServer) {
+                metrics.refreshAdvertisedPlayerCount();
+
+                // Lets a queued restart fire once the hub runs empty, instead
+                // of only when the round ends.
+                restart.update();
+
+                metrics.update();
+                discordStatus.update();
+
+                // Runs the one-off import of pre-existing bans once the admin
+                // store exists, then paces the ban log's queue.
+                bans.update();
+                banLog.update();
+                chatLogReporter.update();
+            }
+        });
+
+        // After plugin joins: a name already banned stays out of the mirror.
+        Events.on(mindustry.game.EventType.PlayerChatEvent.class, e -> chatLogCapture.handleRawMessage(e.player, e.message));
+        Events.on(PlayerJoin.class, e -> mutes.handlePlayerJoin(e.player));
+        Events.on(PlayerLeave.class, e -> warnings.handlePlayerLeave(e.player));
+        Events.on(PlayerLeave.class, e -> mutes.handlePlayerLeave(e.player));
+        Events.on(PlayerJoin.class, e -> chatLogCapture.handleJoin(e.player));
+        Events.on(PlayerLeave.class, e -> chatLogCapture.handleLeave(e.player));
+
+        Log.info(
+                "[EvictMapGenerator] Loaded. Code revision 1.16.0. Use 'help' for the commands and 'oregen' for the generator settings."
+        );
+    }
+
+    // One account into the ban system, on either role. The hub's Bans widens, kicks, syncs, announces and logs
+    // it; a match server applies it at once and forwards it to the hub, which does all of that there.
+    private void seedBan(Bans.Request request) {
+        if (request == null || request.isEmpty()) {
+            return;
+        }
+
+        if (matchServer) {
+            workerBans.ban(request);
+        } else {
+            bans.ban(request);
+        }
+    }
+
+    /** Loads persisted state and applies the fixed round rules and team wiring. */
+    private void bootstrap() {
+        // Console readability only, and the first thing set up so it covers
+        // everything logged after it. The server installs its own log formatter
+        // in the ServerControl constructor, which has already run by now.
+        MessageIdFilter.install();
+
+        Config.load();
+        adminSync.load();
+
+        // A match server reads the hub's player database, two folders up from duel-workers/duel-<port>/, so
+        // /info, /top and /history show real numbers there. It never writes: the hub stays the single
+        // writer. Set before start(), which would otherwise create a throwaway database here.
+        if (matchServer) {
+            playerDb.useHubDatabase(
+                    new java.io.File("../../config/evict-players.db")
+            );
+        }
+
+        playerDb.start();
+        if (!matchServer) banLog.start();
+
+        // Freeze first; the mirror still sees ordinary word-filter hits.
+        banMenu.freeze.install();
+        mutes.install();
+        chatLogCapture.suppress(banMenu.freeze::frozen);
+        chatLogCapture.installChatFilter();
+
+        // Before every remaining chat filter, so a hit is dropped rather than
+        // handed on to whatever the next filter would do with it.
+        wordFilter.install();
+
+        if (matchServer) {
+            // The worker's session bookkeeping is published in status.properties
+            // for the hub to credit, so match time counts as playtime.
+            referee.setPlaytimeSource(
+                    playtime::sessionPlaytimeSnapshot
+            );
+
+            // After the word filter: a blocked message must be gone before
+            // the ranked routing can deliver it to the spectators.
+            matchChat.installChatFilter();
+        } else {
+            // A finished ranked match must show up on the Discord ladder now,
+            // not whenever its slow refresh comes round.
+            leaderboard.setEloChangeListener(
+                    discordStatus::markLadderStale
+            );
+        }
+
+        Rules.apply();
+
+        // The round's parts that are built first meet the later ones here.
+        coreCapture.setElimination(elimination);
+        coreCapture.setRoundEnd(roundEnd);
+        teams.setElimination(elimination);
+        elimination.setInvites(invites);
+        elimination.setRoundEnd(roundEnd);
+        elimination.setInMatch(matchServer);
+    }
+
+    @Override
+    public void registerClientCommands(CommandHandler handler) {
+        Admin.register(handler, banMenu, freeMenu, mutes, warnings);
+
+        // No locked account in any /play picker (an invite is a
+        // menu, which the lock's command gate cannot refuse).
+        playMenu.excludeFromPickers(player -> playerLock.isLocked(player.uuid()) || warnings.busy(player));
+        Extinction.commands.Player.register(handler, playMenu, spectateMenu, roundEnd, roundTime, historyMenu, playerStats, leaderboard, fullAssault, invites, trainingRestart);
+
+        // On a match server, replace vanilla /t so a ranked match can invert it
+        // for casting admins. The hub keeps vanilla /t untouched. Registering
+        // last wins: CommandHandler.register replaces any earlier command.
+        if (matchServer) {
+            matchChat.registerTeamChatCommand(handler);
+        }
+    }
+
+    @Override
+    public void registerServerCommands(CommandHandler handler) {
+        Console.register(
+                handler,
+                seeds,
+                mapGenerator,
+                // oregen gen regenerates the live map in place with no fresh snapshot,
+                // so connected clients only see the new terrain via the per-tile sync.
+                seed -> generate(seed, true),
+                matchServer ? null : chatLogReporter,
+                matches, roundTime, teams, playerStats, restart, matchServer ? null : banLog, matchServer ? null : discordStatus, matchServer ? null : playerLock, matchServer ? null : bans, storedPlayers, matchServer ? null : discordCommands, matchServer ? null : vpnScan, mutes, warnings
+        );
+    }
+
+    // One round from a seed: the map, then every part's beginRound. syncToClients is false inside a world
+    // load - the world the server sends already carries the terrain, and the per-tile sync on top of it
+    // dropped players with "(error)" at a match's end - and true only for console 'oregen gen', in place.
+    private void generate(long seed, boolean syncToClients) {
+        MapGenerator.GeneratedRound round =
+                mapGenerator.generate(seed, syncToClients);
+
+        mapGenerator.refreshWorldIndexes();
+
+        hexes.beginRound(round.slots(), round.filledSlots());
+        elimination.beginRound();
+        roundTime.startRound();
+        teams.beginRound(seed);
+        playtime.beginRound();
+        attrition.beginRound();
+        fullAssault.beginRound();
+        invites.beginRound();
+        roundEnd.beginRound();
+        roundTime.beginRound();
+        extinctionWave.beginRound();
+        teams.scanConnectedPlayers();
+
+        seeds.lastSeed = seed;
+
+        // Hub only: one line in the chat mirror per round. A worker's match
+        // is framed by the hub's start/end embeds instead.
+        if (!matchServer) {
+            chatLogReporter.hubLine(
+                    "🌍 A new round has started (seed " + seed + ")."
+            );
+        }
+
+        Log.info(
+                "[EvictMapGenerator] Done. seed=@ normalHexes=@ filledHexes=@ nucleusCores=@ repairedConnectivityEdges=@ resources=@ teams=@",
+                seed,
+                round.normalHexes(),
+                round.filledHexes(),
+                round.normalHexes(),
+                round.repairedConnectivityEdges(),
+                round.resources().compact(),
+                teams.compactStatus()
+        );
+    }
+
+    /**
+     * Routes a victory to the referee on a match server, or to the normal
+     * next-round reset on the hub.
+     */
+    private void handleVictory(Team winner) {
+        if (matchServer) {
+            referee.handleVictory(winner);
+            return;
+        }
+
+        roundEnd.handleRoundVictory(winner, seeds, chatLogReporter, restart);
+    }
+
+    /** On the hub, a locked account - or one still waiting for its verdict - stays on Fallen. */
+    private boolean isLockedOrHeld(Player player) {
+        return !matchServer
+                && player != null
+                && (playerLock.isLocked(player.uuid()) || lockGate.isHeld(player.uuid()));
+    }
+
+    /**
+     * On a match server, anyone who is not in the match's roster is a viewer.
+     */
+    private boolean isMatchSpectator(Player player) {
+        return matchServer
+                && player != null
+                && !referee.isParticipant(player.uuid());
+    }
+
+    // Runs one player-event handler isolated: a throwing listener would otherwise silently skip
+    // every handler after it (and the vanilla ones), so the failure is logged with its stage instead.
+    private static void guarded(String stage, Runnable handler) {
+        try {
+            handler.run();
+        } catch (Exception exception) {
+            PluginLog.err(
+                    "Player event handler '" + stage + "' failed.",
+                    exception
+            );
+        }
+    }
+}

@@ -15,7 +15,7 @@ $classpath = "$repo/build/classes/java/main;$repo/build/libs/EvictMapGenerator.j
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 Push-Location $testRoot
 try {
-    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.MatchHistoryTest
+    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.players.MatchHistoryTest
     if ($LASTEXITCODE -ne 0) { throw 'Match history checks failed.' }
 } finally {
     Pop-Location

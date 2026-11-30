@@ -16,7 +16,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 New-Item -ItemType Directory -Force "$testRoot/duel-workers/test" | Out-Null
 Push-Location "$testRoot/duel-workers/test"
 try {
-    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.NoContestTest
+    & "$jdk/bin/java.exe" -cp "$testRoot/classes;$classpath" Extinction.matches.worker.NoContestTest
     if ($LASTEXITCODE -ne 0) { throw 'No contest checks failed.' }
 } finally {
     Pop-Location
