@@ -82,6 +82,15 @@ public final class PropertiesFile {
         if (value == null) {
             return fallback;
         }
-        return value.trim().equalsIgnoreCase("true");
+        String word = value.trim();
+        if (word.equalsIgnoreCase("true")) {
+            return true;
+        }
+        if (word.equalsIgnoreCase("false")) {
+            return false;
+        }
+        // A typo must not switch a protection off without a word.
+        PluginLog.warn("Setting @ is \"@\", which is neither true nor false. Keeping @.", key, word, fallback);
+        return fallback;
     }
 }

@@ -3,6 +3,7 @@ package Extinction.discord;
 
 import Extinction.Config;
 import Extinction.bans.Bans;
+import Extinction.bans.RemoteBan;
 
 import arc.Core;
 import arc.mock.MockApplication;
@@ -25,7 +26,19 @@ public final class ModerationDiscordTest {
         checkDefinitions();
         checkDispatch();
         checkLog();
+        checkBanTarget();
         System.out.println("Discord moderation checks passed: " + checks);
+    }
+
+    // The refusal comes before anything touches the server, so no server is needed here.
+    static void checkBanTarget() {
+        RemoteBan remote = new RemoteBan(null);
+        for (String target : List.of("SomeName", "Mr.X", "name:with:colons", "AAAAAAAAAAAAAAAAAAAAAA", "AAAAAAAAAAA=")) {
+            require(remote.ban(target, "Mod", "reason").startsWith("A valid player UUID"), "/ban refuses " + target);
+        }
+        for (String target : List.of("AAAAAAAAAAAAAAAAAAAAAA==", "1.2.3.4", "2001:db8::1")) {
+            require(!remote.ban(target, "Mod", "reason").startsWith("A valid player UUID"), "/ban takes " + target);
+        }
     }
 
     static void checkDefinitions() throws Exception {

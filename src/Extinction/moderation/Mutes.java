@@ -4,6 +4,7 @@ package Extinction.moderation;
 import Extinction.discord.BanLog;
 import Extinction.shared.Dialogs;
 import Extinction.shared.PluginLog;
+import Extinction.players.Players;
 import Extinction.players.StoredPlayers;
 import Extinction.vpn.PlayerLock;
 
@@ -111,11 +112,11 @@ public final class Mutes {
     }
 
     public String mute(String uuid, String actor) {
-        return uuid == null || !uuid(uuid) ? "A valid player UUID is required." : change(uuid, nameOf(uuid), actor, true);
+        return !Players.isUuid(uuid) ? "A valid player UUID is required." : change(uuid, nameOf(uuid), actor, true);
     }
 
     public String unmute(String uuid, String actor) {
-        return uuid == null || !uuid(uuid) ? "A valid player UUID is required." : change(uuid, nameOf(uuid), actor, false);
+        return !Players.isUuid(uuid) ? "A valid player UUID is required." : change(uuid, nameOf(uuid), actor, false);
     }
 
     private String change(String uuid, String name, String actor, boolean value) {
@@ -226,7 +227,7 @@ public final class Mutes {
             result.accept(new ArrayList<>(all.values()));
             return;
         }
-        if (online.stream().anyMatch(target -> target.uuid().equals(query)) || muted.containsKey(query) || uuid(query)) {
+        if (online.stream().anyMatch(target -> target.uuid().equals(query)) || muted.containsKey(query)) {
             result.accept(List.of(new Target(query, nameOf(query))));
             return;
         }
@@ -243,11 +244,6 @@ public final class Mutes {
         online.forEach(target -> all.put(target.uuid(), target));
         String needle = Strings.stripColors(query).toLowerCase(Locale.ROOT);
         return all.values().stream().filter(target -> Strings.stripColors(target.name()).toLowerCase(Locale.ROOT).contains(needle)).toList();
-    }
-
-    private static boolean uuid(String value) {
-        try { return java.util.Base64.getDecoder().decode(value).length == 8; }
-        catch (IllegalArgumentException ignored) { return false; }
     }
 
     private String nameOf(String uuid) {

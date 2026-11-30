@@ -36,7 +36,7 @@ public final class MutesTest {
         Path config = Path.of("config");
         Mutes hub = new Mutes(true, null, null, config);
         hub.install();
-        TestPlayer target = new TestPlayer("AAAAAAAAAAA=", "[pink]Target");
+        TestPlayer target = new TestPlayer("AAAAAAAAAAAAAAAAAAAAAA==", "[pink]Target");
         int[] chats = {0}, others = {0};
         for (String command : List.of("t", "a", "msg", "w", "whisper")) {
             Vars.netServer.clientCommands.<Player>register(command, "<message...>", "chat", (a,p) -> chats[0]++);
@@ -44,6 +44,8 @@ public final class MutesTest {
         for (String command : List.of("play", "info", "r", "sync")) {
             Vars.netServer.clientCommands.<Player>register(command, "normal", (a,p) -> others[0]++);
         }
+        require(hub.mute("AAAAAAAAAAA=", "Admin").startsWith("A valid player UUID"), "an id of the wrong length is refused");
+        require(hub.mute("AAAAAAAAAAAAAAAAAAAAAA", "Admin").startsWith("A valid player UUID"), "an id copied without its end is refused");
         require(hub.mute(target.uuid(), "Admin").contains("was muted"), "mute succeeds");
         require(target.name.startsWith(Mutes.NAME_PREFIX), "mute prefix appears immediately");
         require(Vars.netServer.admins.filterMessage(target, "global") == null, "global chat rejected");
@@ -62,7 +64,7 @@ public final class MutesTest {
         require(target.name.equals(PlayerLock.NAME_PREFIX + "[pink]Target"), "unmute preserves VPN lock prefix");
         require(Mutes.stripPrefix(Mutes.NAME_PREFIX + PlayerLock.NAME_PREFIX + Mutes.NAME_PREFIX + "Name")
                 .equals(PlayerLock.NAME_PREFIX + "Name"), "mixed duplicate prefixes normalize safely");
-        TestPlayer admin = new TestPlayer("AQEBAQEBAQE=", "Admin");
+        TestPlayer admin = new TestPlayer("AQEBAQEBAQEBAQEBAQEBAQ==", "Admin");
         admin.admin = true;
         hub.mute(target.uuid(), "Admin");
         hub.handleUnmute(new String[0], admin);
