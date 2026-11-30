@@ -1,4 +1,4 @@
-// An online player: found by name or UUID, and how a name is shown.
+// An online player: found by name or UUID, how a name is shown, and what a UUID looks like.
 package Extinction.players;
 
 import arc.struct.Seq;
@@ -26,6 +26,22 @@ public final class Players {
     /** True when a player with this UUID is currently connected. */
     public static boolean isOnline(String uuid) {
         return byUuid(uuid) != null;
+    }
+
+    /**
+     * True for a player UUID exactly as the server holds it: 16 bytes, written as 24 base64 characters ending in
+     * "==". An id copied without its end, or with a wrong last character, is not one.
+     */
+    public static boolean isUuid(String value) {
+        if (value == null) {
+            return false;
+        }
+        try {
+            byte[] bytes = java.util.Base64.getDecoder().decode(value);
+            return bytes.length == 16 && java.util.Base64.getEncoder().encodeToString(bytes).equals(value);
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
     }
 
     /**

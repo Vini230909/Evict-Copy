@@ -27,7 +27,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public final class PlayerModerationInfoTest {
-    static final String TARGET_UUID = "AAAAAAAAAAA=";
+    static final String TARGET_UUID = "AAAAAAAAAAAAAAAAAAAAAA==";
     static final String SECRET_REASON = "PRIVATE WARNING REASON MUST NEVER APPEAR IN INFO";
     static final BlockingQueue<Runnable> delivered = new LinkedBlockingQueue<>();
     static int checks;
@@ -48,7 +48,7 @@ public final class PlayerModerationInfoTest {
         admin.admin = true;
         TestPlayer regular = new TestPlayer("regular", "Regular");
         TestPlayer target = new TestPlayer(TARGET_UUID, "Target");
-        TestPlayer other = new TestPlayer("AQEBAQEBAQE=", "Target Other");
+        TestPlayer other = new TestPlayer("AQEBAQEBAQEBAQEBAQEBAQ==", "Target Other");
         PlayerDb db = new PlayerDb();
         Playtime playtime = new Playtime(db);
         StoredPlayers data = new StoredPlayers(db, playtime);

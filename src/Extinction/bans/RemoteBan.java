@@ -1,6 +1,7 @@
 // Bans and unbans asked for from outside the game - Discord's /ban and /unban - and one line saying what happened.
 package Extinction.bans;
 
+import Extinction.players.Players;
 import Extinction.shared.PluginLog;
 
 import arc.util.Strings;
@@ -30,6 +31,11 @@ public final class RemoteBan {
 
         if (cleaned.isEmpty()) {
             return "Give a player UUID or an IP address.";
+        }
+
+        // A mistyped id or a name would be "banned" with a success line while the player plays on.
+        if (!isIpAddress(cleaned) && !Players.isUuid(cleaned)) {
+            return "A valid player UUID or an IP address is required.";
         }
 
         // Discord makes the field required; an old registration of /ban may still lack it.
@@ -125,6 +131,12 @@ public final class RemoteBan {
         }
 
         return cleaned + " (" + uuid + ")";
+    }
+
+    // The shape of an IPv4 or IPv6 address. It never looks a name up.
+    private static boolean isIpAddress(String value) {
+        return value.matches("\\d{1,3}(\\.\\d{1,3}){3}")
+                || value.indexOf(':') >= 0 && value.matches("[0-9a-fA-F:.]+");
     }
 
     // A Mindustry UUID is base64: it never carries a dot or a colon.
